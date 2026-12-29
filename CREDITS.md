@@ -74,6 +74,8 @@ Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussi
 | opengameart-sound-effect-9/cannon-hit-cannon | 1 |
 | opengameart-sound-effect-9/cannon-hit-wall | 1 |
 | opengameart-sound-effect-9/cc0-deep-monster-roar | 1 |
+| opengameart-sound-effect-10/80-cc0-creature-sfx | 2 |
+| opengameart-sound-effect-9/waterflow-sound | 1 |
 | opengameart-sound-effect-9/doomsday-laser-cannon-sound-effect | 1 |
 | opengameart-sound-effect-9/electricity-sound-effects-0 | 1 |
 | opengameart-sound-effect-9/explosions-4 | 1 |

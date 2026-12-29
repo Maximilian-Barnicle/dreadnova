@@ -21,14 +21,14 @@ export const skyColor = Fn(([d]: any[]) => {
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(vec3(.20, .24, .25), skyColor(d), smoothstep(-.12, .0, d.y)); })();
-  const s = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 24), m); s.frustumCulled = false; s.renderOrder = -10; scene.add(s);
+  const s = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 24), m); s.frustumCulled = false; s.renderOrder = -10; scene.add(s);
   // surroundings for reflections and soft light come from the same sky
   const env = new THREE.Scene(), me = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }); me.colorNode = Fn(() => { const d = positionWorld.normalize(); return mix(vec3(.16, .19, .13), skyColor(d), smoothstep(-.12, .02, d.y)); })();
   env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), me)); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, 0, .1, 100).texture; scene.environmentIntensity = 1.0;
   // haze: denser in the valley, lighter up high, warmer towards the sun
   const amount = uniform(1);
   scene.fogNode = fog(Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return vec3(HAZE.r, HAZE.g, HAZE.b).add(vec3(1, .82, .55).mul(pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 6).mul(.35))); })(),
-    Fn(() => { const v = positionWorld.sub(cameraPosition), l = v.length(), thin = exp(max(positionWorld.y, 0).mul(-.007)); return float(1).sub(exp(l.mul(-.00125).mul(thin.mul(.8).add(.2)).mul(amount))); })());
+    Fn(() => { const v = positionWorld.sub(cameraPosition), l = v.length(), thin = exp(max(positionWorld.y.add(cameraPosition.y).mul(.5).add(120), 0).mul(-.0022)); return float(1).sub(exp(l.mul(-.00023).mul(thin.mul(.8).add(.2)).mul(amount))); })());
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .90, .74), 4.6); scene.add(sun, sun.target);
   return { sun, sky: s, fogAmount: amount };
 }

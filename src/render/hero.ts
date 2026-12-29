@@ -3,7 +3,7 @@ import type { Player } from '../sim/player';
 import { wrap } from '../sim/player';
 import type { Guns } from '../sim/guns';
 import { MOVE } from '../config';
-import { suitParts, stir, helmet } from './suit';
+import { suitParts, stir, helmet, worn } from './suit';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
 interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; fingers: { b: THREE.Bone; q: THREE.Quaternion }[] }
@@ -49,7 +49,8 @@ export class Hero {
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
     this.pick(me, dt); this.mix.update(dt); const wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
     // the helmet closes for first person, in a dive, while swimming and at high speed
-    const shut = me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
+    const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
+    for (const A of this.arms) A.gun.visible = worn.value > .97;
     const turn = me.fp ? 30 : 16, old = this.yaw; this.yaw += wrap(me.yaw - this.yaw) * Math.min(1, turn * dt); if (fpK > .98) this.yaw = me.yaw;
     const rate = wrap(this.yaw - old) / Math.max(dt, .001), flat = me.state === 'dive' || me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' || me.state === 'swim' && me.speed > 1;
     this.lean += (clamp(rate * .035, -.22, .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);

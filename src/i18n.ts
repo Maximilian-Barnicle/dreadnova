@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'de';
 const T = {
-  play: ['Play', 'Spielen'], resume: ['Continue', 'Weiter'], settings: ['Settings', 'Einstellungen'], back: ['Back', 'Zurück'], loading: ['Loading the mountain', 'Der Berg wird geladen'],
+  play: ['Play', 'Spielen'], resume: ['Continue', 'Weiter'], settings: ['Settings', 'Einstellungen'], back: ['Back', 'Zurück'], loading: ['Loading the islands', 'Die Inseln werden geladen'],
   language: ['Language', 'Sprache'], quality: ['Graphics', 'Grafik'], sens: ['Look speed', 'Blickgeschwindigkeit'], invert: ['Invert up and down', 'Hoch und runter umkehren'], assist: ['Aim help', 'Zielhilfe'], sound: ['Volume', 'Lautstärke'], keys: ['Keys', 'Tasten'], resetKeys: ['Reset keys', 'Tasten zurücksetzen'], respawn: ['Back to checkpoint', 'Zurück zum Checkpoint'], pressKey: ['Press a key', 'Taste drücken'], reload: ['Graphics changes restart the test', 'Grafikänderungen starten das Spiel neu'], fps: ['Show frame rate', 'Bildrate anzeigen'],
   on: ['On', 'An'], off: ['Off', 'Aus'], q_phone: ['Phone', 'Handy'], q_low: ['Low', 'Niedrig'], q_medium: ['Medium', 'Mittel'], q_high: ['High', 'Hoch'], q_ultra: ['Ultra', 'Ultra'], q_melt: ['Melt my PC', 'PC schmelzen'],
   forward: ['Forward', 'Vorwärts'], backward: ['Backward', 'Rückwärts'], left: ['Left', 'Links'], right: ['Right', 'Rechts'], jump: ['Jump', 'Springen'], crouch: ['Crouch / slide', 'Ducken / rutschen'], prone: ['Lie down', 'Hinlegen'], dive: ['Dive', 'Hechtsprung'], flip: ['Somersault', 'Salto'], roll: ['Roll', 'Rolle'], kick: ['Kick', 'Treten'], sprint: ['Sprint', 'Sprinten'], view: ['Switch view', 'Ansicht wechseln'], fire: ['Shoot', 'Schießen'], zoom: ['Zoom', 'Zoomen'], charge: ['Charged shot (hold)', 'Ladeschuss (halten)'], bounce: ['Bouncing shot', 'Abprallschuss'], fan: ['Fan burst', 'Fächersalve'], blast: ['Heat blast', 'Hitzestoß'],
@@ -13,6 +13,9 @@ const T = {
   dash: ['Jet dash', 'Düsen-Sprint'], die: ['The suit brings you back', 'Der Anzug holt dich zurück'], bosswin: ['Colossus Nine is beaten', 'Colossus Nine ist besiegt'], kneebreak: ['Knee broken, shoot the core', 'Knie kaputt, schieß auf den Kern'], again: ['Fight Colossus Nine again, rank', 'Colossus Nine noch mal, Rang'], rank: ['Rank', 'Rang'],
   tipBoss: ['His armour shrugs off plasma. Break the glowing knees, then hit the open core.', 'Seine Panzerung hält Plasma ab. Zerstöre die leuchtenden Knie und triff dann den offenen Kern.'],
   tipDash: ['New move from Colossus Nine: roll in the air for a jet dash. In first person it also works on the ground.', 'Neuer Move von Colossus Nine: Rolle in der Luft für einen Düsen-Sprint. In der Ich-Perspektive geht er auch am Boden.'],
+  tipLost: ['You are lost. Drops of shining metal hover along the shore. Follow them.', 'Du hast dich verirrt. Am Ufer schweben Tropfen aus glänzendem Metall. Folge ihnen.'],
+  tipSuit: ['The suit gives you new moves and two plasma pistols. Try them in the ruins.', 'Der Anzug gibt dir neue Moves und zwei Plasmapistolen. Probiere sie in den Ruinen aus.'],
+  tipEast: ['He trembles whenever he looks east. Something huge sleeps there.', 'Er zittert, sobald er nach Osten schaut. Dort schläft etwas Riesiges.'], suitOn: ['Suit complete', 'Anzug fertig'],
   noGpu: ['This browser cannot show 3D graphics. Try the newest Chrome or Safari.', 'Dieser Browser kann keine 3D-Grafik zeigen. Probiere das neueste Chrome oder Safari.'],
 } as const;
 export type Key = keyof typeof T; let lang: Lang = 'en';

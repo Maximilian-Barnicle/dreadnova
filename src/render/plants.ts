@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, instanceIndex, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
-import { grid, CELLS, SIZE, grassAt } from '../sim/terrain';
-import { trees, rocks, barrels, blocks } from '../sim/level';
+import { positionGeometry, Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, instanceIndex, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
+import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
+import { blocks, patch, patchKey, PATCH, Tree, Rock } from '../sim/level';
 import { RANGE, Trample } from './trample';
 import type { Tex } from './ground';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -9,14 +9,23 @@ import type { Quality } from '../config';
 
 export const center = uniform(new THREE.Vector3());
 export const pushers = uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, -99, 0, 1)));   // things that push grass aside right now
-let fieldTex: THREE.DataTexture;
-function field() {   // height and grass density for the vertex shader
-  const n = CELLS + 1, g = grid(), d = new Uint16Array(n * n * 4), h = THREE.DataUtils.toHalfFloat, s = SIZE / CELLS;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -SIZE / 2 + i * s, z = -SIZE / 2 + j * s, o = (j * n + i) * 4; let a = grassAt(x, z); if (a > 0) for (const b of blocks) if (Math.abs(x - b.x) < b.w / 2 + .9 && Math.abs(z - b.z) < b.d / 2 + .9 && b.y - b.h / 2 < g[j * n + i]) { a = 0; break; } d[o] = h(g[j * n + i]); d[o + 1] = h(a); d[o + 3] = h(1); }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+/** height and grass density around the player for the vertex shader; the picture wraps around, so only new rows are filled in.
+ *  Height is split into a coarse and a fine part, because half precision is too rough for tall mountains. */
+const FN = 192, FR = FN * CELL;
+export class Field {
+  d = new Uint16Array(FN * FN * 4); tex: THREE.DataTexture; private cx = 1e9; private cz = 1e9; private todo: [number, number][] = [];
+  constructor() { const t = this.tex = new THREE.DataTexture(this.d, FN, FN, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; }
+  private put(i: number, j: number) {
+    const x = X0 + i * CELL, z = Z0 + j * CELL, h = surface(x, z), e = CELL, nx = surface(x - e, z) - surface(x + e, z), nz = surface(x, z - e) - surface(x, z + e), o = ((j % FN + FN) % FN * FN + (i % FN + FN) % FN) * 4, H = THREE.DataUtils.toHalfFloat, c = Math.floor(h / 8) * 8; let a = grassAt(x, z, h, 2 * e / Math.hypot(nx, 2 * e, nz));
+    if (a > 0 && Math.abs(x - 14) < 60 && Math.abs(z) < 60) for (const b of blocks) if (Math.abs(x - b.x) < b.w / 2 + .9 && Math.abs(z - b.z) < b.d / 2 + .9 && b.y - b.h / 2 < h) { a = 0; break; }
+    this.d[o] = H(h - c); this.d[o + 1] = H(c); this.d[o + 2] = H(a); this.d[o + 3] = H(1);
+  }
+  update(x: number, z: number) {
+    const i = Math.round((x - X0) / CELL), j = Math.round((z - Z0) / CELL), h = FN / 2; if (Math.abs(i - this.cx) > 24 || Math.abs(j - this.cz) > 24) { for (let b = -h; b < h; b++) for (let a = -h; a < h; a++) this.put(i + a, j + b); this.cx = i; this.cz = j; this.tex.needsUpdate = true; return; }
+    let n = 0; while (this.cx !== i && n < 3) { const s = Math.sign(i - this.cx), a = s > 0 ? this.cx + h : this.cx - h - 1; this.cx += s; for (let b = -h; b < h; b++) this.put(a, this.cz + b); n++; } while (this.cz !== j && n < 6) { const s = Math.sign(j - this.cz), b = s > 0 ? this.cz + h : this.cz - h - 1; this.cz += s; for (let a = -h; a < h; a++) this.put(this.cx + a, b); n++; } if (n) this.tex.needsUpdate = true;
+  }
 }
-export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample) {
-  fieldTex ??= field();
+export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
   // one tuft: seven curved blades
   const P: number[] = [], C: number[] = [], I: number[] = [], blades = q.detail ? 7 : 6, S = q.detail ? 3 : 2;
   for (let b = 0; b < blades; b++) {
@@ -32,7 +41,7 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
     const px = ix.add(hsh(1)).mul(cell), pz = iz.add(hsh(2)).mul(cell);
     // the field of tufts wraps around the player, each tuft keeps its place in the world
     const wx = px.sub(center.x).add(side / 2).mod(side).sub(side / 2).add(center.x), wz = pz.sub(center.z).add(side / 2).mod(side).sub(side / 2).add(center.z);
-    const f = texture(fieldTex, vec2(wx, wz).add(SIZE / 2).div(SIZE / CELLS).add(.5).div(CELLS + 1)).level(0), press = texture(trample.tex, vec2(wx, wz).div(RANGE)).level(0).r;
+    const f0 = texture(field.tex, vec2(wx.sub(X0), wz.sub(Z0)).div(CELL).add(.5).div(FN)).level(0), f = vec2(f0.r.add(f0.g), f0.b), press = texture(trample.tex, vec2(wx, wz).div(RANGE)).level(0).r;
     const dist = length(vec2(wx.sub(center.x), wz.sub(center.z))), edge = smoothstep(side * .5, side * .36, dist), on = step(hsh(3).mul(.85).add(.08), f.g).mul(edge);
     const s = on.mul(hsh(4).mul(.75).add(.65)).mul(f.g.mul(.5).add(.5)), a = hsh(5).mul(6.283), c = cos(a), sn = sin(a), L = positionLocal, top = attribute('blade', 'vec2') as any;
     const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
@@ -47,7 +56,7 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; scene.add(me); return me;
 }
 
-export function buildTrees(scene: THREE.Scene, t: Tex, share: number) {
+export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: number, most: number) {
   // fir: a trunk with whorls of drooping branch cards; each card is a photographed small fir lying on its side
   const parts: THREE.BufferGeometry[] = [], H = 11.5, tag = (g: THREE.BufferGeometry, v: number) => { g.setAttribute('bark', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(v), 1)); return g; };
   const trunk = new THREE.CylinderGeometry(.02, .15, H, 7, 4, true); trunk.translate(0, H / 2, 0); parts.push(tag(trunk, 1));
@@ -64,27 +73,42 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number) {
   const geo = mergeGeometries(parts.map(g => g.toNonIndexed()))!, p = geo.attributes.position, nn = geo.attributes.normal;     // round normals make the crown read as one soft volume
   for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), (p.getY(i) - H * .32) * .42, p.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .85, metalness: 0, alphaTest: .42 }), bark = varying(attribute('bark', 'float')) as any;
-  const depth = varying(length(positionLocal.xz).div(3.2), 'vDepth') as any;
-  m.positionNode = Fn(() => { const l = positionLocal, sway = sin(time.mul(1.1).add(l.y.mul(.25))).mul(.012).mul(l.y).add(sin(time.mul(2.7).add(l.x.mul(2)).add(l.z.mul(1.7))).mul(.05).mul(length(l.xz))); return l.add(vec3(sway, sway.mul(.3), sway.mul(.4))); })();
-  m.colorNode = Fn(() => { const c = texture(t.fir, uv()), g = c.rgb.mul(vec3(.86, 1.16, .66)).mul(smoothstep(0, .9, depth).mul(1.05).add(.38)).mul(1.25); return vec4(mix(g, vec3(.12, .085, .06).mul(texture(t.rock_c, vec2(positionLocal.x.add(positionLocal.z).mul(1.5), positionLocal.y.mul(.35))).g.mul(1.8).add(.35)), bark), max(c.a, bark)); })();
+  const depth = varying(length(positionGeometry.xz).div(3.2), 'vDepth') as any;
+  m.positionNode = Fn(() => { const l = positionGeometry, sway = sin(time.mul(1.1).add(l.y.mul(.25))).mul(.012).mul(l.y).add(sin(time.mul(2.7).add(l.x.mul(2)).add(l.z.mul(1.7))).mul(.05).mul(length(l.xz))); return positionLocal.add(vec3(sway, sway.mul(.3), sway.mul(.4))); })();
+  m.colorNode = Fn(() => { const c = texture(t.fir, uv()), g = c.rgb.mul(vec3(.86, 1.16, .66)).mul(smoothstep(0, .9, depth).mul(1.05).add(.38)).mul(1.25); return vec4(mix(g, vec3(.12, .085, .06).mul(texture(t.rock_c, vec2(positionGeometry.x.add(positionGeometry.z).mul(1.5), positionGeometry.y.mul(.35))).g.mul(1.8).add(.35)), bark), max(c.a, bark)); })();
   m.normalNode = (Fn(() => cameraViewMatrix.mul(vec4(modelWorldMatrix.mul(vec4(normalLocal, 0)).xyz, 0)).xyz.normalize())() as any);
   // far away a fir is the photographed tree itself on crossed upright cards: truer outline and about 1/20 of the triangles
   const up: THREE.BufferGeometry[] = [], card = (w: number, h: number, a: number, y = 0) => { const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2 + y, 0); g.rotateY(a); return tag(g, 0).toNonIndexed(); };
   for (let k = 0; k < 4; k++) up.push(card(H * .56, H * 1.06, k * Math.PI / 4 + .2, -.25)); const far = mergeGeometries(up)!, fp = far.attributes.position, fn = far.attributes.normal;
   for (let i = 0; i < fp.count; i++) { const v = new THREE.Vector3(fp.getX(i), (fp.getY(i) - H * .32) * .42, fp.getZ(i)).normalize(); fn.setXYZ(i, v.x, v.y, v.z); }
-  const list = trees.filter((_, i) => (i * .618) % 1 < share), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), mats = list.map(x => M.compose(new THREE.Vector3(x.x, x.y, x.z), Q.setFromAxisAngle(U, x.r), new THREE.Vector3(x.s, x.s * (1 + .12 * Math.sin(x.r * 9)), x.s)).clone());
-  const near = new THREE.InstancedMesh(geo, m, Math.min(60, list.length)), rest = new THREE.InstancedMesh(far, m, list.length); for (const k of [near, rest]) { k.castShadow = k.receiveShadow = true; k.frustumCulled = false; scene.add(k); }
-  let lx = 1e9, lz = 1e9; const R = share > .8 ? 34 : 24;
-  return (x: number, z: number) => { if (Math.hypot(x - lx, z - lz) < 3) return; lx = x; lz = z; let a = 0, b = 0; list.forEach((k, i) => { Math.hypot(k.x - x, k.z - z) < R && a < near.instanceMatrix.count ? near.setMatrixAt(a++, mats[i]) : rest.setMatrixAt(b++, mats[i]); }); near.count = a; rest.count = b; near.instanceMatrix.needsUpdate = rest.instanceMatrix.needsUpdate = true; };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), NEAR = share > .8 ? 34 : 24, near = new THREE.InstancedMesh(geo, m, 90), rest = new THREE.InstancedMesh(far, m, most); for (const k of [near, rest]) { k.castShadow = k.receiveShadow = true; k.frustumCulled = false; scene.add(k); }
+  const set = (im: THREE.InstancedMesh, i: number, x: Tree, k: number) => im.setMatrixAt(i, M.compose(P.set(x.x, x.y, x.z), Q.setFromAxisAngle(U, x.r), S.set(x.s * k, x.s * (1 + .12 * Math.sin(x.r * 9)), x.s * k)));
+  let lx = 1e9, lz = 1e9, far2: Tree[] = [], fk: number[] = [], fx = 1e9, fz = 1e9, left: [number, number][] = [];
+  /** near trees change every few steps; the far forest is thinned out with distance and refreshed now and then */
+  return (x: number, z: number, all = false) => {
+    if (Math.hypot(x - fx, z - fz) > 14 || all) {
+      const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH); if (!left.length) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256 && !known.has(patchKey(ci + a, cj + b))) left.push([ci + a, cj + b]);
+      const end = performance.now() + (all ? 1e9 : 1.5); while (left.length && performance.now() < end) { const [a, b] = left.pop()!; known.add(patchKey(a, b)); patch(a, b); }
+      if (!left.length) {
+        fx = x; fz = z; far2 = []; fk = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) { const p = patch(ci + a, cj + b).trees; for (let i = 0; i < p.length; i++) { const t = p[i], d = Math.hypot(t.x - x, t.z - z), keep = d < 130 ? 1 : Math.max(.12, Math.pow(130 / d, 1.15)) * share; if ((t.r * 7.77) % 1 < keep && far2.length < most) { far2.push(t); fk.push(1 + (1 / Math.sqrt(keep) - 1) * .45); } } } lx = 1e9;
+      }
+    }
+    if (Math.hypot(x - lx, z - lz) < 3) return; lx = x; lz = z; let a = 0, b = 0; for (let i = 0; i < far2.length; i++) { const k = far2[i]; if (a < 90 && Math.abs(k.x - x) < NEAR && Math.hypot(k.x - x, k.z - z) < NEAR) set(near, a++, k, 1); else set(rest, b++, k, fk[i]); } near.count = a; rest.count = b; near.instanceMatrix.needsUpdate = rest.instanceMatrix.needsUpdate = true;
+  };
 }
+const known = new Set<number>();
 
-export function buildRocks(scene: THREE.Scene, models: Record<string, THREE.Group>) {
-  const M = new THREE.Matrix4(), E = new THREE.Euler();
-  ['boulder_01', 'coast_rocks_05'].forEach((name, type) => {
-    let src!: THREE.Mesh; models[name].traverse(o => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; }); src.updateWorldMatrix(true, false); const g = src.geometry.clone().applyMatrix4(src.matrixWorld), old = src.material as THREE.MeshStandardMaterial, list = rocks.filter(r => r.type === type);
+export function buildRocks(scene: THREE.Scene, models: Record<string, THREE.Group>, reach: number) {
+  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), CAP = 260;
+  const ims = ['boulder_01', 'coast_rocks_05'].map(name => {
+    let src!: THREE.Mesh; models[name].traverse(o => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; }); src.updateWorldMatrix(true, false); const g = src.geometry.clone().applyMatrix4(src.matrixWorld), old = src.material as THREE.MeshStandardMaterial;
     const m = new THREE.MeshStandardNodeMaterial({ map: old.map, normalMap: old.normalMap, roughness: .9, metalness: 0 });
-    m.colorNode = Fn(() => { const c = texture(old.map!, uv()).rgb, l = c.r.add(c.g).add(c.b).div(3), sn = smoothstep(42, 50, positionWorld.y).mul(smoothstep(.3, .7, normalLocal.y)); return mix(mix(vec3(l), c, .35).mul(vec3(1.25, 1.27, 1.3)), vec3(.8, .86, .95), sn); })();   // same grey stone as the cliffs
-    const im = new THREE.InstancedMesh(g, m, list.length); list.forEach((r, i) => im.setMatrixAt(i, M.compose(new THREE.Vector3(r.x, r.y, r.z), new THREE.Quaternion().setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), new THREE.Vector3(r.s, r.s, r.s)))); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im);
+    m.colorNode = Fn(() => { const c = texture(old.map!, uv()).rgb, l = c.r.add(c.g).add(c.b).div(3), sn = smoothstep(560, 640, positionWorld.y).mul(smoothstep(.3, .7, normalLocal.y)); return mix(mix(vec3(l), c, .35).mul(vec3(1.25, 1.27, 1.3)), vec3(.8, .86, .95), sn); })();   // same grey stone as the cliffs
+    const im = new THREE.InstancedMesh(g, m, CAP); im.count = 0; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
   });
+  let lx = 1e9, lz = 1e9; return (x: number, z: number) => {
+    if (Math.hypot(x - lx, z - lz) < 10) return; lx = x; lz = z; const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH), l: [number, Rock][] = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) for (const r of patch(ci + a, cj + b).rocks) { const d = Math.hypot(r.x - x, r.z - z) / (r.type ? 1.6 : 1); if (d < reach) l.push([d, r]); } l.sort((a, b) => a[0] - b[0]);
+    ims.forEach(i => { i.count = 0; }); for (const [, r] of l) { const im = ims[r.type === 1 ? 1 : 0]; if (im.count < CAP) im.setMatrixAt(im.count++, M.compose(P.set(r.x, r.y, r.z), Q.setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), S.setScalar(r.s))); } ims.forEach(i => { i.instanceMatrix.needsUpdate = true; });
+  };
 }
-void barrels; void positionWorld; void cameraPosition; void vec4;
+void positionWorld; void cameraPosition; void vec4; void hasTile; void TILE;

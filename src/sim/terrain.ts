@@ -1,8 +1,13 @@
-/** Height of the test mountain. Pure functions: used by physics, rendering and tests alike. */
-export const SIZE = 480, CELLS = 320, WATER = -1.4;
+/** The ground of the whole world. Pure functions: used by physics, rendering and tests alike.
+ *  Origin = the parkour ruins, x east, z south, y 0 = 271.4 m above the sea. */
+export const OX = 8400, OZ = 6830, OY = 271.4, SEA = -OY, MIRROR = 270 - OY;
+/** physics tiles: 96 m wide, 64 cells of 1.5 m */
+export const TILE = 96, TC = 64, CELL = TILE / TC, X0 = -OX - 144, Z0 = -OZ - 144, WORLD = 12288;
 
 /** the ring of flat, trampled ground where Colossus Nine sleeps */
-export const ARENA = { x: -34, z: 134, r: 40, y: 1.6 };
+export const ARENA = { x: 451, z: -42, r: 40, y: 5 };
+/** the great waterfall north of the lake: middle of its lip */
+export const FALL = { x: -160, z: -680, top: 79 };
 
 function hash(x: number, y: number) { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export function noise(x: number, y: number) {
@@ -16,78 +21,100 @@ function ridged(x: number, y: number, o = 5) { let s = 0, a = .5, f = 1, p = 1; 
 export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** the snow chute: a smooth run from the shoulder of the peak to the meadow */
-const CHUTE: [number, number, number][] = [[62, -146, 84], [84, -112, 62], [74, -78, 42], [92, -44, 23], [80, -10, 9], [58, 20, 2.4]];
-export function chute(x: number, z: number) {
+
+// ---- the map: heights every 11.7 m, land types and lakes
+let N = 0, PX = 1, H = new Float32Array(1), T = new Uint8Array(1), L = new Uint8Array(1), levels = [SEA];
+export function loadMap(m: { n: number; size: number; lakes: { level: number }[] }, raw: Uint8Array) {
+  N = m.n; PX = m.size / N; const c = N * N; H = new Float32Array(c); T = raw.slice(2 * c, 3 * c); L = raw.slice(3 * c, 4 * c); levels = [SEA, ...m.lakes.map(l => l.level - OY)];
+  for (let j = 0; j < N; j++) { let v = 0; for (let i = 0; i < N; i++) { const k = j * N + i; v = (v + (raw[k] | raw[c + k] << 8)) << 16 >> 16; H[k] = v / 16 - OY; } }
+}
+export async function readMap(text: string) {
+  const m = JSON.parse(text), s = atob(m.b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i);
+  loadMap(m, new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+}
+const cl = (i: number) => i < 0 ? 0 : i >= N ? N - 1 : i, cub = (a: number, b: number, c: number, d: number, t: number) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+/** the plain map, smoothly interpolated */
+export function base(x: number, z: number) {
+  const u = (x + OX) / PX - .5, v = (z + OZ) / PX - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  if (i < 1 || j < 1 || i > N - 3 || j > N - 3) return H[cl(j) * N + cl(i)];
+  const r = (q: number) => { const o = q * N + i; return cub(H[o - 1], H[o], H[o + 1], H[o + 2], a); }; return cub(r(j - 1), r(j), r(j + 1), r(j + 2), b);
+}
+export function steep(x: number, z: number) { const e = 9; return Math.hypot(base(x + e, z) - base(x - e, z), base(x, z + e) - base(x, z - e)) / (2 * e); }
+/** height of the water surface: one of the lakes, or the sea */
+export function waterAt(x: number, z: number) { if (x > -290 && x < -30 && z > -712 && z < -470) return MIRROR; const i = Math.floor((x + OX) / PX), j = Math.floor((z + OZ) / PX); return i < 0 || j < 0 || i >= N || j >= N ? SEA : levels[L[j * N + i]]; }
+
+export interface Land { sand: number; meadow: number; forest: number; rock: number; snow: number; rust: number; ash: number; lava: number }
+const KIND = ['sand', 'sand', 'rock', 'sand', 'sand', 'meadow', 'forest', 'rock', 'snow', 'rust', 'ash', 'lava', 'sand'] as const, out: Land = { sand: 0, meadow: 0, forest: 0, rock: 0, snow: 0, rust: 0, ash: 0, lava: 0 };
+/** which kinds of land meet here, as shares that add up to 1; borders are frayed. The result is reused by the next call. */
+export function landAt(x: number, z: number) {
+  const nx = 16 * noise(x * .021, z * .021) + 5 * noise(x * .09, z * .09), nz = 16 * noise(x * .021 + 50, z * .021) + 5 * noise(x * .09, z * .09 + 50);
+  const u = (x + nx + OX) / PX - .5, v = (z + nz + OZ) / PX - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; for (const k in out) out[k as keyof Land] = 0;
+  const w = (q: number, r: number, s: number) => { out[KIND[T[cl(r) * N + cl(q)]] ?? 'rock'] += s; }; w(i, j, (1 - a) * (1 - b)); w(i + 1, j, a * (1 - b)); w(i, j + 1, (1 - a) * b); w(i + 1, j + 1, a * b); return out;
+}
+
+/** a line of points x, z, y: distance to it and the height along it */
+type Line = [number, number, number][];
+function along(L: Line, x: number, z: number) {
   let best = 1e9, by = 0;
-  for (let i = 0; i < CHUTE.length - 1; i++) {
-    const [ax, az, ay] = CHUTE[i], [bx, bz, bY] = CHUTE[i + 1], dx = bx - ax, dz = bz - az;
-    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+  for (let i = 0; i < L.length - 1; i++) {
+    const [ax, az, ay] = L[i], [bx, bz, bY] = L[i + 1], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
     if (d < best) { best = d; by = lerp(ay, bY, t); }
   }
   return { d: best, y: by };
 }
-
-/** big shapes, also used for the far mountains outside the playable square */
-export function massif(x: number, z: number) {
-  const d1 = Math.hypot((x - 20) * .9, z + 178), d2 = Math.hypot(x + 128, (z + 128) * .9), d3 = Math.hypot(x - 168, z + 70);
-  const r = ridged(x * .011 + 3.1, z * .011 - 1.7);
-  let h = 150 * Math.exp(-Math.pow(d1 / 92, 1.7)) + 92 * Math.exp(-Math.pow(d2 / 66, 1.8)) + 74 * Math.exp(-Math.pow(d3 / 60, 1.8));
-  h *= .52 + r * .85;
-  const R = Math.hypot(x, z), far = smooth(205, 640, R);
-  if (R > 190) h += smooth(190, 250, R) * 26 * (.6 + r) + far * (60 + 420 * ridged(x * .0021 + 9, z * .0021 + 4) * (z > 0 ? .55 : 1));
-  return h;
-}
+/** the great slide: from the lookout hill down to the shore near the buddy */
+const CHUTE: Line = [[-402, -78, 72], [-352, -96, 52], [-300, -78, 34], [-250, -92, 19], [-205, -72, 9], [-168, -60, 5]];
+const boxed = (x: number, z: number, x0: number, z0: number, x1: number, z1: number) => x > x0 && x < x1 && z > z0 && z < z1;
+export const chute = (x: number, z: number) => boxed(x, z, -440, -140, -130, -20) ? along(CHUTE, x, z) : { d: 1e9, y: 0 };
+/** the river out of the upper lake, through a canyon, to the great waterfall */
+export const RIVER: Line = [[-420, -1075, 97.5], [-372, -985, 95], [-318, -930, 92], [-268, -872, 89], [-215, -810, 85], [-176, -752, 81.5], [FALL.x, FALL.z - 26, FALL.top], [FALL.x, FALL.z + 6, FALL.top - .6]];
+/** flat places: x, z, radius, height, width of the blend, roughness */
+const FLAT: [number, number, number, number, number, number][] = [[14, -2, 36, 2, 30, .5], [-458, -352, 9, 3.4, 26, .5], [-129, -48, 13, 3.6, 22, .4], [210, -903, 30, 126, 40, .5]];
 
 export function height(x: number, z: number) {
-  let h = massif(x, z);
-  // shelves: flat steps with steep faces between them, so the mountain can be climbed ledge by ledge
-  const s = 9.5 + 3 * noise(x * .013, z * .013), w = h + 3.2 * fbm(x * .035, z * .035, 3), k = Math.floor(w / s), f = w / s - k;
-  const shelf = (k + smooth(.52, .96, f)) * s, amt = smooth(5, 13, h) * (.5 + .5 * smooth(-.3, .35, noise(x * .02 + 7, z * .02)));
-  h = lerp(h, shelf, amt * .86);
-  h += 1.7 * fbm(x * .05, z * .05, 4) + smooth(8, 30, h) * 1.9 * fbm(x * .16, z * .16, 3) + 1.4;
-  // hanging valley west of the start: the waterfall drops from its rim into the lake
-  const vx = smooth(-128, -104, x) * (1 - smooth(-66, -48, x)), rim = -34 + 5 * noise(x * .06, 3.3) - 7 * Math.exp(-Math.pow((x + 84) / 9, 2));
-  const plateau = vx * smooth(rim + 2.5, rim - 3.5, z) * (1 - smooth(-60, -100, z));
-  h = lerp(h, Math.max(33 + 2.2 * fbm(x * .05, z * .05) - 3 * Math.exp(-Math.pow((x + 84) / 5.5, 2)), h * .55 + 14), plateau);
-  // lake
-  const lx = x + 80, lz = z - 22, ld = Math.hypot(lx, lz * 1.12) + 6 * noise(x * .04, z * .04);
-  h = lerp(h, -10 + 2 * fbm(x * .06, z * .06), (1 - smooth(26, 60, ld)) * (1 - plateau));
-  h = lerp(h, -7, (1 - smooth(7, 19, Math.hypot(x + 84, (z + 25) * .8))) * (1 - plateau));   // plunge pool of the waterfall
-  // meadow with the parkour ruins
-  const m = 1 - smooth(34, 62, Math.hypot(x - 14, z + 2));
-  h = lerp(h, 2 + .5 * fbm(x * .07, z * .07, 3), m);
+  let h = base(x, z); const s = steep(x, z), W = waterAt(x, z);
+  if (W === SEA && h < SEA - 40) return h + 6 * fbm(x * .012, z * .012, 3);
+  const calm = smooth(.6, 7, Math.abs(h - W)), hard = smooth(.32, .75, s), big = smooth(60, 260, h) * smooth(.3, .6, s);
+  if (big > 0) h += big * ((40 + 70 * smooth(300, 900, h)) * (ridged(x * .0055 + 3.1, z * .0055 - 1.7) - .55) + 60 * smooth(250, 800, h) * (ridged(x * .0017 + 8.1, z * .0017 + 2.2, 3) - .5));
+  // shelves: flat steps with steep faces between them, so mountains can be climbed ledge by ledge
+  const ledgy = smooth(-.12, .38, noise(x * .009 + 7, z * .009)); if (hard > 0 && ledgy > 0) { const k = 9 + 4 * noise(x * .017, z * .017), w = h + 7 * fbm(x * .024, z * .024, 4), q = Math.floor(w / k), f = w / k - q, y = (q + smooth(.45, .95, f)) * k; h = lerp(h, y - (w - h) * .6, hard * calm * .8 * ledgy * (1 - big * .5)); }
+  h += (1.5 * fbm(x * .05, z * .05, 4) + 2.6 * fbm(x * .013 + 9, z * .013, 2) * (1 - hard) + hard * 1.9 * fbm(x * .16, z * .16, 3)) * (.18 + .82 * calm);
+  if (boxed(x, z, -560, -220, -260, 60)) h += 26 * Math.exp(-(((x + 412) / 46) ** 2) - ((z + 74) / 44) ** 2);                                                     // lookout hill above the start
+  // the great waterfall: a cliff ring open to the lake, and its canyon
+  if (boxed(x, z, -520, -1150, 0, -520)) {
+    const e = 5 * noise(x * .055, 3.3) + 2 * noise(x * .17, 8.1), dx = Math.abs(x - FALL.x), lip = FALL.z + dx * dx * .009 + e * smooth(5, 16, dx), in2 = 1 - smooth(62, 104, dx + 6 * noise(z * .05, 1.7));
+    const top = FALL.top + 3 + 9 * smooth(6, 60, dx) + 3 * fbm(x * .05, z * .05), q = (z - lip + 4 * fbm(x * .09, z * .09, 3)) / (dx < 9 ? 6 : 6 + 13 * smooth(9, 26, dx)), st = 5, f = q * st - Math.floor(q * st), wall = 1 - Math.min(1, Math.max(0, (Math.floor(q * st) + smooth(.35, .8, f)) / st)), pool = lerp(MIRROR - 11, h, smooth(26, 78, Math.hypot(x - FALL.x, (z - FALL.z - 22) * .7)));
+    const pit = lerp(Math.min(h, pool), h, smooth(FALL.z + 92, FALL.z + 130, z));
+    h = lerp(h, lerp(pit, lerp(top, h, smooth(FALL.z - 14, FALL.z - 70, z)), wall), in2);
+    const r = along(RIVER, x, z); if (z < FALL.z + 1 + e * 0) h = lerp(Math.min(h, r.y - 1.1 + Math.max(0, r.d - 3) ** 1.7 * .10), h, smooth(24, 46, r.d));
+  }
+  for (const [fx, fz, r, y, b, n] of FLAT) { const d = Math.hypot(x - fx, z - fz); if (d < r + b) h = lerp(y + n * fbm(x * .07, z * .07, 3), h, smooth(r, r + b, d)); }
   // arena, with a low earth wall around it
-  const ad = Math.hypot(x - ARENA.x, z - ARENA.z), aw = 1 - smooth(ARENA.r - 1, ARENA.r + 12, ad); h = lerp(h, ARENA.y + .22 * fbm(x * .11, z * .11, 3) + 1.5 * Math.exp(-Math.pow((ad - ARENA.r - 2) / 3.2, 2)) * (.6 + .5 * noise(x * .12, z * .12)), aw);
-  // chute
-  const c = chute(x, z), b = 1 - smooth(5.5, 13, c.d);
-  h = lerp(h, c.y + c.d * c.d * .028 + .25 * noise(x * .12, z * .12), b);
+  const ad = Math.hypot(x - ARENA.x, z - ARENA.z); if (ad < ARENA.r + 14) h = lerp(h, ARENA.y + .22 * fbm(x * .11, z * .11, 3) + 1.5 * Math.exp(-Math.pow((ad - ARENA.r - 2) / 3.2, 2)) * (.6 + .5 * noise(x * .12, z * .12)), 1 - smooth(ARENA.r - 1, ARENA.r + 12, ad));
+  const c = chute(x, z); if (c.d < 14) h = lerp(h, c.y + c.d * c.d * .028 + .25 * noise(x * .12, z * .12), 1 - smooth(5.5, 13, c.d));
   return h;
 }
 
-/** height of the water surface at any position; later regions can answer differently here */
-export const waterAt = (_x: number, _z: number) => WATER;
-
-let cache: Float32Array | null = null;
-/** grid of heights, row = z, column = x */
-export function grid() {
-  if (cache) return cache;
-  const n = CELLS + 1, g = new Float32Array(n * n), s = SIZE / CELLS;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g[j * n + i] = height(-SIZE / 2 + i * s, -SIZE / 2 + j * s);
-  return cache = g;
+// ---- tiles of heights, made when somebody comes near
+const tiles = new Map<number, Float32Array>(); export const key = (i: number, j: number) => i * 256 + j;
+/** heights of one tile, row = z, column = x */
+export function tile(i: number, j: number) {
+  const k = key(i, j); let g = tiles.get(k); if (g) return g; const n = TC + 1; g = new Float32Array(n * n); const x0 = X0 + i * TILE, z0 = Z0 + j * TILE;
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) g[b * n + a] = height(x0 + a * CELL, z0 + b * CELL);
+  if (tiles.size > 700) tiles.delete(tiles.keys().next().value!); tiles.set(k, g); return g;
 }
+export const hasTile = (i: number, j: number) => tiles.has(key(i, j));
 /** height of the rendered and simulated surface, matching the grid triangles closely enough for placement */
 export function surface(x: number, z: number) {
-  const g = grid(), n = CELLS + 1, s = SIZE / CELLS;
-  const fx = Math.min(CELLS - .001, Math.max(0, (x + SIZE / 2) / s)), fz = Math.min(CELLS - .001, Math.max(0, (z + SIZE / 2) / s)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j;
-  const a = g[j * n + i], b = g[j * n + i + 1], c = g[(j + 1) * n + i], d = g[(j + 1) * n + i + 1];
-  return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+  const fx = (x - X0) / TILE, fz = (z - Z0) / TILE, i = Math.floor(fx), j = Math.floor(fz), g = tile(i, j), n = TC + 1, p = (fx - i) * TC, q = (fz - j) * TC, a = Math.min(TC - 1, p | 0), b = Math.min(TC - 1, q | 0), u = p - a, v = q - b, o = b * n + a;
+  return g[o] * (1 - u) * (1 - v) + g[o + 1] * u * (1 - v) + g[o + n] * (1 - u) * v + g[o + n + 1] * u * v;
 }
 export function normalAt(x: number, z: number, e = 1) { const nx = surface(x - e, z) - surface(x + e, z), nz = surface(x, z - e) - surface(x, z + e), l = Math.hypot(nx, 2 * e, nz); return [nx / l, 2 * e / l, nz / l] as const; }
 /** 0..1 how much snow lies here */
-export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1]) {
-  const line = 40 + 7 * noise(x * .03, z * .03); return smooth(line, line + 9, h) * smooth(.62, .8, ny);
+export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
+  const line = 560 + 90 * noise(x * .006, z * .006) + 14 * noise(x * .04, z * .04); return h < 330 ? 0 : Math.max(smooth(line, line + 60, h), smooth(.3, .7, l.snow) * smooth(330, 420, h)) * smooth(.46, .68, ny);
 }
-export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1]) {
-  return smooth(WATER + 1.0, WATER + 2.4, h) * (1 - smooth(30, 42, h)) * smooth(.8, .92, ny) * smooth(-.55, -.1, noise(x * .045 + 5, z * .045) + .15) * smooth(ARENA.r - 12, ARENA.r + 1, Math.hypot(x - ARENA.x, z - ARENA.z) + 5 * noise(x * .1, z * .1));
+export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
+  const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;
+  return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.6, -.15, noise(x * .045 + 5, z * .045) + .15) * smooth(ARENA.r - 12, ARENA.r + 1, Math.hypot(x - ARENA.x, z - ARENA.z) + 5 * noise(x * .1, z * .1));
 }

@@ -36,3 +36,5 @@ h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-
 
 .key.num{min-width:44px;padding:0}.row:has(.num){flex-wrap:wrap;gap:8px}.row:has(.num)>span{flex-basis:100%}
 .ranks{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.ranks p{flex-basis:100%;margin:0;font:700 19px/1.2 "Big Shoulders",Impact,sans-serif}.ranks button{width:52px;height:52px;font:800 25px/1 "Big Shoulders",Impact,sans-serif;background:var(--rust)}
+#goal{position:absolute;left:0;top:0;pointer-events:none;text-align:center;will-change:transform}#goal i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;background:var(--rust);transform:rotate(45deg);box-shadow:0 0 0 2px #0006}#goal b{position:absolute;left:-40px;width:80px;top:13px;font:700 15px/1 "Big Shoulders",Impact,sans-serif;text-shadow:0 1px 3px #000a}#goal[hidden]{display:none}
+.human #tFire,.human #tView,.human #tPower,.human #cross{display:none}

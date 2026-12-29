@@ -202,6 +202,10 @@ def _(i): return room(M((0, S('step_cloth3.ogg', .6 + .08 * i, gain=.9)), (0, S(
 @snd('slide', -20, 1, False, 'loop', 1.6)
 def _(i):
     p = [(k * .16, S(f'Fantozzi-{["SandL1", "SandR1", "SandL2", "SandR3", "SandL3", "StoneR2"][k % 6]}.flac', .7 + .05 * (k % 3), dur=.4, gain=.7, atk=.1, fade=.2, lp=6000)) for k in range(16)]; return loop(M(*p)[int(.2 * SR):], 1.6, .4)
+@snd('ride', -17, 1, True, 'loop', 9.0)
+def _(i): return loop(M((0, S('park_ambience_river.wav', 1.55, at=20, dur=10.2, gain=.9, hp=300, trim=False)), (0, S('launch.wav', .75, at=2.0, dur=10.2, gain=.40, hp=700, trim=False)), (0, S('blg_energy_field_05.wav', .62, dur=10.2, gain=.16, lp=900, trim=False))), 9, 1.2)
+@snd('spray', -17, 1, True, 'loop', 6.0)
+def _(i): return loop(M((0, S('park_ambience_river.wav', 2.3, at=8, dur=7.2, gain=.8, hp=900, trim=False)), (0, S('launch.wav', 1.4, at=2.0, dur=7.2, gain=.5, hp=1800, trim=False))), 6, 1.0)
 @snd('switch', -14, 2, True)
 def _(i): return M((0, S('metal_interaction2.wav', 1.1 - i * .15, gain=.6)), (0, S(f'swosh-{[21, 9][i]:02d}.flac', .8, gain=.6)), (.06, S(f'blg_a_robo_0{[4, 7][i]}.wav', 1.5, dur=.3, gain=.35, fade=.15)), (.2, S('metal_button_press2.wav', 1.1, gain=.4)))
 @snd('suitup', -9, 1, True)

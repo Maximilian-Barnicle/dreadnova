@@ -71,7 +71,7 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
+AIR = {'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
@@ -193,9 +193,19 @@ def _(i): return M((0, S(f'swosh-{[5, 14, 22, 31][i]:02d}.flac', .7, gain=.8, fa
 def _(i): return M((0, S('qubodupImpactMeat02.flac', .9 + .07 * i, gain=.8)), (0, S('qubodupImpactMetal.flac', .8, gain=.5)), (0, S(f'swish-{i+1}.wav', .9, gain=.3)), (0, T(160, 55, .15, .6)))
 @snd('dash', -10, 2, True)
 def _(i): return M((0, S('launch.wav', 1.9, at=1.3, dur=.7, gain=.7, fade=.6, trim=False)), (0, S('blg_alien_starship_flyby_08.wav', 1.5, dur=.7, gain=.7, fade=.4)), (0, S('cannon_04.ogg', 1.1, dur=.35, gain=.7, fade=.25)), (.02, S('swosh-19.flac', .5, gain=.6)), (0, T(80, 240, .25, .4, 3)))
+@snd('wingsout', -11, 2, True)
+def _(i):
+    p = [1, 1.07][i]; ticks = [(.05 + k * .045, S(f'metal_button_press{k % 2 + 1}.wav', 1.25 + .09 * k, gain=.34)) for k in range(6)]
+    return room(M((0, S('swosh-19.flac', .55 * p, gain=.7)), (0, drop((240 * p, 520 * p, 1150 * p), .45, .55)), (.03, S('step_cloth2.ogg', .5, gain=.9)), (.14, S('wind woosh loop.ogg', 1.3 * p, dur=.9, gain=.8, atk=.12, fade=.6, trim=False)), (.24, S('step_cloth4.ogg', .42, gain=1.1)), (.24, T(150, 62, .3, .7)), (.2, gl(76 + 2 * i, 1.2, .18)), *ticks), .9, .22, 6500, 60)
+@snd('wingsin', -16, 2, True)
+def _(i): return room(M((0, S('step_cloth3.ogg', .6 + .08 * i, gain=.9)), (0, S(f'swosh-{[14, 22][i]}.flac', .8, gain=.6)), (.05, drop((900, 420, 210), .3, .5)), (.12, S('metal_button_press1.wav', .9, gain=.4))), .7, .2, 6000, 90)
 @snd('slide', -20, 1, False, 'loop', 1.6)
 def _(i):
     p = [(k * .16, S(f'Fantozzi-{["SandL1", "SandR1", "SandL2", "SandR3", "SandL3", "StoneR2"][k % 6]}.flac', .7 + .05 * (k % 3), dur=.4, gain=.7, atk=.1, fade=.2, lp=6000)) for k in range(16)]; return loop(M(*p)[int(.2 * SR):], 1.6, .4)
+@snd('ride', -17, 1, True, 'loop', 9.0)
+def _(i): return loop(M((0, S('park_ambience_river.wav', 1.55, at=20, dur=10.2, gain=.9, hp=300, trim=False)), (0, S('launch.wav', .75, at=2.0, dur=10.2, gain=.40, hp=700, trim=False)), (0, S('blg_energy_field_05.wav', .62, dur=10.2, gain=.16, lp=900, trim=False))), 9, 1.2)
+@snd('spray', -17, 1, True, 'loop', 6.0)
+def _(i): return loop(M((0, S('park_ambience_river.wav', 2.3, at=8, dur=7.2, gain=.8, hp=900, trim=False)), (0, S('launch.wav', 1.4, at=2.0, dur=7.2, gain=.5, hp=1800, trim=False))), 6, 1.0)
 @snd('switch', -14, 2, True)
 def _(i): return M((0, S('metal_interaction2.wav', 1.1 - i * .15, gain=.6)), (0, S(f'swosh-{[21, 9][i]:02d}.flac', .8, gain=.6)), (.06, S(f'blg_a_robo_0{[4, 7][i]}.wav', 1.5, dur=.3, gain=.35, fade=.15)), (.2, S('metal_button_press2.wav', 1.1, gain=.4)))
 @snd('suitup', -9, 1, True)
@@ -225,6 +235,61 @@ def _(i): return S(f'Forest Birds {[1, 3, 5, 7, 9, 10][i]}.wav', 1, dur=2.4, gai
 def _(i):
     L = ['wave_01_cc0-18363__jasinski__alkaibeach.flac', 'wave_04_cc0-18363__jasinski__alkaibeach.flac', 'wave_02_cc0-11505__transitking__wavesound.flac', 'wave_02_cc0-18363__jasinski__alkaibeach.flac', 'wave_03_cc0-11505__transitking__wavesound.flac']
     return loop(M(*[(k * 1.7, S(L[k % 5], .7, gain=.8, atk=.6, fade=1.5)) for k in range(9)])[SR:], 12, 1.4)
+# ---------- under water ----------
+@snd('sunk', -19, 1, True, 'loop', 11.0)
+def _(i): return loop(M((0, S('blg_background_water_pipes_01.wav', .5, dur=12.4, gain=.5, lp=700, trim=False)) if raw('blg_background_water_pipes_01.wav').shape[0] > SR * 6.4 else (0, N(12.4, .4, 400, None, 0, .1, 4)), (0, S('park_ambience_river.wav', .30, at=8, dur=12.4, gain=.7, lp=420, trim=False)), (0, S('launch.wav', .22, at=2.0, dur=12.4, gain=.35, lp=240, trim=False)), *[(1.1 + k * 2.6, S('bubble_0%d.ogg' % (k % 3 + 1), .45 + .07 * k, gain=.16, lp=1600)) for k in range(4)]), 11, 1.3)
+@snd('vent', -20, 1, False, 'loop', 6.0)
+def _(i): return loop(M(*[(k * 3.4, S('loop_bubbles_1.ogg', .85, dur=4.4, gain=.7, atk=.5, fade=.9, trim=False)) for k in range(3)], *[(k * 5.2, S('loop_bubbles_02.ogg', .7, dur=6.4, gain=.6, atk=.7, fade=1, trim=False)) for k in range(2)])[SR:], 6, 1)
+@snd('plunge', -11, 2, True)
+def _(i): return room(M((0, S(['splash_01.ogg', 'splash_05.ogg'][i], .62, gain=.7, fade=.4)), (0, S('water_splash-01.flac', .42, gain=.8, fade=.5, lp=3000)), (.10, S('loop_bubbles_1.ogg', 1.1, dur=1.5, gain=.8, atk=.05, fade=1.1, trim=False)), (.05, T(120, 38, .7, .8)), (.2, bub(22, .9, 40 + i, .35))), 1.2, .25, 1400, 60)
+@snd('emerge', -12, 2, True)
+def _(i): return M((0, S(['splash_04.ogg', 'splash_01.ogg'][i], .9, gain=.8, fade=.4)), (.02, S('water_splash-04.flac', .8, gain=.7, fade=.3)), (.12, S('loop_rain.ogg', 1.1, at=1 + i, dur=1.2, gain=.35, atk=.08, fade=1.0, trim=False)))
+@snd('stroke', -23, 4, True)
+def _(i): return M((0, S('water_splash-0%d.flac' % [1, 4, 5, 2][i], [.34, .40, .33, .37][i], dur=.75, gain=.7, atk=.10, fade=.5, lp=900)), (.1, bub(5, .4, 60 + i, .16)))
+@snd('jetburst', -11, 2, True)
+def _(i): return room(M((0, S('swosh-19.flac', .5, gain=.6, lp=1800)), (0, S('loop_bubbles_1.ogg', 1.5, at=.4 + i, dur=.9, gain=.9, fade=.7, trim=False)), (0, T(210, 46, .4, .8)), (0, S('launch.wav', 1.2, dur=.6, gain=.5, lp=1200, fade=.4))), .9, .2, 1500, 60)
+@snd('breathe', -18, 2, True)
+def _(i): return M((0, bub(18, .5, 80 + i, .4)), (0, S('loop_bubbles_02.ogg', 1.3, at=1 + i, dur=.7, gain=.5, atk=.05, fade=.4, trim=False)), (.05, S('breath.ogg', .9, dur=.8, gain=.35, lp=2600, fade=.3)))
+# ---------- Undertow: whale song, water and glass; much of it runs backwards ----------
+def rv(x): return x[::-1].copy()
+def whale(f, dur, gain=1, bend=.5, seed=1, buzz=.25):
+    """a gliding call through a huge throat: a rough tone, its octave and two resonances"""
+    n = int(dur * SR); t = np.arange(n) / SR; r = np.random.default_rng(seed); k = np.interp(t / dur, np.linspace(0, 1, 7), 1 + bend * np.array([-.5, .1, .55, .3, .6, 0, -.7]) * r.uniform(.7, 1.2, 7)); fr = f * k * (1 + .012 * np.sin(2 * np.pi * 5.3 * t) * (t / dur)); ph = 2 * np.pi * np.cumsum(fr) / SR
+    x = np.sin(ph) + .55 * np.sin(2 * ph + .4) + .32 * np.sin(3 * ph + 1) + .2 * np.sin(4.02 * ph) + .12 * np.sin(6.01 * ph); x *= 1 + buzz * np.sign(np.sin(2 * np.pi * np.cumsum(23 + 14 * k) / SR)) * np.sin(np.pi * t / dur); x = np.tanh(x * 1.5); e = np.sin(np.pi * np.minimum(1, t / dur)) ** .6; return st(x * e * gain * .5)
+@snd('u_roar', -5, 2, True)
+def _(i):
+    p = [1, .9][i]; x = M((0, whale(96 * p, 3.6, 1, .5, i)), (.05, whale(193 * p, 3.2, .7, .7, 4 + i)), (.1, whale(612 * p, 2.4, .30, .8, 8 + i, .1)), (.25, S('roar_0%d.ogg' % (i + 1), .55, dur=3, gain=.9, drive=2, fade=1.4)), (0, S('monster_roar.wav', .5 * p, dur=3.6, gain=.6, drive=2, fade=1.6)), (0, S('waterflow.mp3', .6, dur=3.4, gain=.35, atk=.4, fade=1.6, trim=False)), (0, T(62, 34, 2.8, .6, 2, decay=2, atk=.1, drive=2)))
+    return room(eq(sat(x, 1.7), 1100, 3, .6), 3.6, .38, 3600, 70, i)
+@snd('u_song', -10, 2, True)
+def _(i): return room(M((0, whale([310, 262][i], 2.6, .8, .55, 11 + i, .06)), (.5, whale([466, 392][i], 2.1, .4, .6, 14 + i, .04)), (.2, rv(gl(76, 2.0, .35)))), 3.8, .6, 5000, 120)
+@snd('u_rain', -11, 1, True)
+def _(i): return room(M((0, rv(S('loop_rain.ogg', .8, at=1, dur=6.5, gain=.8, atk=2.5, fade=.6, trim=False))), (0, whale(140, 1.8, .7, .6, 21)), *[(.5 + k * .16, rv(drop((420 + 60 * (k * 7 % 9), 620 + 60 * (k * 7 % 9)), .35, .3))) for k in range(34)]), 2.6, .35, 7000, 90)
+@snd('u_blade', -8, 4, True)
+def _(i): p = [1, 1.1, .9, 1.04][i]; return room(M((0, rv(S('wave_0%d_cc0-18363__jasinski__alkaibeach.flac' % (i % 4 + 1), 1.8 * p, dur=.7, gain=.7, fade=.3))), (.12, S(f'swosh-{[5, 14, 22, 31][i]:02d}.flac', .6 * p, gain=.9)), (.2, S('water_splash-0%d.flac' % [1, 4, 5, 2][i], .55 * p, gain=.8, dur=1.2, fade=.8)), (.18, T(170, 48, .5, .6))), 1.4, .25, 5000, 70)
+@snd('u_burst', -5, 3, True)
+def _(i): p = [1, .9, 1.08][i]; return room(sat(M((0, S('splash_%02d.ogg' % [1, 5, 9][i], .5 * p, gain=.9, fade=.6)), (0, S('water_splash-01.flac', .33 * p, gain=.9, fade=1)), (.05, S('water_splash-04.flac', .42 * p, gain=.7, fade=.9)), (0, S('wave_03_cc0-18363__jasinski__alkaibeach.flac', .7 * p, dur=3, gain=.6, fade=2)), (0, T(95, 32, 1.1, 1.0, decay=3, drive=1.5)), (.35, S('loop_rain.ogg', .8, at=1 + i, dur=2.2, gain=.4, atk=.3, fade=1.7, trim=False))), 1.4), 2.4, .3, 3600, 60, i)
+@snd('u_drop', -15, 3, True)
+def _(i): return room(M((0, S('splash_%02d.ogg' % [4, 7, 11][i], .7, gain=.8, fade=.3)), (0, T(210, 80, .2, .4))), 1.2, .2, 5000, 100)
+@snd('u_shard', -14, 4)
+def _(i): return room(M((0, S(f'bfh1_glass_breaking_0{i + 1}.ogg', 1.35, dur=.5, gain=.8, hp=700, fade=.3)), (0, drop((900 + 170 * i, 1800), .25, .4)), (0, T(320, 120, .09, .4))), .8, .2, 8000, 300)
+@snd('u_pearl', -5, 1, True)
+def _(i): return room(sat(M((0, S('bfh1_glass_breaking_05.ogg', .55, gain=1, fade=.6)), (.03, S('bfh1_glass_breaking_02.ogg', .8, gain=.7, fade=.5)), (.1, S('bfh1_glass_falling_02.ogg', .7, gain=.6, fade=.6)), (0, gl(88, 2.4, .6)), (0, gl(83, 2.4, .4)), (0, T(140, 36, 1.0, 1)), (.05, whale(420, 1.7, .7, -.7, 31, .2))), 1.5), 2.6, .4, 7000, 70)
+@snd('u_mirror', -8, 1, True)
+def _(i): z = M((0, gl(81, 2, .5)), (.12, gl(80, 2, .5)), (.24, gl(76, 2, .5)), (.3, whale(233, 1.6, .4, .3, 41, .1))); return room(M((0, rv(z)), (1.9, z * .8)), 3, .5, 6000, 120)
+@snd('u_dark', -13, 3)
+def _(i): return room(M((0, rv(S(['laserSmall_000.ogg', 'laserSmall_001.ogg', 'laserSmall_002.ogg'][i], .6, dur=.3, gain=.7))), (.12, S('water_splash-04.flac', 1.2, dur=.25, gain=.5, fade=.2)), (.1, T(240, 90, .15, .5))), .8, .2, 4000, 90)
+@snd('u_wall', -6, 1, True)
+def _(i): return room(sat(M((0, S('wave_01_cc0-18363__jasinski__alkaibeach.flac', .5, dur=5.5, gain=1, atk=.6, fade=2.6)), (.2, S('waterflow.mp3', .5, dur=5.5, gain=.6, atk=1, fade=2.5, trim=False)), (0, whale(74, 3.0, .7, .5, 51)), (0, T(40, 58, 3.5, .7, 1, decay=1, atk=1, drive=1.5))), 1.3), 2.6, .3, 3500, 50)
+@snd('u_skyrise', -4, 1, True)
+def _(i): return room(sat(M((0, rv(S('wave_02_cc0-18363__jasinski__alkaibeach.flac', .42, dur=5.4, gain=1, fade=3.5))), (0, S('waterflow.mp3', .42, dur=6, gain=.7, atk=2.5, fade=1.6, trim=False)), (.2, whale(58, 4.6, .9, .7, 61)), (.8, whale(233, 3.6, .5, .9, 62, .1)), (0, T(30, 92, 5, .8, 1, decay=.4, atk=2, drive=2)), (3.0, rv(S('explosion1.wav', .5, gain=.6, fade=1)))), 1.4), 4, .4, 3000, 45)
+@snd('u_skyfall', -3, 1, True)
+def _(i): return room(sat(M((0, bang(0, .5, 1.6) * .8), (0, S('water_splash-01.flac', .22, gain=1, fade=2)), (.05, S('splash_01.ogg', .3, gain=.9, fade=1.4)), (0, S('wave_03_cc0-18363__jasinski__alkaibeach.flac', .4, dur=6, gain=1, fade=3)), (0, T(70, 24, 2.6, 1.2, decay=2, drive=2)), (.4, S('loop_rain.ogg', .6, at=1, dur=5, gain=.6, atk=.4, fade=3, trim=False))), 1.8), 4, .4, 2800, 45)
+@snd('u_skybreak', -5, 1, True)
+def _(i): return room(sat(M((0, rv(gl(83, .7, .8))), (.55, S('bfh1_glass_breaking_06.ogg', .5, gain=.9, fade=.6)), (.55, S('water_splash-01.flac', .3, gain=1, fade=1.4)), (.55, T(150, 34, 1.4, 1)), (.6, gl(88, 3, .5)), (.72, gl(92, 3, .5)), (.84, gl(95, 3, .5)), (1.0, S('loop_rain.ogg', .9, at=2, dur=4, gain=.5, atk=.6, fade=3, trim=False)), (.6, whale(330, 2.4, .7, -.9, 71, .2))), 1.4), 3.6, .45, 7000, 60)
+@snd('u_gold', -9, 1, True)
+def _(i): return room(M((0, gl(88, 1.4, .8)), (0, gl(95, 1.4, .5)), (0, drop((1050, 1062), .6, .4))), 1.6, .35, 9000, 300)
+@snd('u_die', -5, 1, True)
+def _(i): return room(M((0, whale(196, 4.6, 1, -.8, 81, .15)), (.6, whale(294, 4.0, .6, -.7, 82, .08)), (1.4, whale(98, 4.4, .8, -.6, 83, .2)), (0, S('wave_02_cc0-18363__jasinski__alkaibeach.flac', .6, dur=6, gain=.5, fade=3)), (2.4, gl(76, 3, .4)), (2.9, gl(83, 3, .35)), (3.4, gl(88, 3, .3))), 4.5, .55, 5000, 50)
 # ---------- interface ----------
 @snd('ui', -22, 3)
 def _(i): return M((0, S(f'metal_button_press{i % 2 + 1}.wav', 1.5, dur=.12, gain=.6, fade=.08)), (0, S(f'clink{i+1}.wav' if i else 'clink1_0.wav', 1.1, gain=.25)))

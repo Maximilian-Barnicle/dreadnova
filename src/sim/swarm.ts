@@ -1,6 +1,5 @@
 import { World, V3, v3, DT, G_WORLD } from './world';
-import { surface } from './terrain';
-import { ARENA } from './level';
+import { surface, waterAt } from './terrain';
 import type { Player } from './player';
 import type { Colossus } from './boss';
 
@@ -8,7 +7,7 @@ import type { Colossus } from './boss';
  *  ghost: circles you and picks its own moment. cage: waits in a ring around you until its number is called. home: belongs to you now and flies back. lost: has lost your trail. */
 export type Mind = 'hunt' | 'flank' | 'dive' | 'twist' | 'ghost' | 'cage' | 'home' | 'lost';
 export interface Missile { p: V3; v: V3; mind: Mind; t: number; life: number; seed: number; go: number; sp: number; live: boolean; n: number }
-export interface Orb { p: V3; v: V3; r: number; t: number; life: number; live: boolean }
+export interface Orb { p: V3; v: V3; r: number; t: number; life: number; live: boolean; free?: number }
 export interface Saw { x: number; z: number; y: number; dx: number; dz: number; sp: number; t: number; left: number; spin: number; home: boolean; live: boolean; cd: number }
 export interface Scrap { p: V3; v: V3; t: number; go: number; a: number; size: number; kind: number; state: 'rise' | 'orbit' | 'fly' | 'home'; live: boolean }
 const L = (a: V3) => Math.hypot(a.x, a.y, a.z) || 1e-6, R = Math.random;
@@ -31,7 +30,7 @@ export class Swarm {
   scatter() { for (const m of this.ms) if (m.live && m.mind !== 'home') { m.mind = 'lost'; m.life = Math.min(m.life, .3 + R() * .8); } for (const o of this.orbs) o.life = Math.min(o.life, .3 + R() * .4); for (const s of this.saws) s.left = 0; for (const s of this.scraps) if (s.live && s.state !== 'home') { s.state = 'fly'; s.v = v3((R() - .5) * 4, 2, (R() - .5) * 4); s.t = 2; } }
 
   missile(p: V3, d: V3, mind: Mind, sp = 17, go = 0, n = 0) { const m = this.ms.find(m => !m.live); if (!m) return; const l = L(d); Object.assign(m, { p: { ...p }, v: v3(d.x / l * 13, d.y / l * 13, d.z / l * 13), mind, t: 0, life: 6 + R() * 1.6 + go, seed: R() * 6.283, go, sp: sp * (.90 + R() * .20), live: true, n }); }
-  orb(p: V3, v: V3, life = 7, r = .34) { const o = this.orbs.find(o => !o.live); if (o) Object.assign(o, { p: { ...p }, v: { ...v }, r, t: 0, life, live: true }); }
+  /** free: flies straight and does this much damage */ orb(p: V3, v: V3, life = 7, r = .34, free = 0) { const o = this.orbs.find(o => !o.live); if (o) Object.assign(o, { p: { ...p }, v: { ...v }, r, t: 0, life, live: true, free }); }
   saw(x: number, z: number, dx: number, dz: number, sp: number) { const s = this.saws.find(s => !s.live); if (s) Object.assign(s, { x, z, y: surface(x, z), dx, dz, sp, t: 0, left: 5, spin: 0, home: false, live: true, cd: 0 }); }
   scrap(p: V3, a: number, go: number) { const s = this.scraps.find(s => !s.live); if (s) Object.assign(s, { p: { ...p }, v: v3(), t: 0, go, a, size: .55 + R() * .5, kind: R() * 3 | 0, state: 'rise', live: true }); }
 
@@ -45,6 +44,7 @@ export class Swarm {
     for (const m of this.ms) if (m.live && m.mind !== 'home') near(m.p, .5 + wide, () => { this.popped++; this.pop(m, 2); });
     for (const s of this.scraps) if (s.live && s.state !== 'home') near(s.p, s.size * .8 + wide, () => { s.live = false; this.w.emit({ t: 'pop', p: { ...s.p }, big: true }); });
     for (const s of this.b.suns) if (s.hp > 0) near(s.p, 1.25 + wide, () => { s.hp -= dmg; s.hit = 1; if (s.hp <= 0) this.w.emit({ t: 'sunout', p: { ...s.p }, left: this.b.suns.filter(q => q.hp > 0).length }); });
+    for (const f of this.b.foes) if (f.hp > 0) near(f.p, f.r + wide, () => { f.hp -= dmg; f.hit = 1; });
     if (!hit) return -1; (hit as () => void)(); return best;
   }
   /** a perfect block throws back what is close: it now belongs to the player */
@@ -77,22 +77,22 @@ export class Swarm {
       const o = this.ms[(k + 1 + (this.tick * 7) % 90) % this.ms.length]; if (o.live && o !== m) { const ex = m.p.x - o.p.x, ey = m.p.y - o.p.y, ez = m.p.z - o.p.z, e = Math.hypot(ex, ey, ez); if (e < 1.6 && e > .01) { vx += ex / e * .16; vy += ey / e * .16; vz += ez / e * .16; } }
       const vl = Math.hypot(vx, vy, vz) || 1; m.v = v3(vx / vl * v, vy / vl * v, vz / vl * v); if (m.mind === 'lost') m.v.y -= 12 * DT;
       m.p.x += m.v.x * DT; m.p.y += m.v.y * DT; m.p.z += m.v.z * DT;
-      if (m.life <= 0 || m.p.y < surface(m.p.x, m.p.z) + .1) { this.pop(m); continue; }
+      if (m.life <= 0 || m.p.y < surface(m.p.x, m.p.z) + .1 || m.v.y < 0 && m.p.y < waterAt(m.p.x, m.p.z) - .4) { this.pop(m); continue; }
       if ((k + this.tick) % 3 === 0 && m.t > .4 && m.mind !== 'home') { const h = w.ray(m.p, v3(m.v.x / v, m.v.y / v, m.v.z / v), v * DT * 3 + .2, G_WORLD); if (h) { this.pop(m); continue; } }
       if (m.mind === 'home') { if (Math.hypot(tx - m.p.x, ty - m.p.y, tz - m.p.z) < 1.9) { this.pop(m); this.b.wound(24, m.p); } }
       else { const py = Math.max(me.p.y + .2, Math.min(me.p.y + me.h, m.p.y)); if (Math.hypot(m.p.x - me.p.x, m.p.y - py, m.p.z - me.p.z) < .62) { if (this.strike(HIT.missile, v3(m.p.x - m.v.x * .1, m.p.y, m.p.z - m.v.z * .1), 'missile') !== 'parry') this.pop(m); } }
     }
     if (shook) { this.dodged += shook; if (this.quiet < 0) { this.quiet = .8; w.emit({ t: 'shake', n: shook }); } }
     for (const o of this.orbs) {
-      if (!o.live) continue; o.t += DT; if ((o.life -= DT) <= 0) { o.live = false; continue; } o.p.x += o.v.x * DT; o.p.y += o.v.y * DT; o.p.z += o.v.z * DT; const g = surface(o.p.x, o.p.z) + .8; if (o.p.y > g) o.p.y += Math.max(-7 * DT, g - o.p.y); else o.p.y = g; if (Math.hypot(o.p.x - ARENA.x, o.p.z - ARENA.z) > ARENA.r + 14) { o.live = false; continue; }
-      if (o.t > .35) { const py = Math.max(me.p.y + .2, Math.min(me.p.y + me.h, o.p.y)); if (Math.hypot(o.p.x - me.p.x, o.p.y - py, o.p.z - me.p.z) < o.r + .32) { o.live = false; this.strike(HIT.orb, v3(o.p.x - o.v.x * .2, o.p.y, o.p.z - o.v.z * .2), 'orb'); w.emit({ t: 'pop', p: { ...o.p }, big: false }); } }
+      if (!o.live) continue; o.t += DT; if ((o.life -= DT) <= 0) { o.live = false; continue; } o.p.x += o.v.x * DT; o.p.y += o.v.y * DT; o.p.z += o.v.z * DT; const g = surface(o.p.x, o.p.z) + .8; if (o.free) { if (o.p.y < g) { o.live = false; continue; } } else if (o.p.y > g) o.p.y += Math.max(-7 * DT, g - o.p.y); else o.p.y = g; if (Math.hypot(o.p.x - this.b.arena.x, o.p.z - this.b.arena.z) > this.b.arena.r + 14) { o.live = false; continue; }
+      if (o.t > .35) { const py = Math.max(me.p.y + .2, Math.min(me.p.y + me.h, o.p.y)); if (Math.hypot(o.p.x - me.p.x, o.p.y - py, o.p.z - me.p.z) < o.r + .32) { o.live = false; this.strike(o.free || HIT.orb, v3(o.p.x - o.v.x * .2, o.p.y, o.p.z - o.v.z * .2), 'orb'); w.emit({ t: 'pop', p: { ...o.p }, big: false }); } }
     }
     for (const s of this.saws) {
       if (!s.live) continue; s.t += DT; s.cd -= DT; s.spin += s.sp * DT / 1.25;
       if (s.home) { const x = this.b.p.x - s.x, z = this.b.p.z - s.z, l = Math.hypot(x, z) || 1; s.dx = x / l; s.dz = z / l; if (l < 2.6) { s.live = false; w.emit({ t: 'boom', p: v3(s.x, s.y + 1.4, s.z), r: 2.4, big: false }); this.b.wound(150, v3(s.x, s.y + 2, s.z)); continue; } }
       else if (s.t > .5) { const x = me.p.x - s.x, z = me.p.z - s.z, a = Math.atan2(s.dz, s.dx), e = Math.atan2(Math.sin(Math.atan2(z, x) - a), Math.cos(Math.atan2(z, x) - a)), n = a + Math.max(-.55 * DT, Math.min(.55 * DT, e)); s.dx = Math.cos(n); s.dz = Math.sin(n); }
-      const h = s.home ? null : w.ray(v3(s.x, s.y + 1.1, s.z), v3(s.dx, 0, s.dz), s.sp * DT + 1.1, G_WORLD), far = Math.hypot(s.x + s.dx - ARENA.x, s.z + s.dz - ARENA.z) > ARENA.r + 5;
-      if (h || far && (s.x - ARENA.x) * s.dx + (s.z - ARENA.z) * s.dz > 0 && !s.home) { if (s.left-- <= 0) { s.live = false; w.emit({ t: 'boom', p: v3(s.x, s.y + 1, s.z), r: 1.5, big: false }); continue; } let nx = h ? h.n.x : ARENA.x - s.x, nz = h ? h.n.z : ARENA.z - s.z; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const d = s.dx * nx + s.dz * nz; if (d < 0) { s.dx -= 2 * d * nx; s.dz -= 2 * d * nz; const x = me.p.x - s.x, z = me.p.z - s.z, m = Math.hypot(x, z) || 1; s.dx += x / m * .9; s.dz += z / m * .9; const k = Math.hypot(s.dx, s.dz) || 1; s.dx /= k; s.dz /= k; } w.emit({ t: 'sawhit', p: v3(s.x, s.y + 1.1, s.z) }); }
+      const h = s.home ? null : w.ray(v3(s.x, s.y + 1.1, s.z), v3(s.dx, 0, s.dz), s.sp * DT + 1.1, G_WORLD), far = Math.hypot(s.x + s.dx - this.b.arena.x, s.z + s.dz - this.b.arena.z) > this.b.arena.r + 5;
+      if (h || far && (s.x - this.b.arena.x) * s.dx + (s.z - this.b.arena.z) * s.dz > 0 && !s.home) { if (s.left-- <= 0) { s.live = false; w.emit({ t: 'boom', p: v3(s.x, s.y + 1, s.z), r: 1.5, big: false }); continue; } let nx = h ? h.n.x : this.b.arena.x - s.x, nz = h ? h.n.z : this.b.arena.z - s.z; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const d = s.dx * nx + s.dz * nz; if (d < 0) { s.dx -= 2 * d * nx; s.dz -= 2 * d * nz; const x = me.p.x - s.x, z = me.p.z - s.z, m = Math.hypot(x, z) || 1; s.dx += x / m * .9; s.dz += z / m * .9; const k = Math.hypot(s.dx, s.dz) || 1; s.dx /= k; s.dz /= k; } w.emit({ t: 'sawhit', p: v3(s.x, s.y + 1.1, s.z) }); }
       s.x += s.dx * s.sp * DT; s.z += s.dz * s.sp * DT; s.y = surface(s.x, s.z);
       if (!s.home && s.cd <= 0) { const x = me.p.x - s.x, z = me.p.z - s.z, al = x * s.dx + z * s.dz, off = Math.abs(x * s.dz - z * s.dx); if (Math.abs(al) < 1.25 && off < .55 && me.p.y < s.y + 1.7) { s.cd = .8; this.strike(HIT.saw, v3(s.x - s.dx, s.y + 1, s.z - s.dz), 'saw'); } }
     }

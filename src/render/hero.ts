@@ -3,6 +3,7 @@ import type { Player } from '../sim/player';
 import { wrap } from '../sim/player';
 import type { Guns } from '../sim/guns';
 import { MOVE } from '../config';
+import { Wings } from './wings';
 import { suitParts, stir, helmet, worn } from './suit';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
@@ -12,6 +13,7 @@ const CLIPS: Record<string, [string, boolean]> = { idle: ['Idle_Loop', true], wa
 export class Hero {
   root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; private mix: THREE.AnimationMixer; private act: Record<string, THREE.AnimationAction> = {}; private cur = ''; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
   private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private lean = 0; private lift = 0; private pitch = 0; private landT = 0; private bob = 0; private bend = 0; private twist = 0; muzzles = [V(), V()]; private kickV = 0; private helm: THREE.Mesh[] = []; private hair: THREE.Mesh[] = []; private cq = Qn();
+  wings!: Wings;
   constructor(scene: THREE.Scene, gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, gun: THREE.Group) {
     this.model = gltf.scene; this.model.rotation.y = Math.PI; this.pivot.add(this.model); this.root.add(this.pivot); scene.add(this.root);
     this.model.traverse(o => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone; const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
@@ -31,14 +33,15 @@ export class Hero {
     }
     let cloth: THREE.Material | null = null; this.model.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'scarf') cloth = m; });
     for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 15), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 15), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
-    this.play('idle', 0);
+    this.wings = new Wings(scene, this.pivot); this.play('idle', 0);
   }
+  private side = 0;
   private play(k: string, fade = .14, speed = 1) { const a = this.act[k]; a.timeScale = speed; if (k === this.cur) return; const old = this.act[this.cur]; a.reset(); a.timeScale = speed; a.play(); if (old) { old.fadeOut(fade); a.fadeIn(fade); } this.cur = k; }
   onLand(v: number) { if (v > 9) this.landT = .22; }
   private pick(me: Player, dt: number) {
     const s = me.speed, st = me.state; this.landT -= dt;
-    if (st === 'slide') return this.play('slide', .1); if (st === 'roll') { this.play('roll', .06, 1.9); return; } if (st === 'dive') { this.play('swim', .10, .0); this.act.swim.time = .27; return; }
-    if (st === 'belly') { this.play('swim', .1, 0); return; } if (st === 'climb') return this.play('climb', .08, 1.5); if (st === 'ledge') return this.play('fall', .1, .25); if (st === 'wall') return this.play('tuck', .1, .3); if (st === 'swim') return s > 1 ? this.play('swim', .25, .6 + s / 7) : this.play('float', .3);
+    if (st === 'board') { this.play('crouch', .14); return; } if (st === 'glide') { this.play('swim', .22, 0); this.act.swim.time = .27; return; } if (st === 'slide') return this.play('slide', .1); if (st === 'roll') { this.play('roll', .06, 1.9); return; } if (st === 'dive') { this.play('swim', .10, .0); this.act.swim.time = .27; return; }
+    if (st === 'belly') { this.play('swim', .1, 0); return; } if (st === 'climb') return this.play('climb', .08, 1.5); if (st === 'ledge') return this.play('fall', .1, .25); if (st === 'wall') return this.play('tuck', .1, .3); if (st === 'swim') return s > 1 || me.under && Math.abs(me.v.y) > 1.4 ? this.play('swim', .25, me.dashT > 0 ? .2 : .55 + Math.hypot(s, me.v.y) / 7.5) : this.play('float', .3);
     if (st === 'air') { if (me.spinRate) return this.play('tuck', .07); if (me.jumpKind === 'long') { this.play('jump', .1, 0); this.act.jump.time = .62; return; } if (me.v.y > 1 && !me.fp) { this.play('jump', .08, 0); this.act.jump.time = .5; return; } return this.play('fall', .2); }
     if (me.stun > 0 || this.landT > 0 && s < 2) return this.play('land', .06, 1.6);
     if (me.stance === 'prone') return this.play('swim', .22, Math.min(1, s * .75));
@@ -49,18 +52,20 @@ export class Hero {
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
     this.pick(me, dt); this.mix.update(dt); const wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
     // the helmet closes for first person, in a dive, while swimming and at high speed
-    const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
+    const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'glide' || me.state === 'swim' || me.state === 'board' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
     for (const A of this.arms) A.gun.visible = worn.value > .97;
     const turn = me.fp ? 30 : 16, old = this.yaw; this.yaw += wrap(me.yaw - this.yaw) * Math.min(1, turn * dt); if (fpK > .98) this.yaw = me.yaw;
     const rate = wrap(this.yaw - old) / Math.max(dt, .001), flat = me.state === 'dive' || me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' || me.state === 'swim' && me.speed > 1;
-    this.lean += (clamp(rate * .035, -.22, .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);
-    const lift = me.state === 'dive' ? .75 : me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' ? .20 : me.state === 'swim' ? (me.speed > 1 ? 1.16 : .1) : 0; this.lift += (lift - this.lift) * Math.min(1, 14 * dt);
-    const slope = me.grounded && (me.state === 'slide' || me.state === 'belly' || me.stance === 'prone') ? Math.asin(clamp(-(me.normal.x * -Math.sin(this.yaw) + me.normal.z * -Math.cos(this.yaw)), -.9, .9)) : 0, dive = me.state === 'dive' ? Math.atan2(-me.v.y, Math.max(6, me.speed)) * .95 : 0;
+    this.lean += (clamp(rate * (me.state === 'glide' ? .52 : .035), me.state === 'glide' ? -.85 : -.22, me.state === 'glide' ? .85 : .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);
+    const lift = me.state === 'dive' ? .75 : me.state === 'glide' ? 1.0 : me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' ? .20 : me.state === 'swim' ? (me.speed > 1 || me.under && Math.abs(me.v.y) > 1.4 ? 1.16 : .1) : 0; this.lift += (lift - this.lift) * Math.min(1, 14 * dt);
+    const slope = me.grounded && (me.state === 'slide' || me.state === 'belly' || me.stance === 'prone') ? Math.asin(clamp(-(me.normal.x * -Math.sin(this.yaw) + me.normal.z * -Math.cos(this.yaw)), -.9, .9)) : 0, dive = me.state === 'glide' ? Math.atan2(-me.v.y, Math.max(8, me.speed)) * .8 : me.state === 'dive' ? Math.atan2(-me.v.y, Math.max(6, me.speed)) * .95 : me.under && Math.hypot(me.speed, me.v.y) > 1.2 ? Math.atan2(-me.v.y, Math.max(1.2, me.speed)) * .85 : 0;
     this.pitch += (-slope + dive - this.pitch) * Math.min(1, 12 * dt); void flat;
-    this.root.position.copy(p); this.root.rotation.set(0, this.yaw, 0); const h = me.spinRate ? .92 : me.state === 'dive' ? .75 : .1; this.pivot.position.set(0, h, 0); this.model.position.set(0, -h + this.lift, 0); this.pivot.rotation.set(0, 0, this.lean); this.model.rotation.set(0, Math.PI, 0);
+    const riding = me.state === 'board', aimed = guns.aimT > 0; this.side += ((riding && fpK < .5 ? aimed ? -.5 : -1.12 : 0) - this.side) * Math.min(1, 9 * dt); if (riding) { this.lean += (-me.carve * .55 - this.lean) * Math.min(1, 9 * dt); this.pitch *= Math.exp(-8 * dt); }
+    this.root.position.copy(p); this.root.rotation.set(0, this.yaw + (riding ? me.trick : 0), 0); const h = me.spinRate ? .92 : me.state === 'dive' ? .75 : me.state === 'glide' ? 1.0 : me.under ? 1.1 : .1; this.pivot.position.set(0, h, 0); this.model.position.set(0, -h + this.lift, 0); this.pivot.rotation.set(0, 0, this.lean); this.model.rotation.set(0, Math.PI + this.side, 0);
     const spin = me.spin * (me.state === 'roll' ? 0 : 1); this.pivot.rotation.x = spin - this.pitch; if (fpK > .5) { this.pivot.rotation.set(0, 0, 0); this.model.position.set(0, 0, .13); }
+    this.wings.update(dt, me, fpK);
     // torso looks where the pistols point
-    const B = this.bones, aimYaw = Math.atan2(-aim.x, -aim.z), aimP = Math.asin(clamp(aim.y, -1, 1)), aiming = fpK > .4 || guns.aimT > 0 && !['roll', 'ledge', 'climb'].includes(me.state), tw = aiming ? clamp(wrap(aimYaw - this.yaw), -1.25, 1.25) : 0; this.twist += (tw - this.twist) * Math.min(1, 16 * dt); this.bend += ((aiming ? aimP * (fpK > .4 ? .55 : .35) : 0) - this.bend) * Math.min(1, 16 * dt);
+    const B = this.bones, aimYaw = Math.atan2(-aim.x, -aim.z), aimP = Math.asin(clamp(aim.y, -1, 1)), aiming = fpK > .4 || guns.aimT > 0 && !['roll', 'ledge', 'climb'].includes(me.state), tw = aiming ? clamp(wrap(aimYaw - this.yaw - this.side), -1.25, 1.25) : 0; this.twist += (tw - this.twist) * Math.min(1, 16 * dt); this.bend += ((aiming ? aimP * (fpK > .4 ? .55 : .35) : 0) - this.bend) * Math.min(1, 16 * dt);
     this.root.updateMatrixWorld(true);
     if (Math.abs(this.twist) > .01 || Math.abs(this.bend) > .01) { const q = Qn().setFromAxisAngle(V().set(0, 1, 0), this.twist * .5), right = V().set(Math.cos(aimYaw), 0, -Math.sin(aimYaw)); q.premultiply(Qn().setFromAxisAngle(right, this.bend * .5)); for (const n of ['spine_01', 'spine_03']) this.turn(B[n], q); }
     if (me.kickT > 0 && fpK < .9) { const k = Math.sin(Math.PI * Math.min(1, (.42 - me.kickT) / .36)), right = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); this.turn(B.thigh_r, Qn().setFromAxisAngle(right, k * 1.5)); this.turn(B.calf_r, Qn().setFromAxisAngle(right, k * .15)); }

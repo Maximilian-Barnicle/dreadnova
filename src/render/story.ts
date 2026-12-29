@@ -44,7 +44,7 @@ export class Opening {
 
 /** Colossus Nine does not strike back when he loses. He bows to Nuvok and gives him a note: the end of chapter 0. */
 export class Bow {
-  on = false; private light = new THREE.PointLight(0x5cc8ff, 0, 30, 1.4); private drop: THREE.Mesh; private old = 0;
+  on = false; light = new THREE.PointLight(0x5cc8ff, 0, 30, 1.4); private drop: THREE.Mesh; private old = 0;
   constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void) { this.drop = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), buddy.metal); this.drop.renderOrder = 5; this.drop.frustumCulled = false; this.drop.visible = false; scene.add(this.light, this.drop); }
   /** how blue his core shines, 0..1 */ blue = 0;
   update(dt: number, dead: number, head: { x: number; y: number; z: number }, core: { x: number; y: number; z: number }, me: THREE.Vector3) {

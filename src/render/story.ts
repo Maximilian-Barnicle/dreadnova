@@ -41,3 +41,19 @@ export class Opening {
     } void c; return false;
   }
 }
+
+/** Colossus Nine does not strike back when he loses. He bows to Nuvok and gives him a note: the end of chapter 0. */
+export class Bow {
+  on = false; private light = new THREE.PointLight(0x5cc8ff, 0, 30, 1.4); private drop: THREE.Mesh; private old = 0;
+  constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void) { this.drop = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), buddy.metal); this.drop.renderOrder = 5; this.drop.frustumCulled = false; this.drop.visible = false; scene.add(this.light, this.drop); }
+  /** how blue his core shines, 0..1 */ blue = 0;
+  update(dt: number, dead: number, head: { x: number; y: number; z: number }, core: { x: number; y: number; z: number }, me: THREE.Vector3) {
+    if (dead < 0 || dead > 9.6) { if (this.on) { this.on = false; this.buddy.hold = null; this.drop.visible = false; this.light.intensity = 0; } this.blue = Math.max(0, this.blue - dt * 1.4); this.old = dead; return; }
+    this.on = true; const t0 = this.old, t = this.old = dead, once = (a: number) => t0 < a && t >= a, H = V().set(head.x, head.y, head.z), C = V().set(core.x, core.y, core.z), to = V().set(me.x - H.x, 0, me.z - H.z).normalize(), G = surface(H.x + to.x * 3, H.z + to.z * 3), face = V().set(H.x + to.x * 2.9, Math.max(G + 1.5, H.y - 1.5), H.z + to.z * 2.9);
+    // he hides behind the hero, creeps out, stops in front of the huge head
+    if (t < 1.6) this.buddy.hold = null; else if (t < 4.6) { const k = Math.min(1, (t - 1.6) / 2.6), e = k * k * (3 - 2 * k); this.buddy.hold = V().set(me.x, me.y + 1.5, me.z).lerp(face, e); this.buddy.hold.y += Math.sin(t * 7) * .10 * (1 - k); } else this.buddy.hold = face.clone().add(V().set(0, Math.sin(t * 2) * .07, 0));
+    if (once(1.7)) this.say('curious', 0); if (once(4.7)) this.say('note', 0); if (once(6.1)) this.say('deep', 1); if (once(7.7)) this.say('note', 1); if (once(8.6)) this.say('think', 0);
+    this.blue = Math.min(1, Math.max(0, (t - 5.6) / .8)) * (1 - Math.max(0, (t - 8.4) / 1.2)); const k = Math.min(1, Math.max(0, (t - 6.3) / 1.3)), e = k * k * (3 - 2 * k); this.drop.visible = k > 0 && k < 1; this.drop.position.copy(C).lerp(this.buddy.root.position, e); this.drop.position.y += Math.sin(e * Math.PI) * 1.1; this.drop.scale.setScalar(.17 + .03 * Math.sin(t * 18));
+    this.light.position.copy(this.drop.visible ? this.drop.position : k >= 1 ? this.buddy.root.position : C); this.light.intensity = 90 * this.blue + (k > 0 && k < 1 ? 60 : 0);
+  }
+}

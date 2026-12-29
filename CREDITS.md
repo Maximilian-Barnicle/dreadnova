@@ -12,11 +12,12 @@ Everything below is CC0 1.0 (public domain). Files were read through public GitH
 | Barrels, planks | Brown Planks 09 | Poly Haven | github.com/zuujis-cc0/polyhaven-textures-wood |
 | Rocks | Boulder 01, Coast Rocks 05, Coastal Cliff 02 | Poly Haven | github.com/zuujis-cc0/polyhaven-models-nature |
 | Fir branches | Fir Sapling Medium | Poly Haven | same |
+| Purple and broad island trees | Jacaranda Tree, Island Tree 02 | Poly Haven | api.polyhaven.com |
 | Sky | Kloofendal 48d Partly Cloudy (Pure Sky), 4k | Poly Haven | api.polyhaven.com |
 | Factory yard | Modular Factory Facade, Overhead Crane, Modular Industrial Pipes 01, Barrel 01, Barrel 02, Concrete Road Barrier 02, Old Tyre, Old Military Compressor | Poly Haven | api.polyhaven.com |
 | Yard floor, rubble, steel | Concrete Floor Damaged 01, Cracked Concrete 02, Concrete Debris, Rusty Metal 04 | Poly Haven | api.polyhaven.com |
 
-Made for this game: hero clothing and gear, plasma pistols, wooden barrels, Colossus Nine and his armour texture, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
+Made for this game: hero clothing and gear, plasma pistols, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
 Libraries: three.js (MIT), Rapier (Apache-2.0).
 
 ## Sounds and music

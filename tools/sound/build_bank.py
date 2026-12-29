@@ -71,7 +71,7 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'waterfall': 8, 'wind': 0}
+AIR = {'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
@@ -252,10 +252,69 @@ def bub(n, span, seed, g=.35):
     r = np.random.default_rng(seed); P = []
     for _ in range(n): d = r.uniform(.03, .09); f = r.uniform(380, 1500); t = np.arange(int(d * SR)) / SR; P.append((r.uniform(0, span), st(np.sin(2 * np.pi * f * (t + 6 * t * t)) * np.exp(-4 * t / d) * np.minimum(1, t / .002) * r.uniform(.3, 1) * g, r.uniform(-.6, .6))))
     return M(*P)
+# ---------- the swarm, the shield and the final blow ----------
+@snd('salvo', -9, 2, True)
+def _(i):
+    P = [(k * .036 + .006 * (k % 3), S(['rocket_01.ogg', 'fw_02.ogg', 'cannon_04.ogg'][k % 3], [1.5, .9, 1.6][k % 3] * (1 + .05 * ((k * 7 + i) % 5 - 2)), dur=.5, gain=.5 - .012 * k, fade=.35)) for k in range(16)]
+    return room(sat(M((0, S('metal_interaction2.wav', .6, gain=.6)), *P, (.05, S('launch.wav', 1.3 + .1 * i, at=1.7, dur=1.5, gain=.6, atk=.05, fade=1.1, trim=False))), 1.5), 1.4, .2, 5000, 180, i)
+@snd('swarm', -17, 1, True, 'loop', 3.0)
+def _(i): return loop(M((0, S('thrusterFire_000.ogg', 1.5, dur=3.7, gain=.5, trim=False, hp=300)), (0, S('launch.wav', 1.8, at=1.0, dur=1.9, gain=.45, trim=False, hp=500)), (1.7, S('launch.wav', 1.65, at=1.2, dur=2.1, gain=.45, atk=.2, trim=False, hp=500)), (0, S('spaceEngineLow_002.ogg', 1.9, dur=2.5, gain=.35, trim=False)), (2.0, S('spaceEngineLow_002.ogg', 1.8, dur=1.8, gain=.35, atk=.4, trim=False))), 3.0, .6)
+@snd('mpop', -13, 5)
+def _(i): return M((0, S(f'explosionCrunch_00{i % 5}.ogg', 1.5 + .08 * i, dur=.45, gain=.7, fade=.3)), (0, S(['bang_05.ogg', 'bang_07.ogg', 'bang_08.ogg', 'bang_02.ogg', 'bang_04.ogg'][i], 1.35, dur=.22, gain=.7, fade=.15)), (0, T(220, 60, .16, .5)))
+@snd('guardon', -13, 2, True)
+def _(i): return room(M((0, drop((240, 520, 480), .34, .6, i)), (0, bub(14, .22, 30 + i, .5)), (0, S('water_splash-04.flac', .75 + .1 * i, dur=.35, gain=.5, fade=.25)), (.02, S('blg_energy_field_07.wav', .9, dur=.5, gain=.5, fade=.35)), (.05, S('metal_button_press1.wav', .6, gain=.35))), .9, .2, 6000, 200, i)
+@snd('block', -12, 5, True)
+def _(i): return M((0, S('water_splash-05.flac', [.42, .5, .46, .54, .38][i], dur=.3, gain=.6, fade=.2, lp=5000)), (0, S(f'dull_metal_collision_0{i + 2}_44k_32bit_stereo.wav', 1.25, dur=.28, gain=.55, fade=.2)), (0, S('shieldhit.wav', 1.2 + .1 * i, dur=.35, gain=.55, fade=.25)), (0, T(180 + 15 * i, 70, .16, .6)), (.02, drop((330 + 40 * i, 250), .2, .25, i)))
+@snd('parry', -7, 2, True)
+def _(i):
+    r = [1, .94][i]; ring = M(*[(0, st(np.sin(2 * np.pi * f * r * np.arange(int(1.8 * SR)) / SR) * np.exp(-d * np.arange(int(1.8 * SR)) / SR) * g)) for f, d, g in ((1175, 2.6, .5), (1762, 3.4, .32), (2637, 4.6, .24), (3951, 7, .16), (588, 3, .3))])
+    return room(M((0, S(f'cast iron clangs - Marker #{[7, 19][i]}.wav', 1.5, dur=.7, gain=.8, fade=.5)), (0, ring * .6), (0, S('22 Magnum.wav', 1.1, dur=.2, hp=1200, gain=.6, fade=.15)), (0, S('space laser.wav', 1.8, dur=.9, gain=.4, fade=.7)), (0, T(160, 40, .4, .8, 6, drive=2)), (.02, S('swosh-19.flac', .7, gain=.5))), 1.8, .3, 8000, 200, i)
+@snd('guardbreak', -8, 1, True)
+def _(i): return room(M((0, S('bfh1_glass_breaking_04.ogg', .7, gain=.8, fade=.3)), (0, S('water_splash-01.flac', .7, gain=.8, fade=.3)), (0, S('powerdown.wav', 1.3, dur=1.1, gain=.5, fade=.6)), (0, S('cannon_04.ogg', .8, dur=.4, gain=.7, fade=.3)), (.05, drop((700, 420, 210), .7, .5, 2))), 1.2, .25, 5000, 150)
+@snd('throwback', -8, 2, True)
+def _(i): return room(M((0, S('swosh-19.flac', .55, gain=.8)), (0, S('launch.wav', 1.7, at=1.4, dur=.9, gain=.6, fade=.7, trim=False)), (0, drop((300, 700, 1500), .4, .5, i)), (0, S('cannon_04.ogg', .95, dur=.4, gain=.8, fade=.3)), (.02, S('blg_alien_starship_flyby_08.wav', 1.3 - .1 * i, dur=.9, gain=.7, fade=.5))), 1.2, .22, 5000, 150, i)
+@snd('sawthrow', -9, 2, True)
+def _(i): return room(M((0, S(f'swosh-{[3, 12][i]:02d}.flac', .45, gain=.8)), (0, S('rapid_clangs_01_44k_32bit_stereo.wav', 1.6, dur=.9, gain=.4, fade=.6)), (.05, S('spark.wav', .5, gain=.6)), (0, S('laserbeam.wav', 1.4, dur=.9, gain=.45, atk=.05, fade=.6, trim=False))), 1, .2, 5000, 200, i)
+@snd('sawloop', -14, 1, True, 'loop', 1.5)
+def _(i): return loop(M((0, S('rapid_clangs_01_44k_32bit_stereo.wav', 1.9, dur=1.2, gain=.35, atk=.05, trim=False)), (1.0, S('rapid_clangs_01_44k_32bit_stereo.wav', 1.8, dur=1.2, gain=.35, atk=.1, trim=False)), (0, S('fan_interval.wav', 1.8, at=.3, dur=1.0, gain=.6, trim=False)), (.9, S('fan_interval.wav', 1.8, at=.3, dur=1.2, gain=.6, atk=.1, trim=False)), (0, S('snaploop.wav', 1.4, dur=2.1, gain=.35, trim=False))), 1.5, .4)
+@snd('sawhit', -10, 3, True)
+def _(i): return room(M((0, S(f'cast iron clangs - Marker #{[4, 11, 26][i]}.wav', 1.1, dur=.6, gain=.7, fade=.4)), (0, S('spark.wav', .8, gain=.7)), (0, S('impactcrunch03.mp3.flac', 1.2, dur=.3, gain=.6, fade=.2))), 1, .2, 5000, 250, i)
+@snd('magnet', -8, 1, True)
+def _(i): return room(M((0, S('blg_beam_02.wav', .22, at=.47, dur=2.4, gain=.8, atk=.4, fade=.5)), (0, S('spaceEngineLow_002.ogg', .5, dur=2.6, gain=.7, atk=.3, fade=.8, trim=False)), (.3, S('bfh1_metal_falling_01.ogg', .7, gain=.4)), (.7, S('bfh1_metal_falling_02.ogg', .8, gain=.45)), (1.2, S('rapid_clangs_01_44k_32bit_stereo.wav', .7, dur=1.4, gain=.35, fade=.8)), (.1, S('crackleelectricityloop.wav', .8, gain=.35)), (0, T(48, 90, 2.4, .5, 2, decay=1.5, atk=.2, drive=1.5))), 1.6, .25, 3500, 100)
+@snd('bloom', -12, 3, True)
+def _(i): p = [1, 1.12, .9][i]; return M((0, S('blg_energy_field_05.wav', .8 * p, dur=.8, gain=.6, fade=.5)), (0, S('laserLarge_002.ogg', .6 * p, dur=.6, gain=.5, fade=.4)), (0, S('thrusterFire_000.ogg', 1.2 * p, dur=.5, gain=.4, atk=.04, fade=.3)), (0, T(140 * p, 50, .4, .5)))
+@snd('bell', -8, 1, True)
+def _(i):
+    t = np.arange(int(4.5 * SR)) / SR; b = sum(np.sin(2 * np.pi * 98 * r * t + p) * np.exp(-d * t) * g for r, d, g, p in ((.5, .5, .5, 0), (1, .7, .7, 1), (1.19, .9, .45, 2), (1.5, 1.1, .35, 0), (2, 1.0, .5, 1), (2.74, 1.9, .3, 0), (3.76, 2.8, .22, 2), (5.4, 4.2, .15, 1)))
+    return room(M((0, st(b * np.minimum(1, t / .002) * .6)), (0, S('cast iron clangs - Marker #1.wav', .45, dur=1.6, gain=.5, fade=1.2)), (0, S('cannon_hit_0.ogg', .6, dur=1, gain=.4, fade=.7))), 4, .4, 3000, 60)
+@snd('doom', -7, 1, True)
+def _(i):
+    n = 9.4; t = np.arange(int(n * SR)) / SR; k = t / n; f = 55 * 2 ** (k * 2.6); ph = 2 * np.pi * np.cumsum(f) / SR; y = sum(np.sin(ph * r + 1.4 * k * np.sin(ph * r * .501)) * g for r, g in ((1, .5), (1.498, .3), (2.01, .25), (2.99, .16))) * (.06 + k ** 1.8) * .5
+    beats, x = [], 0
+    while x < n: beats.append((x, S('stomp.flac', .55, dur=.6, gain=.55 + .4 * x / n, drive=2, fade=.3))); x += max(.22, .95 * (1 - x / n) ** .6)
+    x = M((0, st(y)), (0, S('warp engine engage_0.wav', .42, dur=9.2, gain=.7, atk=3, fade=.05, trim=False)), (3, S('doomsday_laser_cannon_short.wav', .32, dur=6.2, gain=.6, atk=2, fade=.05, trim=False)), (7.4, S('beam' if 0 else 'charge.wav', 1.3, dur=1.9, gain=.4, atk=.8, fade=.04, trim=False)), *beats)
+    return room(sat(x[:int(n * SR)], 1.5), 1.2, .18, 4000, 80)
+@snd('doomfire', -3, 1, True)
+def _(i): return room(sat(M((0, bang(2, .42, 2.8)), (0, S('Chunky Explosion.mp3', .42, gain=1, fade=3)), (0, S('doomsday_laser_cannon_short.wav', .5, at=1.95, dur=3, gain=.9, fade=1.5)), (0, S('space laser.wav', .38, dur=6, gain=.6, fade=5)), (.02, S('NenadSimic - Muffled Distant Explosion.wav', .5, dur=6, gain=.9, fade=4)), (.5, S('bfh1_metal_falling_01.ogg', .4, gain=.4)), (0, T(150, 18, 4.5, 1, 5, drive=2.5))), 2.6), 5, .35, 2200, 50)
+@snd('doomrise', -7, 1, True)
+def _(i): return room(M((0, S('monster_roar.wav', .42, dur=4, gain=.7, drive=2, atk=.5, fade=2)), (0, S('warp engine engage_0.wav', .8, dur=3.4, gain=.6, atk=.6, fade=1, trim=False)), (0, S('susCymb1_cresc_1.5s.wav', .7, gain=.5, fade=.3)), (1.9, S('cannon_hit_wall_0.ogg', .45, gain=.8, fade=1.5))), 3, .35, 3000, 80)
+@snd('sunout', -7, 3, True)
+def _(i): return room(M((0, S('bfh1_glass_breaking_04.ogg', [.8, .9, 1.05][i], gain=.7, fade=.3)), (0, bang(i, 1.3, .6) * .7), (0, S('powerdown.wav', 1.2 + .15 * i, dur=1.4, gain=.5, fade=.9)), (0, gl([78, 81, 86][i], 2, .5)), (0, hp([54, 57, 62][i], 2, .6))), 1.8, .3, 6000, 150, i)
+@snd('doomfail', -6, 1, True)
+def _(i): return room(M((0, S('powerdown.wav', .5, gain=.8, fade=1.2)), (0, S('space laser.wav', .6, dur=3, gain=.4, fade=2)), (.05, S('bfh1_glass_breaking_04.ogg', .5, gain=.7, fade=.4)), (.1, bang(1, .8, 1.2) * .7), (.5, S('MachinePowerOff.ogg', .6, gain=.6))), 2.4, .3, 3500, 90)
+@snd('fall', -6, 1, True)
+def _(i): return room(M((0, S('bfh1_glass_breaking_04.ogg', .6, gain=.6, fade=.3)), (0, S('impactcrunch03.mp3.flac', .6, gain=.9, fade=.4)), (0, S('cast iron clangs - Marker #24.wav', .5, dur=1.6, gain=.8, fade=1.2)), (.02, S('powerdown.wav', .8, dur=1.6, gain=.6, fade=1)), (0, T(160, 30, .8, .8, 6, drive=2))), 1.8, .25, 4000, 120)
+
 SAY = {'far': [(0, (620, 800, 780), .5), (.5, (780, 700, 560), .7)], 'call': [(0, (520, 880), .24), (.24, (860, 690), .18), (.5, (690, 760, 1240), .38)], 'curious': [(0, (410, 450, 660), .3), (.36, (640, 600), .12), (.52, (600, 700, 1290), .4)], 'happy': [(0, (700, 870), .13), (.12, (880, 1040), .13), (.24, (1050, 1200), .13), (.4, (930, 1270), .15), (.54, (1300, 1620, 1580), .3)], 'think': [(0, (520, 505, 515), .6), (.75, (388, 400, 392), .6)], 'yes': [(0, (870, 1330), .17), (.18, (1310, 1780, 1760), .34)]}
 for _m, _q in SAY.items():
     def _f(i, q=_q, m=_m): return room(M(*[(t, drop([x * (1 + .06 * i) for x in f], d, .8, i * 9 + k)) for k, (t, f, d) in enumerate(q)], (0, bub(7 + 2 * len(q), q[-1][0] + .4, len(m) + i)), (q[-1][0], gl(84 + i, 1.2, .12))), 1.1, .3, 6000, 300)
     snd('b_' + _m, -17, 2, True)(_f)
+@snd('note', -14, 1, True)
+def _(i): return room(M((0, drop((580, 587, 587), 1.5, .5)), (0, gl(86, 2.6, .35)), (0, hp(74, 2.6, .55)), (.05, VS.note('Strings/Violin Section/susVib', 'v1', 1, 74, 1.8, atk=.35, rel=1.2) * .4), (0, bub(4, .2, 3, .3))), 3, .45, 7000, 200)
+@snd('deep', -8, 1, True)
+def _(i):
+    B = lambda f, l, n, d, g: VS.note(f, l, 1, n, d, rel=1.2, atk=.12) * g
+    return room(M((0, B('Brass/Tuba/sus', 'v2', 38, 2.2, .8)), (0, B('Brass/Tenor Trombone/sus', 'v2', 50, 2.2, .5)), (0, B('Brass/F Horn/sus', 'v3', 62, 2.0, .35)), (0, S('cast iron clangs - Marker #1.wav', .5, dur=1.6, gain=.3, fade=1.2)), (0, S('steamboat_engine.wav', .9, dur=2.4, gain=.18, atk=.4, fade=1, trim=False)), (.3, gl(74, 2.4, .2))), 3.4, .4, 3500, 60)
 @snd('b_drop', -19, 1, True)
 def _(i): return room(M((0, drop((510, 523), .5, .6)), (0, gl(84, 1.6, .5)), (0, bub(3, .1, 5, .5))), 1.4, .3, 7000, 300)
 @snd('b_dive', -14, 1, True)

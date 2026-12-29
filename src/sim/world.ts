@@ -14,6 +14,7 @@ export type Ev =
   | { t: 'shot'; p: V3; d: V3; hand: number; kind: string } | { t: 'hit'; p: V3; n: V3; kind: string; dmg: number; target: boolean }
   | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
   | { t: 'move'; name: string } | { t: 'blast'; p: V3; d: V3; power: number } | { t: 'step'; side: number } | { t: 'overheat' } | { t: 'splash'; p: V3; v: number } | { t: 'switch'; fp: boolean } | { t: 'dry' } | { t: 'respawn' } | { t: 'bosswake' } | { t: 'bossphase'; n: number } | { t: 'bossbreak'; p: V3 } | { t: 'bossdead'; rank: number } | { t: 'bossgone' } | { t: 'bossreset' } | { t: 'bossatk'; id: string } | { t: 'bosscue'; id: string; s: number; p: V3 } | { t: 'roar'; big: boolean; p: V3 } | { t: 'thud'; p: V3; v: number } | { t: 'boom'; p: V3; r: number; big: boolean } | { t: 'scorch'; p: V3 } | { t: 'hurt'; d: number; why: string } | { t: 'die' } | { t: 'dash' } | { t: 'armor'; p: V3; level: number }
+  | { t: 'pop'; p: V3; big: boolean } | { t: 'sunout'; p: V3; left: number } | { t: 'shake'; n: number } | { t: 'sawhit'; p: V3 } | { t: 'guard'; on: boolean } | { t: 'block'; p: V3; d: number } | { t: 'parry'; p: V3; n: number } | { t: 'guardbreak' } | { t: 'throw'; n: number } | { t: 'bossfall' } | { t: 'final'; step: 'start' | 'fire' | 'safe' | 'fail'; way: string }
   | { t: 'checkpoint'; k: number };
 
 const G = { world: 1, player: 2, props: 4, debris: 8, boss: 16 };

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import * as TS from 'three/tsl';
 import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, mix, smoothstep, exp, max, pow, dot, time, uniform, positionLocal, positionGeometry, attribute, varying, sin, cos, fract, cross, normalize, uv, clamp, normalView, abs, output, length, floor } from './tsl';
+import * as TSL from 'three/tsl';
 import { waterAt, surface, SEA, noise } from '../sim/terrain';
 import { vents, Vent } from '../sim/deep';
 import type { Player } from '../sim/player';
@@ -8,14 +9,15 @@ import { SUN } from './sun';
 const { If, positionViewDirection } = TS as any;
 
 /** 1 while the camera is under water; height of the water above it; sea water is bluer and darker than lake water; how strong the ray dance on the bed is */
+/** 1 when the suit has a lamp */ export const torch = uniform(1);
 export const wet = uniform(0), level = uniform(0), salt = uniform(0);
 /** where the sun stands when you look up through the water */
 export const SUNW = new THREE.Vector3(SUN.x / 1.33, 0, SUN.z / 1.33); SUNW.y = Math.sqrt(1 - SUNW.x ** 2 - SUNW.z ** 2);
 const S = () => vec3(SUNW.x, SUNW.y, SUNW.z);
 /** the glow of the water itself in a direction, seen from a depth */
 export const murk = (d: any, deep: any) => {
-  const up = smoothstep(-.7, 1, d.y), lake = mix(vec3(.004, .050, .072), vec3(.085, .40, .43), up.mul(up)), sea = mix(vec3(.001, .020, .055), vec3(.030, .24, .42), up.mul(up)), k = pow(max(dot(d, S()), 0), 10);
-  return mix(lake, sea, salt).mul(exp(deep.mul(mix(vec3(.050, .026, .022), vec3(.10, .048, .036), salt).negate()))).add(vec3(.30, .72, .66).mul(k.mul(.55)).mul(exp(deep.mul(-.050))));
+  const up = smoothstep(-.7, 1, d.y), lake = mix(vec3(.004, .050, .072), vec3(.085, .40, .43), up.mul(up)), sea = mix(vec3(.002, .055, .095), vec3(.045, .38, .52), up.mul(up)), k = pow(max(dot(d, S()), 0), 10);
+  return mix(lake, sea, salt).mul(exp(deep.mul(mix(vec3(.050, .026, .022), vec3(.085, .030, .023), salt).negate()))).add(vec3(.30, .72, .66).mul(k.mul(.55)).mul(exp(deep.mul(-.050))));
 };
 /** moving net of light that waves throw on everything below */
 const net = (p: any) => { const t = time.mul(.55).add(23), q = p.mul(1.05).mod(6.2832).sub(250), i = vec2(q).toVar(), c = float(1).toVar(); for (let n = 1; n < 4; n++) { const a = t.mul(1 - 3.5 / n); i.assign(q.add(vec2(cos(a.sub(i.x)).add(sin(a.add(i.y))), sin(a.sub(i.y)).add(cos(a.add(i.x)))))); c.addAssign(float(1).div(length(vec2(q.x.div(sin(i.x.add(a)).mul(200)), q.y.div(cos(i.y.add(a)).mul(200)))))); } return pow(abs(float(1.17).sub(pow(c.div(3), 1.4))), 7).min(2.2); };
@@ -23,9 +25,10 @@ const net = (p: any) => { const t = time.mul(.55).add(23), q = p.mul(1.05).mod(6
 export function drown(air: any) {
   return Fn(() => {
     const o = vec4(air).toVar(); If(wet.greaterThan(.5), () => {
-      const v = positionWorld.sub(cameraPosition), l = v.length(), d = v.div(l), under = max(level.sub(positionWorld.y), 0), cd = max(level.sub(cameraPosition.y), 0), sig = mix(vec3(.078, .0165, .0155), vec3(.105, .027, .017), salt);
+      const v = positionWorld.sub(cameraPosition), l = v.length(), d = v.div(l), under = max(level.sub(positionWorld.y), 0), cd = max(level.sub(cameraPosition.y), 0), sig = mix(vec3(.078, .0165, .0155), vec3(.080, .0165, .0125), salt);
       const p = positionWorld.xz.add(vec2(SUNW.x / SUNW.y, SUNW.z / SUNW.y).mul(under)), c = net(p).mul(exp(under.mul(-.034))).mul(smoothstep(0, .8, under)).mul(smoothstep(95, 30, l));
-      const lit = output.rgb.mul(exp(sig.negate().mul(l.add(under.mul(.55))))).mul(c.mul(2.3).add(.85)); o.assign(vec4(lit.add(murk(d, cd).mul(float(1).sub(exp(l.mul(mix(-.0235, -.027, salt)))))), output.a));
+      const lit = output.rgb.mul(exp(sig.negate().mul(l.add(under.mul(.55))))).mul(c.mul(2.3).add(.85)); /* the lamp of the suit: close things get their own colours back, more so the darker it is */ const aim = (TSL as any).cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz, lamp = (TSL as any).diffuseColor.rgb.mul(exp(sig.mul(-.9).mul(l))).mul(smoothstep(.70, .97, dot(d, aim))).mul(smoothstep(4, 34, cd)).mul(float(1.5).div(l.mul(l).mul(.006).add(1))).mul(smoothstep(46, 20, l)).mul(torch);
+      o.assign(vec4(lit.add(lamp).add(murk(d, cd).mul(float(1).sub(exp(l.mul(mix(-.0235, -.0185, salt)))))), output.a));
     }); return o;
   })();
 }

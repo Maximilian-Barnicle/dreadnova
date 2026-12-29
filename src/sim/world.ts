@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { tile, key, TILE, TC, X0, Z0, WORLD, surface } from './terrain';
+import { housesNear, type House } from './city';
 import { blocks, barrelSpots, drones, patch, patchKey, PATCH } from './level';
 
 import type { Colossus, PartName } from './boss';
@@ -53,7 +54,7 @@ export class World {
     });
     w.step();
   }
-  private lands = new Map<number, { c: RAPIER.Collider; keep: boolean }>(); private things = new Map<number, RAPIER.Collider[]>(); private at = v3(1e9);
+  private lands = new Map<number, { c: RAPIER.Collider; keep: boolean }>(); private things = new Map<number, RAPIER.Collider[]>(); private at = v3(1e9); private built = new Map<House, RAPIER.Collider[]>(); private around: House[] = [];
   private ground(i: number, j: number, keep = false) {
     const k = key(i, j); if (this.lands.has(k)) return; const g = tile(i, j), n = TC + 1, t = new Float32Array(n * n); for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) t[b + a * n] = g[b * n + a];
     this.lands.set(k, { keep, c: this.w.createCollider(RAPIER.ColliderDesc.heightfield(TC, TC, t, { x: TILE, y: 1, z: TILE }).setTranslation(X0 + (i + .5) * TILE, 0, Z0 + (j + .5) * TILE).setFriction(.9).setCollisionGroups(groups(G.world, 0xffff))) });
@@ -67,6 +68,8 @@ export class World {
     for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = patchKey(a, b); if (this.things.has(k)) continue; const q = patch(a, b), l: RAPIER.Collider[] = [];
       for (const r of q.rocks) { const s = r.s; l.push(this.w.createCollider((r.type === 1 ? RAPIER.ColliderDesc.cylinder(.5 * s, 1.55 * s).setTranslation(r.x, r.y + .45 * s, r.z) : RAPIER.ColliderDesc.ball(.62 * s).setTranslation(r.x, r.y + .35 * s, r.z)).setCollisionGroups(st))); }
       for (const t of q.trees) l.push(this.w.createCollider(RAPIER.ColliderDesc.cylinder(3, [.2, .42, .34, .19][t.k] * t.s).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(st))); this.things.set(k, l); }
+    for (const h of housesNear(p.x, p.z, 70, this.around)) if (!this.built.has(h)) { this.built.set(h, h.slabs.map(s => { const e = s.kind ? 0 : .42; return this.w.createCollider(RAPIER.ColliderDesc.cuboid(s.w / 2 + e, s.h / 2, s.d / 2 + e).setTranslation(s.x, s.y, s.z).setRotation(s.q).setFriction(.8).setCollisionGroups(st)); })); if (!all) break; }
+    for (const [h, l] of this.built) if (Math.hypot(h.x - p.x, h.z - p.z) > 190 + h.r) { for (const c of l) this.w.removeCollider(c, false); this.built.delete(h); }
     if (more && !all) return; this.at = { ...p };
     const far = (k: number, n: number, s: number) => Math.hypot(X0 + (Math.floor(k / n) + .5) * s - p.x, Z0 + (k % n + .5) * s - p.z);
     for (const [k, l] of this.lands) if (!l.keep && far(k, 256, TILE) > 260) { this.w.removeCollider(l.c, false); this.lands.delete(k); }

@@ -4,6 +4,7 @@ import { housesNear, type House } from './city';
 import { blocks, barrelSpots, drones, patch, patchKey, PATCH } from './level';
 
 import type { Colossus, PartName } from './boss';
+import type { Foe } from './foes';
 export type V3 = { x: number; y: number; z: number };
 export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 export const DT = 1 / 60;
@@ -17,18 +18,19 @@ export type Ev =
   | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
   | { t: 'move'; name: string } | { t: 'blast'; p: V3; d: V3; power: number } | { t: 'step'; side: number } | { t: 'overheat' } | { t: 'splash'; p: V3; v: number } | { t: 'switch'; fp: boolean } | { t: 'dry' } | { t: 'respawn' } | { t: 'bosswake' } | { t: 'bossphase'; n: number } | { t: 'bossbreak'; p: V3 } | { t: 'bossdead'; rank: number } | { t: 'bossgone' } | { t: 'bossreset' } | { t: 'bossatk'; id: string } | { t: 'bosscue'; id: string; s: number; p: V3 } | { t: 'roar'; big: boolean; p: V3 } | { t: 'thud'; p: V3; v: number } | { t: 'boom'; p: V3; r: number; big: boolean } | { t: 'scorch'; p: V3 } | { t: 'hurt'; d: number; why: string } | { t: 'die' } | { t: 'dash' } | { t: 'armor'; p: V3; level: number }
   | { t: 'pop'; p: V3; big: boolean } | { t: 'sunout'; p: V3; left: number } | { t: 'shake'; n: number } | { t: 'sawhit'; p: V3 } | { t: 'guard'; on: boolean } | { t: 'block'; p: V3; d: number } | { t: 'parry'; p: V3; n: number } | { t: 'guardbreak' } | { t: 'throw'; n: number } | { t: 'bossfall' } | { t: 'final'; step: 'start' | 'fire' | 'safe' | 'fail'; way: string }
-  | { t: 'checkpoint'; k: number };
+  | { t: 'checkpoint'; k: number } | { t: 'foe'; who: string; id: string; s: number; p: V3 };
 
 const G = { world: 1, player: 2, props: 4, debris: 8, boss: 16 };
 const groups = (m: number, f: number) => (m << 16) | f;
 export const G_PLAYER = groups(G.player, G.world | G.props), G_SHOT = groups(G.player, G.world | G.props | G.boss), G_BOSS = groups(G.boss, G.player), G_WORLD = groups(G.player, G.world);
 
-type Owner = { barrel?: Barrel; drone?: Drone; boss?: Colossus; part?: PartName };
+type Owner = { barrel?: Barrel; drone?: Drone; boss?: Colossus; part?: PartName; foe?: Foe };
 const NP = 11;             // pieces per barrel
 export class World {
   w: RAPIER.World; events: Ev[] = []; time = 0;
   barrels: Barrel[] = []; pieces: Piece[] = []; drones: Drone[] = []; private next = 0;
   boss: Colossus | null = null; private byCol = new Map<number, Owner>(); own(c: RAPIER.Collider, o: Owner) { this.byCol.set(c.handle, o); }
+  /** wild enemies near the player */ foes: Foe[] = []; unfoe(f: Foe) { this.w.removeRigidBody(f.body); }
   static async create() { await RAPIER.init(); return new World(); }
   private constructor() {
     const w = this.w = new RAPIER.World({ x: 0, y: -22, z: 0 }); w.timestep = DT;
@@ -87,6 +89,7 @@ export class World {
     const o = this.byCol.get(c.handle); if (!o) return false;
     if (o.barrel?.alive) { const b = o.barrel; b.body.applyImpulseAtPoint({ x: dir.x * dmg * .9, y: dir.y * dmg * .9 + dmg * .22, z: dir.z * dmg * .9 }, at, true); b.hp -= dmg; if (b.hp <= 0) this.break(b, dir, Math.min(9, 2 + dmg * .06)); return true; }
     if (o.boss) { const l = o.boss.hit(o.part!, dmg, at); this.emit({ t: 'armor', p: { ...at }, level: l }); return l > 0; }
+    if (o.foe) { const l = o.foe.hit(dmg, at); if (l === 2) this.emit({ t: 'armor', p: { ...at }, level: 2 }); return l > 0; }
     if (o.drone?.alive) { const d = o.drone; d.hp -= dmg; d.hit = 1; if (d.hp <= 0) { d.alive = false; d.back = 4; d.col.setEnabled(false); const p = d.body.translation(); this.emit({ t: 'dronedown', p: { ...p } }); } return true; }
     return false;
   }
@@ -113,7 +116,7 @@ export class World {
       if (dmg) this.damage(c, dmg * k, dir, p); hits++;
     };
     for (const b of this.barrels) if (b.alive) each(b.col, b.body.translation());
-    for (const b of this.drones) if (b.alive) each(b.col, b.body.translation());
+    for (const b of this.drones) if (b.alive) each(b.col, b.body.translation()); for (const f of this.foes) if (!f.dead) each(f.body.collider(0), f.heart());
     // the blast hits a boss once, at the part closest to its centre line
     if (dmg && this.boss?.active) { let best = 2.6, part = ''; for (const n in this.boss.bodies) { const p = this.boss.parts[n as PartName].p, q = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z }, a = q.x * d.x + q.y * d.y + q.z * d.z, off = Math.hypot(q.x - d.x * a, q.y - d.y * a, q.z - d.z * a); if (a > 0 && a < range + 2 && off < best) { best = off; part = n; } } if (part) { this.damage(this.boss.bodies[part].c, dmg, d, this.boss.parts[part as PartName].p); hits++; } }
     return hits;
@@ -138,6 +141,8 @@ export class World {
     for (const s of this.pieces) if (s.live && (s.life -= DT) <= 0) { s.live = false; s.body.setEnabled(false); }
   }
 }
+/** a body for a wild enemy: shots hit it, nobody stumbles over it */
+export function foeCollider(w: World, f: Foe, r: number, half: number) { const b = w.w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(f.p.x, f.p.y + 1, f.p.z)), c = w.w.createCollider(RAPIER.ColliderDesc.capsule(half, r).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }).setCollisionGroups(groups(G.boss, G.player)), b); w.own(c, { foe: f }); return b; }
 export const yq = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) });
 type Q = { x: number; y: number; z: number; w: number };
 export function qmul(a: Q, b: Q): Q { return { x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z }; }

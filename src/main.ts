@@ -16,6 +16,7 @@ import { Input, touchControls } from './input';
 import { Sound } from './audio';
 import { loadSky, buildSky, SUN } from './render/sky';
 import { Ground, buildBlocks } from './render/ground';
+import { grade } from './render/grade';
 import { slim } from './render/slim';
 import { casts, maskMap } from './render/shadows';
 import { buildYard, Embers } from './render/yard';
@@ -41,7 +42,7 @@ const wait = () => new Promise(r => setTimeout(r));
 async function boot() {
   const force = new URLSearchParams(location.search).has('webgl');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: !q.bloom, forceWebGL: force, powerPreference: 'high-performance' }); await renderer.init();
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .80;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; grade(renderer);
   const TL = new THREE.TextureLoader(), GL = new GLTFLoader(), tex = async (u: string, srgb = false, rep = true) => { const x = await TL.loadAsync(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; if (rep) x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = q.detail ? 8 : 4; return x; };
   // the built game keeps models as text files, because some hosts refuse .glb
   const model = async (n: string) => { if (!import.meta.env.PROD) return GL.loadAsync(`models/${n}.glb`); const s = atob((await (await fetch(`models/${n}.json`)).json()).b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return GL.parseAsync(a.buffer, ''); };

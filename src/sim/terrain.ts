@@ -118,3 +118,6 @@ export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x
   const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;
   return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.6, -.15, noise(x * .045 + 5, z * .045) + .15) * smooth(ARENA.r - 12, ARENA.r + 1, Math.hypot(x - ARENA.x, z - ARENA.z) + 5 * noise(x * .1, z * .1));
 }
+
+/** metres to the nearest point of the river */
+export function riverAt(x: number, z: number) { let m = 1e9; for (let i = 1; i < RIVER.length; i++) { const a = RIVER[i - 1], b = RIVER[i], dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(x - a[0] - dx * k, z - a[1] - dz * k)); } return m; }

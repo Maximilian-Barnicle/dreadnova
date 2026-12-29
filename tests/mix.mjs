@@ -1,0 +1,4 @@
+// plays a list of logged sound calls through the game's own sound engine, offline: node tests/mix.mjs log.json seconds out.wav
+import { chromium } from 'playwright-core'; import fs from 'node:fs'; const [, , log, sec, out] = process.argv;
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 160, height: 90 } }); p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log(m.text()));
+await p.goto((process.env.BASE ?? 'http://localhost:5201/') + 'mix.html'); await p.waitForFunction('window.mix'); const r = await p.evaluate(([L, s]) => window.mix(L, s), [JSON.parse(fs.readFileSync(log, 'utf8')), +sec]); fs.writeFileSync(out, Buffer.from(r, 'base64')); console.log('mixed', out, fs.statSync(out).size >> 10, 'KB'); await b.close();

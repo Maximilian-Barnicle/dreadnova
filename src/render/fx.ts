@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { positionView, Fn, vec3, vec4, attribute, positionLocal, smoothstep, length, uv, varying, sin, uniform, normalLocal, abs, max, texture, vec2, float, cameraViewMatrix, cameraProjectionMatrix } from './tsl';
+import { Weight } from './weight';
 import type { Guns } from '../sim/guns';
 import type { V3 } from '../sim/world';
 
@@ -31,7 +32,7 @@ const HOT = [5.5, 3.2, 1.5], CORAL = [4.6, 1.35, .42], R = Math.random, r = () =
 export const PLASMA = { third: [3.4, 1.5, .55], first: HOT, charge: [7, 5, 3], bounce: [1.0, 4.2, 3.4], fan: CORAL } as Record<string, number[]>;
 
 export class Fx {
-  glow: Puffs; dust: Puffs; streaks: Streaks; sparks: { p: V3; v: V3; life: number; c: number[] }[] = []; light: THREE.PointLight; wave: THREE.Mesh; waveT = uniform(1); shock: THREE.Mesh; shockT = uniform(1); shake = 0; private mist = 0;
+  glow: Puffs; dust: Puffs; streaks: Streaks; sparks: { p: V3; v: V3; life: number; c: number[] }[] = []; light: THREE.PointLight; wave: THREE.Mesh; waveT = uniform(1); shock: THREE.Mesh; shockT = uniform(1); weight = new Weight(); private mist = 0;
   constructor(public scene: THREE.Scene, n: number, noise: THREE.Texture) {
     this.glow = new Puffs(scene, n, true); this.dust = new Puffs(scene, n, false); this.streaks = new Streaks(scene, 420);
     this.light = new THREE.PointLight(new THREE.Color(1, .62, .32), 0, 14, 1.8); scene.add(this.light);
@@ -44,17 +45,17 @@ export class Fx {
   flash(p: V3, c: number[], power: number) { this.light.color.setRGB(c[0], c[1], c[2]).multiplyScalar(1 / Math.max(...c)); this.light.position.set(p.x, p.y, p.z); this.light.intensity = power; }
   shot(p: V3, d: V3, kind: string) { const c = PLASMA[kind], s = kind === 'third' ? .16 : .1; this.glow.add(p, { x: d.x * 3, y: d.y * 3, z: d.z * 3 }, .07, s, s * 2.2, [...c.map(x => x * .55), 1]); this.spark(p, d, kind === 'charge' ? 14 : 3, 9, c, .13); this.flash(p, c, kind === 'charge' ? 30 : 5); }
   hit(p: V3, n: V3, kind: string, target: boolean) { const c = PLASMA[kind], big = kind === 'charge' ? 2.4 : 1; this.spark(p, n, (target ? 11 : 7) * big, 7 * big, c, .45); this.glow.add(p, { x: 0, y: 0, z: 0 }, .16 * big, .15, .75 * big, [...c.map(x => x * .5), 1]); if (!target) this.puff(p, 3, [.55, .53, .5, .4], .45 * big, 1, 1, .6); this.flash({ x: p.x + n.x * .4, y: p.y + n.y * .4, z: p.z + n.z * .4 }, c, 22 * big); }
-  blast(p: V3, d: V3, power: number) { this.waveT.value = 0; this.wave.visible = true; this.wave.position.set(p.x + d.x * .7, p.y + d.y * .7 - .25, p.z + d.z * .7); this.wave.lookAt(p.x - d.x * 9, p.y - d.y * 9 - .25, p.z - d.z * 9); this.wave.rotateY(Math.PI); this.wave.lookAt(p.x + d.x * -20, p.y + d.y * -20, p.z + d.z * -20); this.wave.scale.setScalar(.6 + power * .7); this.shock.visible = true; this.shockT.value = 0; this.shock.position.set(p.x + d.x * 2, p.y + d.y * 2, p.z + d.z * 2); this.shock.lookAt(p.x, p.y, p.z); this.spark({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z }, d, 40, 22 * (.5 + power * .5), HOT, .5); this.flash({ x: p.x + d.x * 2, y: p.y + d.y * 2, z: p.z + d.z * 2 }, HOT, 160 * power); this.shake = Math.max(this.shake, .35 + power * .4); }
+  blast(p: V3, d: V3, power: number) { this.waveT.value = 0; this.wave.visible = true; this.wave.position.set(p.x + d.x * .7, p.y + d.y * .7 - .25, p.z + d.z * .7); this.wave.lookAt(p.x - d.x * 9, p.y - d.y * 9 - .25, p.z - d.z * 9); this.wave.rotateY(Math.PI); this.wave.lookAt(p.x + d.x * -20, p.y + d.y * -20, p.z + d.z * -20); this.wave.scale.setScalar(.6 + power * .7); this.shock.visible = true; this.shockT.value = 0; this.shock.position.set(p.x + d.x * 2, p.y + d.y * 2, p.z + d.z * 2); this.shock.lookAt(p.x, p.y, p.z); this.spark({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z }, d, 40, 22 * (.5 + power * .5), HOT, .5); this.flash({ x: p.x + d.x * 2, y: p.y + d.y * 2, z: p.z + d.z * 2 }, HOT, 160 * power); this.weight.add(.35 + power * .4); }
   boom(p: V3) { this.spark(p, { x: 0, y: .5, z: 0 }, 34, 11, [1.0, 4.0, 3.2], .7); this.glow.add(p, { x: 0, y: 0, z: 0 }, .3, .4, 2.6, [1, 2.8, 2.4, 1]); this.puff(p, 8, [.25, .27, .3, .6], 1.3, 1.5, 3, 1.2); this.flash(p, [1, 4, 3.2], 120); }
   /** a fiery explosion with radius r */
   fire(p: V3, r: number) { const u = { x: 0, y: .7, z: 0 }; this.spark(p, u, Math.min(46, 14 + r * 7), 8 + r * 2.4, [6, 2.4, .6], .8); this.glow.add(p, { x: 0, y: 1, z: 0 }, .32, r * .4, r * 1.7, [5, 1.7, .45, 1]); for (let i = 0; i < 7; i++) this.glow.add({ x: p.x + rr() * r * .5, y: p.y + R() * r * .5, z: p.z + rr() * r * .5 }, { x: rr() * r, y: 1 + R() * r, z: rr() * r }, .3 + R() * .3, r * .25, r * .8, [3.6, .95, .2, 1]); this.puff(p, 9, [.13, .12, .11, .7], r * .75, 2.2, r * 1.3, 1.5); this.flash({ x: p.x, y: p.y + 1, z: p.z }, [5, 2, .6], 90 * r); }
-  splinter(p: V3) { this.puff(p, 9, [.46, .36, .25, .55], .95, 1.6, 3, .9); this.shake = Math.max(this.shake, .16); }
+  splinter(p: V3) { this.puff(p, 9, [.46, .36, .25, .55], .95, 1.6, 3, .9); this.weight.add(.16); }
   update(dt: number, guns: Guns, falls: { foot: THREE.Vector3; lip: THREE.Vector3 }, cam: THREE.Vector3, charge: THREE.Vector3[] | null, chargeK: number) {
     for (const b of guns.bolts) if (b.live) { const s = Math.hypot(b.v.x, b.v.y, b.v.z), trav = Math.hypot(b.p.x - b.from.x, b.p.y - b.from.y, b.p.z - b.from.z), c = PLASMA[b.kind], w = b.kind === 'charge' ? .085 : b.kind === 'bounce' ? .07 : b.kind === 'third' ? .032 : .042, len = b.kind === 'bounce' ? .5 : Math.min(trav, s * .022 + .3); this.streaks.put(b.p, b.v, Math.max(.1, len), w, c); this.streaks.put(b.p, b.v, Math.max(.05, len * .55), w * .5, [9, 8, 7]); if (b.kind === 'bounce' || b.kind === 'charge') this.glow.add(b.p, { x: 0, y: 0, z: 0 }, .16, w * 2.4, .03, [...c.map(x => x * .3), 1]); }
     this.sparks = this.sparks.filter(s => (s.life -= dt) > 0); for (const s of this.sparks) { s.v.y -= 14 * dt; s.p.x += s.v.x * dt; s.p.y += s.v.y * dt; s.p.z += s.v.z * dt; const l = Math.hypot(s.v.x, s.v.y, s.v.z), k = Math.min(1, s.life * 5); this.streaks.put(s.p, s.v, l * .022 + .02, .011 * k + .003, s.c.map(x => x * (.3 + k * .7))); }
     if (charge && chargeK > 0) for (const p of charge) { this.glow.add(p, { x: 0, y: 0, z: 0 }, .05, .04 + chargeK * .07, .05 + chargeK * .12, [3 * chargeK + .5, 1.6 * chargeK + .2, .7 * chargeK, 1]); if (R() < .5) this.glow.add({ x: p.x + r() * .25, y: p.y + r() * .25, z: p.z + r() * .25 }, { x: 0, y: 0, z: 0 }, .12, .018, .004, [4, 2, .8, 1]); }
     if ((this.mist -= dt) < 0 && cam.distanceTo(falls.foot) < 130) { this.mist = .07; const f = falls.foot; this.dust.add({ x: f.x + r() * 4, y: f.y + .3, z: f.z + r() * 2 }, { x: r() * 1.6, y: 1.6 + R() * 2.2, z: 1 + R() * 2 }, 2.6, 1.2, 4.6, [.86, .92, .96, .20], -.3, .7); }
     this.light.intensity *= Math.exp(-dt * 22); if (this.wave.visible) { this.waveT.value += dt * 3.2; if (this.waveT.value > 1) this.wave.visible = false; } if (this.shock.visible) { this.shockT.value += dt * 3.6; this.shock.scale.setScalar(1 + this.shockT.value * 7); if (this.shockT.value > 1) this.shock.visible = false; }
-    this.shake *= Math.exp(-dt * 7); this.glow.update(dt); this.dust.update(dt); this.streaks.done();
+    this.glow.update(dt); this.dust.update(dt); this.streaks.done();
   }
 }

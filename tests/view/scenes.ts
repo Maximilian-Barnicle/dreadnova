@@ -77,6 +77,7 @@ export const scenes: Record<string, Scene> = {
   wallslide: { setup: at(-3, BASE + .3, -13.6), drive: (t, i, me) => { i.mz = -1; i.jump = press(t, .1); i.jumpHeld = t < .3; }, from: .1, to: 1.6, every: .05 },
   tired: { setup: flat, drive: (t, i) => { if (t < 5) { const a = t * 1.2; i.mx = Math.sin(a); i.mz = -Math.cos(a); i.sprint = true; } }, from: 5, to: 9.5, every: .19 },
   life: { setup: flat, drive: t => { const k = Math.floor(t / 3.8); if (press(t, k * 3.8 + 1.5 - (k ? 1.4 : 0))) (globalThis as any).hero.body.begin(k); }, from: 1.4, to: 38, every: .45, view: .6, dist: 4 },
+  /** gestures he is asked for */ gestures: { setup: flat, drive: t => { const L = ['cheer', 'wave', 'shrug', 'facepalm', 'hero', 'flex', 'cheer2'], k = Math.floor(t / 5.4); if (k < L.length && press(t, k * 5.4 + .5)) (globalThis as any).hero.body.gesture(L[k]); }, from: .4, to: 37, every: .40, view: .5, dist: 4.4 },
   trip: { setup: flat, drive: (t, i, me) => { run(t, i); if (press(t, .8)) hit(me, 9, .2, 2); }, from: .7, to: 1.8, every: .06 },
   fprun: { setup: flat, ready: me => me.setFp(true), drive: (t, i) => { run(t, i, true); i.jump = press(t, .8); }, from: .3, to: 1.7, every: .06 },
 };

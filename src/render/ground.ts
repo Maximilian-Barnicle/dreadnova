@@ -34,8 +34,10 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null, 
     // near stone and far stone use the same photo at two sizes, so mountains keep their grain at any distance
     const r = rock(t, detail, .17, n), R = rock(t, 0, .0135, n), R2 = rock(t, 0, .0031, n); R.c.mulAssign(R2.c.g.mul(2.6).add(.12)); R.b.addAssign(R2.b.mul(1.3)); r.c.assign(mix(r.c, R.c, wide)); r.b.assign(mix(r.b, R.b.mul(1.5), wide));
     const wob = mix(texture(t.rock_c, xz.mul(.043)).g.sub(.35), texture(t.rock_c, xz.mul(.0031)).g.add(texture(t.rock_c, positionWorld.zy.mul(.006)).g).mul(1.15).sub(.80), wide).toVar(), wob2 = texture(t.grass_c, xz.mul(.011)).g;
-    const g = clamp(smoothstep(.28, .62, mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away))))), 0, 1), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
+    const tuft = texture(t.grass_c, xz.mul(.083)).g.sub(.30).mul(.95).add(texture(t.pebble_c, xz.mul(.029)).g.sub(.42).mul(.75)).toVar(), turf = mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away)))).add(tuft.mul(smoothstep(1.02, .55, mask.x)));
+    const g = clamp(smoothstep(.22, .66, turf), 0, 1), dry = clamp(smoothstep(1.05, .45, turf), 0, 1).mul(g), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
     const gc = texture(t.grass_c, xz.mul(.31)).rgb.mul(texture(t.grass_c, xz.mul(.047)).g.mul(2.2).add(.45)).mul(mix(vec3(1.02, 1.16, .62), vec3(1.42, 1.22, .55), smoothstep(.2, .5, wob2))).mul(1.15).toVar();
+    gc.mulAssign(mix(vec3(1), vec3(1.42, 1.06, .78), dry.mul(.8))); gc.mulAssign(mix(vec3(.74, .84, .82), vec3(1.14, 1.06, 1), smoothstep(.22, .48, texture(t.grass_c, xz.mul(.0217).add(.37)).g)));
     gc.assign(mix(gc, mix(gc.mul(vec3(.62, .60, .55)), vec3(.050, .085, .040).mul(wob.add(1)), wide), land.z.mul(.85)));
     const pc = texture(t.pebble_c, xz.mul(.34)).rgb.mul(mix(vec3(1.15), vec3(.52, .58, .6), land.w));
     const c = r.c.mul(1.28).toVar(), earth = smoothstep(.80, .93, n.y.add(wob.mul(.12))), dirt = texture(t.pebble_c, xz.mul(.36)).rgb.mul(texture(t.grass_c, xz.mul(.09)).g.mul(1.4).add(.55)).mul(vec3(1.08, .96, .76)).toVar(); 

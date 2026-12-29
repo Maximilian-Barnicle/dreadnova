@@ -8,7 +8,7 @@ import { airAt } from './deep';
 /** What the player wants this step. Directions are in world space; edges are true for one step only. */
 export interface Intent { mx: number; mz: number; yaw: number; pitch: number; sprint: boolean; jump: boolean; jumpHeld: boolean; crouch: boolean; crouchHeld: boolean; prone: boolean; dive: boolean; flip: boolean; roll: boolean; kick: boolean; guard: boolean }
 export const idle = (): Intent => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, sprint: false, jump: false, jumpHeld: false, crouch: false, crouchHeld: false, prone: false, dive: false, flip: false, roll: false, kick: false, guard: false });
-export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim';
+export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim' | 'glide';
 const R = .34, TALL = 1.8, LOW = 1.02, FLAT = .72;
 const lenH = (v: V3) => Math.hypot(v.x, v.z);
 const approach = (a: number, b: number, d: number) => a < b ? Math.min(b, a + d) : Math.max(b, a - d);
@@ -66,6 +66,25 @@ export class Player {
   respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; this.teleport(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
   private check() { checkpoints.forEach(([x, z], k) => { if (!this.reached.has(k) && Math.hypot(x - this.p.x, z - this.p.z) < 3.4) { this.reached.add(k); this.w.emit({ t: 'checkpoint', k }); } }); }
   teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.w.stream(this.p, true); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; this.under = false; }
+
+  /** Nuvok's wings: how far open they are (0..1) and how strongly the wind of a slope lifts them */ wings = 0; lift = 0;
+  /** free air below the feet, down to the ground, a stone or the water */
+  private below() { const y = Math.max(surface(this.p.x, this.p.z), waterAt(this.p.x, this.p.z)), h = this.w.ray(v3(this.p.x, this.p.y + .2, this.p.z), v3(0, -1, 0), 12, G_WORLD, this.body); return Math.min(this.p.y - y, h ? h.t - .2 : 1e9); }
+  private openWings(i: Intent) {
+    if (!this.stand('stand')) return; this.buffer = 0; this.bufferedFlip = false; const w = Math.hypot(i.mx, i.mz) > .2; if (w && this.speed < 4) this.yaw = Math.atan2(-i.mx, -i.mz); else if (this.speed > 1) this.yaw = Math.atan2(-this.v.x, -this.v.z);
+    const f = this.fwd(), s = Math.max(9, Math.hypot(this.speed, this.v.y * .8)); this.v.x = f.x * s; this.v.z = f.z * s; this.v.y = Math.max(this.v.y, -7); this.spin = 0; this.spinRate = 0; this.dashT = 0; this.jumpKind = 'glide'; this.set('glide'); this.move('glide');
+  }
+  private closeWings() { this.set('air'); this.jumpKind = 'fall'; this.airTime = 1; this.w.emit({ t: 'move', name: 'fold' }); }
+  /** Height becomes speed and speed becomes height. Crouch dives, a held jump button pulls up, the stick steers. */
+  private fly(i: Intent, ml: number) {
+    const s = Math.max(1, this.speed), a = Math.atan2(this.v.x, this.v.z); let turn = 0; if (ml > .12) turn = wrap(Math.atan2(i.mx, i.mz) - a); const agile = 2.1 / (1 + s / 26), c = a + Math.max(-agile * DT, Math.min(agile * DT, turn * 2.6 * DT));
+    // wind that is pushed up by a slope in front of the wings
+    const fx = Math.sin(a), fz = Math.cos(a), top = (d: number) => Math.max(surface(this.p.x + fx * d, this.p.z + fz * d), waterAt(this.p.x + fx * d, this.p.z + fz * d)), g0 = top(0), h = this.p.y - g0, up = Math.max(0, top(s * 1.1) - g0) / (s * 1.1), k = Math.max(0, 1 - h / 70); this.lift += (Math.min(9, up * s * .55) * k - this.lift) * Math.min(1, 2.5 * DT);
+    const back = ml > .3 && Math.cos(turn) < -.5, pull = i.jumpHeld && this.t > .25 || back, want = i.crouchHeld ? -Math.max(14, s * .72) : pull && s > 9.5 ? Math.min(11, s * .46) : -2.3 - Math.max(0, 11 - s) * 1.3;
+    this.v.y += (want + this.lift - this.v.y) * Math.min(1, (i.crouchHeld ? 1.7 : 2.3) * DT);
+    const air = this.v.y - this.lift, n = Math.max(5, Math.min(46, s + (-9.8 * air / s * .9 - (back ? .02 : .0050) * s * s) * DT)); this.v.x = Math.sin(c) * n; this.v.z = Math.cos(c) * n; this.yaw = c + Math.PI; this.yaw = wrap(this.yaw);
+    if (this.fp || !this.suit || this.dead > 0) this.closeWings();
+  }
 
   private launch(up: number, name: string, spinRate = 0) { this.v.y = up; this.grounded = false; this.coyote = 0; this.buffer = 0; this.cut = false; this.airTime = 0; this.jumpKind = name; this.spin = 0; this.spinRate = spinRate; this.set('air'); this.stand('stand') || this.stand('crouch'); this.move(name); }
   /** pushes the player, e.g. recoil of the heat blast */
@@ -125,6 +144,8 @@ export class Player {
     // ---- wishes that work from several states
     if (this.grounded || this.state === 'wall') this.dashUsed = this.dashUsed && this.dashT > -.25;
     if (i.roll && (this.fp || !this.grounded) && (this.state === 'air' || this.state === 'ground' || this.state === 'dive')) this.dash(i);
+    if (this.suit && !this.fp && i.jump && !this.grounded && this.coyote <= 0 && (this.state === 'air' || this.state === 'dive') && this.airTime > .12 && this.v.y < 6 && this.below() > 4.5) this.openWings(i); else if (this.state === 'glide' && i.jump && this.t > .3 && this.speed < 11) { this.closeWings(); this.buffer = 0; } else if (this.state === 'glide' && (i.roll || i.dive)) { this.closeWings(); i.dive = false; }
+    this.wings += ((this.state === 'glide' ? 1 : 0) - this.wings) * Math.min(1, 9 * DT);
     if (!this.fp && i.dive && !this.diveUsed && ['ground', 'air', 'wall', 'slide', 'roll'].includes(this.state)) this.doDive(i);
     const can = this.grounded || this.coyote > 0;
     if (this.buffer > 0 && this.state === 'wall') this.wallJump();
@@ -164,7 +185,8 @@ export class Player {
     } else if (this.state === 'roll') {
       const f = this.fwd(); if (wants) this.yaw += wrap(Math.atan2(-dirx, -dirz) - this.yaw) * 5 * DT; const s = Math.max(7, this.speed * (1 - .5 * DT)); this.v.x = f.x * s; this.v.z = f.z * s;
       if (this.t > M.rollTime) { this.spin = 0; this.spinRate = 0; if (i.crouchHeld && this.speed > 5) this.set('slide'); else { this.set(this.grounded ? 'ground' : 'air'); this.stand('stand') || this.stand('crouch'); } }
-    } else if (this.lockAir <= 0) {                                                                         // air
+    } else if (this.state === 'glide') this.fly(i, ml);
+    else if (this.lockAir <= 0) {                                                                         // air
       const top = this.fp ? M.fpRun : Math.max(i.sprint ? M.sprint : M.run, Math.min(this.speed, 24)), a = (this.state === 'dive' ? 7 : this.fp ? 18 : M.airAccel) * DT;
       if (wants) { this.v.x += dirx * a * ml; this.v.z += dirz * a * ml; const s = this.speed; if (s > top) { this.v.x *= top / s; this.v.z *= top / s; } }
       else { const s = this.speed, k = s > 0 ? Math.max(0, s - 5 * DT) / s : 0; if (this.state !== 'dive') { this.v.x *= k; this.v.z *= k; } }
@@ -173,7 +195,7 @@ export class Player {
     }
 
     // ---- vertical speed
-    if (this.grounded && this.v.y <= 0) { const n = this.normal; this.v.y = -2 - Math.max(0, n.x * this.v.x + n.z * this.v.z) / Math.max(.4, n.y); } else {   // follow the slope downhill
+    if (this.state === 'glide') this.airTime += DT; else if (this.grounded && this.v.y <= 0) { const n = this.normal; this.v.y = -2 - Math.max(0, n.x * this.v.x + n.z * this.v.z) / Math.max(.4, n.y); } else {   // follow the slope downhill
       this.airTime += DT; if (!i.jumpHeld && this.jumpKind !== 'geyser' && this.v.y > 3 && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.state === 'air') this.cut = true;
       const mul = (this.v.y < 0 ? M.fallMul : this.cut ? M.cutMul : 1) * (i.jumpHeld && !this.cut && Math.abs(this.v.y) < 3.4 ? M.float : 1);   // holding the button lets him hang at the top for a moment
       this.v.y = Math.max(-M.maxFall, this.v.y - M.gravity * mul * DT);
@@ -198,6 +220,7 @@ export class Player {
     if (g && this.normal.y < .55 && this.state !== 'slide') { g = false; this.v.x += this.normal.x * 14 * DT; this.v.z += this.normal.z * 14 * DT; }
     if (this.p.y < surface(this.p.x, this.p.z) - 1.5) { this.p.y = surface(this.p.x, this.p.z) + .1; this.v.y = 0; this.body.setTranslation(this.p, true); }
 
+    if (this.state === 'glide' && (g || wantH > .05 && gotH < wantH * .55)) { this.closeWings(); if (g) { this.v.y = Math.max(this.v.y, -8); this.chain = 0; } }
     if (g && !was) this.land(i); else if (!g && was && !up) { this.coyote = M.coyote; this.airTime = 0; this.jumpKind = 'fall'; if (this.state === 'ground' || this.state === 'slide' && this.normal.y > .98) this.set('air'); }
     this.grounded = g; this.coyote -= DT; if (g && this.state === 'air') this.set('ground');
     if (!g && this.state === 'ground') { if (this.stance === 'prone' || this.stance === 'crouch') this.stand('stand'); this.set('air'); }

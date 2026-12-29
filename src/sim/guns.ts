@@ -13,8 +13,8 @@ export class Guns {
   constructor(public w: World, public me: Player) { for (let i = 0; i < 64; i++) this.bolts.push({ p: v3(), v: v3(), from: v3(), dmg: 0, bounces: 0, life: 0, kind: 'first', live: false, age: 0 }); }
   /** nearest target close to the line of sight, for aim help */
   assist(o: V3, d: V3, cone: number) {
-    let best = cone, out: V3 | null = null; const see = (p: V3) => { const q = v3(p.x - o.x, p.y - o.y, p.z - o.z), l = Math.hypot(q.x, q.y, q.z); if (l > 80 || l < 1) return; const a = Math.acos(Math.min(1, (q.x * d.x + q.y * d.y + q.z * d.z) / l)); if (a < best) { const h = this.w.ray(o, norm(q), l - .7, G_SHOT, this.me.body); if (h) return; best = a; out = norm(q); } };
-    for (const x of this.w.drones) if (x.alive) see(x.body.translation()); for (const x of this.w.barrels) if (x.alive) see(x.body.translation()); return out as V3 | null;
+    let best = cone, out: V3 | null = null; const see = (p: V3, room = .7) => { const q = v3(p.x - o.x, p.y - o.y, p.z - o.z), l = Math.hypot(q.x, q.y, q.z); if (l > 80 || l < 1) return; const a = Math.acos(Math.min(1, (q.x * d.x + q.y * d.y + q.z * d.z) / l)); if (a < best) { const h = this.w.ray(o, norm(q), l - room, G_SHOT, this.me.body); if (h) return; best = a; out = norm(q); } };
+    for (const x of this.w.drones) if (x.alive) see(x.body.translation()); for (const x of this.w.barrels) if (x.alive) see(x.body.translation()); const B = this.w.boss; if (B?.active && B.state !== 'dead') { if (B.pose.open > .5) see(B.parts.core.p, 1.6); for (const s of ['R', 'L'] as const) if (B.knee[s] > 0) see(B.parts[s === 'R' ? 'kneeR' : 'kneeL'].p, 1.6); see(B.parts.head.p, 1.6); } return out as V3 | null;
   }
   private spawn(kind: Bolt['kind'], muzzle: V3, d: V3, dmg: number, speed: number, bounces = 0) {
     const b = this.bolts.find(b => !b.live) ?? this.bolts[0]; Object.assign(b, { p: { ...muzzle }, from: { ...muzzle }, v: v3(d.x * speed, d.y * speed, d.z * speed), dmg, bounces, life: kind === 'bounce' ? 3 : 1.6, kind, live: true, age: 0 });

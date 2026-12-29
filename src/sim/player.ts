@@ -34,8 +34,20 @@ export class Player {
   private resize(h: number) { if (h === this.h) return; this.h = h; this.col.setHalfHeight(Math.max(.01, h / 2 - R)); this.col.setTranslationWrtParent(v3(0, h / 2, 0)); }
   private room(h: number) { for (const [x, z] of [[0, 0], [.22, 0], [-.22, 0], [0, .22], [0, -.22]]) if (this.w.ray(v3(this.p.x + x, this.p.y + .4, this.p.z + z), v3(0, 1, 0), h - .38, G_WORLD, this.body)) return false; return true; }
   private stand(s: 'stand' | 'crouch' | 'prone') { const h = s === 'stand' ? TALL : s === 'crouch' ? LOW : FLAT; if (h > this.h && !this.room(h)) return false; this.stance = s; this.resize(h); return true; }
+  hp = 100; dead = 0; safe = 0; dashT = 0; canDash = false; private dashUsed = false; private calm = 0;
+  /** true when it hurt. Rolls and dashes pass through attacks, and a moment after a hit nothing else can hurt. */
+  hurt(d: number, from: V3) {
+    if (this.dead > 0 || this.safe > 0 || this.dashT > 0 || this.state === 'roll' && this.t < .38) return false;
+    this.hp -= d; this.safe = .7; this.calm = 5; const x = this.p.x - from.x, z = this.p.z - from.z, l = Math.hypot(x, z) || 1;
+    if (this.hp <= 0) { this.hp = 0; this.dead = 2; this.w.emit({ t: 'die' }); } this.impulse(v3(x / l * 9, 6.5, z / l * 9)); return true;
+  }
+  shove(x: number, z: number) { this.push = v3(x, 0, z); } private push = v3();
+  dash(i: Intent) {
+    if (!this.canDash || this.dashUsed || this.dead > 0) return false; const w = Math.hypot(i.mx, i.mz) > .2, f = w ? v3(i.mx, 0, i.mz) : this.fwd(); if (!this.fp && w) this.yaw = Math.atan2(-f.x, -f.z);
+    this.dashUsed = true; this.dashT = .2; this.v = v3(f.x * 24, 1.2, f.z * 24); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
+  }
   reached = new Set<number>([0]);
-  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z] = checkpoints[b]; this.teleport(x + 1.4, surface(x + 1.4, z + 1.4) + .1, z + 1.4); this.stand('stand'); this.w.emit({ t: 'respawn' }); }
+  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z] = checkpoints[b]; this.teleport(x + 1.4, surface(x + 1.4, z + 1.4) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
   private check() { checkpoints.forEach(([x, z], k) => { if (!this.reached.has(k) && Math.hypot(x - this.p.x, z - this.p.z) < 3.4) { this.reached.add(k); this.w.emit({ t: 'checkpoint', k }); } }); }
   teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; }
 
@@ -74,7 +86,8 @@ export class Player {
   }
 
   step(i: Intent) {
-    this.check();
+    this.check(); this.safe -= DT; this.dashT -= DT; this.calm -= DT; if (this.calm <= 0 && this.dead <= 0) this.hp = Math.min(100, this.hp + 22 * DT);
+    if (this.dead > 0) { this.dead -= DT; i.mx = i.mz = 0; i.jump = i.crouch = i.prone = i.dive = i.flip = i.roll = i.kick = i.crouchHeld = false; if (this.dead <= 0) { this.respawn(); return; } }
     this.t += DT; this.sinceLand += DT; this.slideCool -= DT; this.lockAir -= DT; this.noGrab -= DT; this.kickT = Math.max(0, this.kickT - DT); this.stun = Math.max(0, this.stun - DT);
     this.buffer = i.jump || i.flip ? M.buffer : this.buffer - DT; if (i.flip) this.bufferedFlip = true; else if (i.jump || this.buffer <= 0) this.bufferedFlip = false;
     if (this.stun > 0) { i.mx *= .15; i.mz *= .15; }
@@ -90,6 +103,8 @@ export class Player {
     }
 
     // ---- wishes that work from several states
+    if (this.grounded || this.state === 'wall') this.dashUsed = this.dashUsed && this.dashT > -.25;
+    if (i.roll && (this.fp || !this.grounded) && (this.state === 'air' || this.state === 'ground' || this.state === 'dive')) this.dash(i);
     if (!this.fp && i.dive && !this.diveUsed && ['ground', 'air', 'wall', 'slide', 'roll'].includes(this.state)) this.doDive(i);
     const can = this.grounded || this.coyote > 0;
     if (this.buffer > 0 && this.state === 'wall') this.wallJump();
@@ -143,18 +158,19 @@ export class Player {
       const mul = this.v.y < 0 ? M.fallMul : this.cut ? M.cutMul : 1; this.v.y = Math.max(-M.maxFall, this.v.y - M.gravity * mul * DT);
       if (this.state === 'wall') this.v.y = Math.max(this.v.y, -M.wallFall);
     }
+    if (this.dashT > 0) this.v.y = Math.max(this.v.y, .4);
     if (this.spinRate) { this.spin += this.spinRate * DT; const turns = this.jumpKind === 'triple' && this.state === 'air' ? 2 : 1; if (Math.abs(this.spin) >= Math.PI * 2 * turns) { this.spin = 0; this.spinRate = 0; } }
 
     // ---- move through the world
     const up = this.v.y > .5; if (up) this.kcc.disableSnapToGround(); else this.kcc.enableSnapToGround(this.grounded ? .45 : .12);
-    const want = v3(this.v.x * DT, this.v.y * DT, this.v.z * DT);
+    const want = v3(this.v.x * DT + this.push.x, this.v.y * DT, this.v.z * DT + this.push.z), pushed = this.push.x || this.push.z; this.push = v3();
     this.kcc.computeColliderMovement(this.col, want, undefined, G_PLAYER);
     let mv = this.kcc.computedMovement(); const was = this.grounded; let g = this.kcc.computedGrounded() && !up;
     // the solver sometimes sticks on perfectly flat ground: nothing steep was touched, so try again slightly lifted
     if (was && !up && Math.hypot(mv.x, mv.z) < Math.hypot(want.x, want.z) * .6 && !this.steep()) { this.kcc.disableSnapToGround(); this.kcc.computeColliderMovement(this.col, v3(want.x, .03, want.z), undefined, G_PLAYER); mv = this.kcc.computedMovement(); g = true; }
     this.p = v3(this.p.x + mv.x, this.p.y + mv.y, this.p.z + mv.z); this.body.setNextKinematicTranslation(this.p);
     const wantH = Math.hypot(want.x, want.z), gotH = Math.hypot(mv.x, mv.z);
-    if (wantH > .001 && gotH < wantH * .97 && this.state !== 'wall') { const k = g ? .25 : 1; this.v.x += (mv.x / DT - this.v.x) * (gotH < wantH * .6 ? 1 : k); this.v.z += (mv.z / DT - this.v.z) * (gotH < wantH * .6 ? 1 : k); }
+    if (wantH > .001 && gotH < wantH * .97 && this.state !== 'wall' && !pushed) { const k = g ? .25 : 1; this.v.x += (mv.x / DT - this.v.x) * (gotH < wantH * .6 ? 1 : k); this.v.z += (mv.z / DT - this.v.z) * (gotH < wantH * .6 ? 1 : k); }
     if (up && mv.y < want.y * .5) this.v.y = Math.min(this.v.y, 0);
     const dn = this.w.ray(v3(this.p.x, this.p.y + .35, this.p.z), v3(0, -1, 0), .95, G_PLAYER, this.body); this.normal = dn && dn.n.y > .3 ? dn.n : v3(0, 1, 0);
     if (!g && was && !up && dn && dn.t < .35 + .14 && dn.n.y > .62) g = true;                               // tiny gaps are still ground

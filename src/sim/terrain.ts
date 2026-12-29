@@ -1,6 +1,9 @@
 /** Height of the test mountain. Pure functions: used by physics, rendering and tests alike. */
 export const SIZE = 480, CELLS = 320, WATER = -1.4;
 
+/** the ring of flat, trampled ground where Colossus Nine sleeps */
+export const ARENA = { x: -34, z: 134, r: 40, y: 1.6 };
+
 function hash(x: number, y: number) { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export function noise(x: number, y: number) {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
@@ -54,6 +57,8 @@ export function height(x: number, z: number) {
   // meadow with the parkour ruins
   const m = 1 - smooth(34, 62, Math.hypot(x - 14, z + 2));
   h = lerp(h, 2 + .5 * fbm(x * .07, z * .07, 3), m);
+  // arena, with a low earth wall around it
+  const ad = Math.hypot(x - ARENA.x, z - ARENA.z), aw = 1 - smooth(ARENA.r - 1, ARENA.r + 12, ad); h = lerp(h, ARENA.y + .22 * fbm(x * .11, z * .11, 3) + 1.5 * Math.exp(-Math.pow((ad - ARENA.r - 2) / 3.2, 2)) * (.6 + .5 * noise(x * .12, z * .12)), aw);
   // chute
   const c = chute(x, z), b = 1 - smooth(5.5, 13, c.d);
   h = lerp(h, c.y + c.d * c.d * .028 + .25 * noise(x * .12, z * .12), b);
@@ -84,5 +89,5 @@ export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x,
   const line = 40 + 7 * noise(x * .03, z * .03); return smooth(line, line + 9, h) * smooth(.62, .8, ny);
 }
 export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1]) {
-  return smooth(WATER + 1.0, WATER + 2.4, h) * (1 - smooth(30, 42, h)) * smooth(.8, .92, ny) * smooth(-.55, -.1, noise(x * .045 + 5, z * .045) + .15);
+  return smooth(WATER + 1.0, WATER + 2.4, h) * (1 - smooth(30, 42, h)) * smooth(.8, .92, ny) * smooth(-.55, -.1, noise(x * .045 + 5, z * .045) + .15) * smooth(ARENA.r - 12, ARENA.r + 1, Math.hypot(x - ARENA.x, z - ARENA.z) + 5 * noise(x * .1, z * .1));
 }

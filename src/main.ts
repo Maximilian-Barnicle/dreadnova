@@ -22,11 +22,14 @@ import { Props } from './render/props';
 import { Fx } from './render/fx';
 import { Hero } from './render/hero';
 import { Buddy } from './render/buddy';
+import { Colossus } from './sim/boss';
+import { BossView } from './render/boss';
+import { ARENA } from './sim/terrain';
 
 const $ = (id: string) => document.getElementById(id)!, canvas = $('c') as HTMLCanvasElement, q = QUALITY[settings.quality] ?? QUALITY.phone;
 setLang(settings.lang); $('title').textContent = TITLE; document.body.classList.toggle('touch', isTouch); document.body.classList.add('third');
 const body = $('body'); body.innerHTML = `<p class="note"></p><div id="bar"><i></i></div>`; body.querySelector('.note')!.textContent = t('loading');
-let done = 0; const total = 17, tick = <T,>(p: Promise<T>) => p.then(v => { done++; const b = document.querySelector('#bar i') as HTMLElement; if (b) b.style.width = done / total * 100 + '%'; return v; });
+let done = 0; const total = 18, tick = <T,>(p: Promise<T>) => p.then(v => { done++; const b = document.querySelector('#bar i') as HTMLElement; if (b) b.style.width = done / total * 100 + '%'; return v; });
 const wait = () => new Promise(r => setTimeout(r));
 
 async function boot() {
@@ -38,14 +41,14 @@ async function boot() {
   const model = async (n: string) => { if (!import.meta.env.PROD) return GL.loadAsync(`models/${n}.glb`); const s = atob((await (await fetch(`models/${n}.json`)).json()).b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return GL.parseAsync(a.buffer, ''); };
   const T: Record<string, THREE.Texture> = {}, models: Record<string, any> = {}, C = ['rock_c', 'grass_c', 'pebble_c', 'wood_c'], N = ['rock_n', 'grass_n', 'pebble_n', 'wood_n'];
   const wP = tick(World.create());
-  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05'].map(async n => { models[n] = await tick(model(n)); })]);
+  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05', 'colossus'].map(async n => { models[n] = await tick(model(n)); })]);
   const world = await wP; await wait();
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .06, 4200), clock = uniform(0), trample = new Trample();
   const { sun } = buildSky(scene, renderer); buildGround(scene, T, q.detail, trample); buildBlocks(scene, T); tick(wait()); await wait();
   buildGrass(scene, T, q, trample); const forest = buildTrees(scene, T, q.trees); buildRocks(scene, { boulder_01: models.boulder_01.scene, coast_rocks_05: models.coast_rocks_05.scene }); const falls = buildWater(scene, T, clock); tick(wait()); await wait();
   sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const sc = sun.shadow.camera, R = q.shadowRange; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = 300; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 2.5;
-  const me = new Player(world), guns = new Guns(world, me), props = new Props(scene, T, world), fx = new Fx(scene, q.drops, T.rock_c), hero = new Hero(scene, models.hero, models.pistol.scene), buddy = new Buddy(scene, q.detail ? 20 : 12), snd = new Sound(), inp = new Input(canvas, isTouch);
+  const me = new Player(world), guns = new Guns(world, me), props = new Props(scene, T, world), fx = new Fx(scene, q.drops, T.rock_c), hero = new Hero(scene, models.hero, models.pistol.scene), buddy = new Buddy(scene, q.detail ? 20 : 12), boss = new Colossus(world, me), bossV = new BossView(scene, models.colossus.scene, T), snd = new Sound(), inp = new Input(canvas, isTouch);
 
   // ---- picture: glow, contact shadows and a light grade
   let pipe: THREE.RenderPipeline | null = null; const hurt = uniform(0);
@@ -55,6 +58,12 @@ async function boot() {
     const b = bloom(p.getTextureNode('output'), .32, .5, 1.6) as any; col = col.add(b); const v = smoothstep(1.05, .35, length(screenUV.sub(.5)).mul(1.25)); pipe.outputNode = vec4(col.rgb.mul(v.mul(.22).add(.78)), 1); void hurt;
   }
   const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale) * dyn); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }; let dyn = 1; size(); addEventListener('resize', size);
+
+  // ---- progress that stays: beaten ranks and checkpoints
+  const prog = { rank: 0, reached: [0] as number[] }; try { Object.assign(prog, JSON.parse(localStorage.getItem('dn-save') ?? '{}')); } catch { /* storage can be blocked */ } prog.reached.forEach(k => me.reached.add(k)); me.canDash = prog.rank > 0; boss.reset(Math.min(5, prog.rank + 1)); let later = 0;
+  const keep = () => { prog.reached = [...me.reached]; try { localStorage.setItem('dn-save', JSON.stringify(prog)); } catch { /* fine */ } };
+  const mood = () => { const s = boss.state, d = Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z); return s === 'gone' ? 'off' : s === 'dead' ? (boss.t < 4.4 ? 'open' : 'off') : s === 'sleep' ? (d < 85 ? 'sleep' : 'off') : s === 'wake' ? 'wake' : s === 'stagger' ? 'open' : 'p' + boss.phase; };
+  { const g = $('boss').children[1]; g.innerHTML = '<i><u></u></i>'.repeat(9); }
 
   // ---- state of the view
   let yaw = START.yaw, pitch = -.06, fpK = 0, dist = 4.6, eyeH = 1.66, acc = 0, playing = false, freeze = false, last = performance.now(), slow = 0, zoom = 0, tick2 = 0, hintT = 0, trickT = 0, hitT = 0; const prev = v3(me.p.x, me.p.y, me.p.z), pos = new THREE.Vector3(), eye = new THREE.Vector3(), back = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3(), camAt = new THREE.Vector3(me.p.x, me.p.y + 1.5, me.p.z), chg = [new THREE.Vector3(), new THREE.Vector3()], intent = idle();
@@ -74,16 +83,24 @@ async function boot() {
       case 'step': { const sn = snowAt(me.p.x, me.p.z) > .4, a = me.yaw, sx = Math.cos(a) * .11 * e.side, sz = -Math.sin(a) * .11 * e.side; trample.stamp(me.p.x + sx, me.p.z + sz, sn ? .19 : .24, sn ? 1 : .6); snd.step(sn, me.p.y < WATER + .1); if (me.speed > 9 || sn) fx.puff(me.p, 1, dustC(), .3, .4, .8, .5); if (me.p.y < WATER) ring(me.p.x, me.p.z, clock.value, .5); break; }
       case 'overheat': snd.overheat(); hint('overheat', 1.4); break; case 'dry': snd.dry(); break; case 'splash': snd.splash(e.v); ring(e.p.x, e.p.z, clock.value, 1); fx.puff({ x: e.p.x, y: WATER, z: e.p.z }, 10, [.8, .9, .95, .5], .6, 4, 2, .7); break;
       case 'switch': snd.whoosh(e.fp); document.body.classList.toggle('third', !e.fp); if (e.fp && inp.device === 'touch') hint('tipTouchFp'); break;
-      case 'checkpoint': snd.checkpoint(); trick('checkpoint'); break; case 'respawn': camAt.set(me.p.x, me.p.y + 1.5, me.p.z); Object.assign(prev, me.p); break;
+      case 'checkpoint': snd.checkpoint(); trick('checkpoint'); keep(); break;
+      case 'bosswake': $('boss').firstElementChild!.textContent = boss.name + (boss.rank > 1 ? ' · ' + t('rank') + ' ' + boss.rank : ''); fx.shake = .3; if (!prog.rank) setTimeout(() => hint('tipBoss', 9), 3500); break;
+      case 'roar': snd.roar(); fx.shake = 1.1; break; case 'bosscue': snd.cue(e.id, e.s); if (e.id === 'nova') fx.shake = 1.3; break;
+      case 'thud': { const d = far(e.p); snd.thud(e.v, d); fx.shake = Math.max(fx.shake, Math.min(1.1, e.v * .55) / (1 + d * .06)); fx.puff({ x: e.p.x, y: surface(e.p.x, e.p.z) + .1, z: e.p.z }, Math.min(16, 5 + e.v * 5), [.45, .39, .30, .55], 1.5 + e.v * .5, 1.4, 4 + e.v * 2, 1.1); break; }
+      case 'boom': { const d = far(e.p); snd.boom(e.r, d); fx.shake = Math.max(fx.shake, (e.big ? 1.2 : .5) / (1 + d * .06)); fx.fire(e.p, e.r); break; } case 'scorch': fx.puff(e.p, 1, [.10, .09, .08, .5], .7, 1.2, .6, .9); break;
+      case 'armor': snd.clank(e.level); if (e.level === 2) hitT = .16; break; case 'bossbreak': trick('kneebreak'); fx.fire(e.p, 2.4); snd.boom(5, far(e.p)); fx.shake = .8; break; case 'bossphase': snd.boom(6, 8); break;
+      case 'hurt': snd.hurt(); harm = 1; fx.shake = Math.max(fx.shake, .9); break; case 'die': snd.die(); trick('die'); trickT = 1.9; break; case 'dash': snd.dash(); fx.spark(me.p, { x: -me.v.x / 24, y: .1, z: -me.v.z / 24 }, 16, 9, [1.2, 3.6, 6], .4); fx.puff(me.p, 5, dustC(), .8, .5, 3, .6); break;
+      case 'bossdead': { const first = !prog.rank; prog.rank = Math.max(prog.rank, e.rank); me.canDash = true; keep(); setTimeout(() => { snd.win(); trick('bosswin'); trickT = 3; if (first) hint('tipDash', 11); }, 5200); break; } case 'bossgone': later = 150 + Math.random() * 120; break; case 'respawn': camAt.set(me.p.x, me.p.y + 1.5, me.p.z); Object.assign(prev, me.p); break;
     } world.events.length = 0;
   }
+  const far = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - camera.position.x, p.y - camera.position.y, p.z - camera.position.z); let harm = 0, big = 0;
   const dustC = () => snowAt(me.p.x, me.p.z) > .4 ? [.92, .95, 1, .7] : [.50, .46, .37, .38];
 
   function simStep(first: boolean) {
     Object.assign(prev, me.p); const s = Math.sin(yaw), c = Math.cos(yaw), i = intent; i.mx = inp.mx * c - inp.my * s; i.mz = -inp.mx * s - inp.my * c; i.yaw = yaw; i.pitch = pitch; const h = inp.held; i.sprint = h.has('sprint'); i.jumpHeld = h.has('jump'); i.crouchHeld = h.has('crouch');
     const g = (a: Action) => first && inp.take(a); if (g('view')) me.setFp(!me.fp);
-    i.jump = g('jump'); i.crouch = g('crouch'); i.prone = g('prone'); i.dive = g('dive'); i.flip = g('flip'); i.roll = g('roll'); i.kick = g('kick'); if (me.fp && i.flip) { i.flip = false; i.jump = true; } if (me.fp) i.dive = i.roll = false;
-    me.step(i); world.step(); const tr = noTrigger(); tr.fire = h.has('fire') || g('fire'); tr.charge = h.has('charge'); tr.bounce = g('bounce'); tr.fan = g('fan'); tr.blast = g('blast');
+    i.jump = g('jump'); i.crouch = g('crouch'); i.prone = g('prone'); i.dive = g('dive'); i.flip = g('flip'); i.roll = g('roll'); i.kick = g('kick'); if (me.fp && i.flip) { i.flip = false; i.jump = true; } if (me.fp) i.dive = false; if (boss.state === 'gone' && (later -= DT) < 0 && Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z) > 90) boss.reset(Math.min(5, prog.rank + 1));
+    me.step(i); boss.step(); world.step(); const tr = noTrigger(); tr.fire = h.has('fire') || g('fire'); tr.charge = h.has('charge'); tr.bounce = g('bounce'); tr.fan = g('fan'); tr.blast = g('blast');
     const m = hero.muzzles; guns.step(tr, camera.position, fwd, [v3(m[0].x, m[0].y, m[0].z), v3(m[1].x, m[1].y, m[1].z)], me.fp, settings.assist && inp.device !== 'keys' ? (me.fp ? .06 : .10) : me.fp ? 0 : .04); inp.once.clear(); events();
     if (!me.fp && guns.aimT > 0 && me.grounded && me.state === 'ground' && me.speed < 1.5) me.yaw += wrap(yaw - me.yaw) * Math.min(1, 14 * DT);
     if (me.grounded && (me.state === 'slide' || me.state === 'belly' || me.stance === 'prone' && me.speed > .3)) { trample.stamp(me.p.x, me.p.z, .36, .95); if (me.speed > 6 && Math.random() < .5) fx.puff(me.p, 1, dustC(), .55, 1.1, 1.6, .6); }
@@ -95,19 +112,21 @@ async function boot() {
     const he = me.state === 'swim' ? 1.5 : me.stance === 'stand' ? 1.66 : me.stance === 'crouch' ? .98 : .5; eyeH += (he - eyeH) * Math.min(1, 14 * dt); eye.set(pos.x, pos.y + eyeH, pos.z);
     // third person: the camera floats behind and lags a little in height, so jumps look big
     const hy = pos.y + 1.05 + eyeH * .28, ky = me.grounded || me.state === 'swim' ? 9 : hy < camAt.y ? 7 : 3.2; camAt.x = pos.x; camAt.z = pos.z; camAt.y += (hy - camAt.y) * Math.min(1, ky * dt); camAt.y = Math.max(hy - 1.6, Math.min(hy + 1.2, camAt.y));
-    const rx = Math.cos(yaw), rz = -Math.sin(yaw), sh = .52; look.set(camAt.x + rx * sh, camAt.y, camAt.z + rz * sh); const D = 4.3 + Math.min(1.6, me.speed * .07) + Math.max(0, pitch) * -1.2; const h = world.ray(look, v3(-fwd.x, -fwd.y, -fwd.z), D + .3, G_WORLD, me.body), wantD = h ? Math.max(.6, h.t - .3) : D; dist += (wantD - dist) * Math.min(1, (wantD < dist ? 30 : 5) * dt);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw), sh = .52; look.set(camAt.x + rx * sh, camAt.y, camAt.z + rz * sh); big += ((boss.active && boss.state !== 'dead' ? Math.max(0, 1 - boss.dist / 60) : 0) - big) * Math.min(1, 1.5 * dt); const D = 4.3 + big * 3.4 + Math.min(1.6, me.speed * .07) + Math.max(0, pitch) * -1.2; const h = world.ray(look, v3(-fwd.x, -fwd.y, -fwd.z), D + .3, G_WORLD, me.body), wantD = h ? Math.max(.6, h.t - .3) : D; dist += (wantD - dist) * Math.min(1, (wantD < dist ? 30 : 5) * dt);
     back.copy(look).addScaledVector(fwd, -dist); back.y = Math.max(back.y, surface(back.x, back.z) + .25, WATER + .22); const eF = eye.clone().addScaledVector(fwd, .05); camera.position.lerpVectors(back, eF, k); fx.shake > .003 && camera.position.add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(fx.shake * (.35 - k * .22)));
-    zoom += ((me.fp && inp.held.has('zoom') ? 1 : 0) - zoom) * Math.min(1, 14 * dt); const f = 64 + k * 14 - zoom * 32 + Math.min(12, Math.max(0, me.speed - 8) * .8) * (1 - k * .6) + Math.sin(Math.PI * k) * 7; const tall = camera.aspect < 1 ? 14 : 0; if (Math.abs(camera.fov - f - tall) > .02) { camera.fov = f + tall; camera.updateProjectionMatrix(); }
+    zoom += ((me.fp && inp.held.has('zoom') ? 1 : 0) - zoom) * Math.min(1, 14 * dt); const f = 64 + big * 9 * (1 - k) + k * 14 - zoom * 32 + Math.min(12, Math.max(0, me.speed - 8) * .8) * (1 - k * .6) + Math.sin(Math.PI * k) * 7; const tall = camera.aspect < 1 ? 14 : 0; if (Math.abs(camera.fov - f - tall) > .02) { camera.fov = f + tall; camera.updateProjectionMatrix(); }
     camera.rotation.set(pitch + guns.recoil * .006 * k, yaw, 0, 'YXZ'); camera.updateMatrixWorld(true); hero.update(dt, me, guns, pos, camera, fwd, k, guns.charge);
     forest(pos.x, pos.z); buddy.update(dt, me, pos, me.yaw, k, clock.value);
     center.value.copy(pos); const P = (pushers as any).array as THREE.Vector4[]; P[0].set(pos.x, pos.y, pos.z, me.stance === 'prone' || me.state === 'slide' ? 1.0 : .7); let n = 1; for (const b of world.barrels) { if (n > 3) break; if (b.alive) { const p = b.body.translation(); if (Math.hypot(p.x - pos.x, p.z - pos.z) < 14) P[n++].set(p.x, p.y - .45, p.z, .62); } } for (; n < 4; n++) P[n].set(0, -99, 0, 1);
     sun.position.copy(pos).addScaledVector(SUN, 130); sun.target.position.copy(pos); const tx = q.shadowRange * 2 / q.shadow * 4; sun.target.position.set(Math.round(pos.x / tx) * tx, Math.round(pos.y / tx) * tx, Math.round(pos.z / tx) * tx); sun.position.copy(sun.target.position).addScaledVector(SUN, 130);
-    chg[0].copy(hero.muzzles[0]); chg[1].copy(hero.muzzles[1]); trample.update(dt, pos.x, pos.z); props.update(me.reached); fx.update(dt, guns, falls, camera.position, guns.charge > 0 ? chg : null, guns.charge);
+    chg[0].copy(hero.muzzles[0]); chg[1].copy(hero.muzzles[1]); trample.update(dt, pos.x, pos.z); props.update(me.reached); bossV.update(dt, boss, fx, camera.position); if (snd.music) { const m = mood(); if (m !== 'off') snd.music.load(); snd.music.set(m, m === 'off' ? 1.2 : .3); } fx.update(dt, guns, falls, camera.position, guns.charge > 0 ? chg : null, guns.charge);
     snd.update(me.speed, Math.max(0, pos.y / 90), Math.max(0, 1 - camera.position.distanceTo(falls.foot) / 90) ** 2, me.grounded && (me.state === 'slide' || me.state === 'belly') ? Math.min(1, me.speed / 14) : 0, guns.charge);
   }
   function hud(dt: number) {
     const s = me.fp ? 7 + guns.recoil * 9 + me.speed * .7 + (me.grounded ? 0 : 7) : 12, I = $('cross').children as any; I[0].style.left = -s - 9 + 'px'; I[1].style.left = s + 'px'; I[2].style.top = -s - 9 + 'px'; I[3].style.top = s + 'px'; hitT -= dt; $('cross').className = (hitT > 0 ? 'hit ' : '') + (me.fp ? '' : 'third');
     $('heatv').style.strokeDasharray = guns.heat * 100 + ' 100'; $('heat').style.opacity = guns.heat > .02 ? '1' : '0'; $('heat').classList.toggle('over', guns.locked > 0);
+    const bo = $('boss'), on = boss.active && boss.state !== 'dead'; bo.classList.toggle('on', on); if (on) { bo.classList.toggle('open', boss.pose.open > .5); const c = bo.children[1].children; for (let k = 0; k < 9; k++) (c[k].firstElementChild as HTMLElement).style.width = Math.max(0, Math.min(1, boss.hp / boss.max * 9 - k)) * 100 + '%'; }
+    const hb = $('hp'); hb.classList.toggle('on', on || me.hp < 100); hb.classList.toggle('low', me.hp < 45); (hb.firstElementChild as HTMLElement).style.width = me.hp + '%'; harm = Math.max(0, harm - dt * 1.8); $('harm').style.opacity = String(me.dead > 0 ? 1 : harm);
     if ((trickT -= dt) < 0) $('trick').classList.remove('on'); if ((hintT -= dt) < 0) $('hint').style.opacity = '0'; $('fps').textContent = settings.fps ? Math.round(1 / Math.max(.001, slow)) + ' fps' : '';
   }
   const stats = [0, 0]; renderer.info.autoReset = false; const draw = () => { renderer.info.reset(); pipe ? pipe.render() : renderer.render(scene, camera); stats[0] = renderer.info.render.drawCalls; stats[1] = renderer.info.render.triangles; };
@@ -136,7 +155,7 @@ async function boot() {
   touchControls(inp, $('zone'), $('knob'), $('base'), () => [{ el: $('tFire'), down: 'fire', look: true }, { el: $('tJump'), down: 'jump', up: 'flip', dn: 'dive', left: 'dive', right: 'dive' }, { el: $('tCrouch'), tap: 'crouch', long: 'prone', up: 'roll', left: 'roll', right: 'roll' }, { el: $('tKick'), tap: 'kick' }, { el: $('tView'), tap: 'view' }, { el: $('tPower'), tap: 'blast', hold: 'charge', left: 'bounce', right: 'fan', look: true }]);
   $('menu').onclick = menu; inp.onMenu = () => playing ? menu() : started && play(); document.addEventListener('visibilitychange', () => { if (document.hidden && playing) menu(); });
   view(.016); await renderer.compileAsync(scene, camera); draw(); menu(); renderer.setAnimationLoop(frame);
-  (window as any).G = { world, me, guns, hero, buddy, renderer, scene, camera, inp, fx, trample, play, menu, info: () => ({ calls: stats[0], tris: stats[1], gpu: (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2' }), cam: (y: number, p: number) => { yaw = y; pitch = p; },
+  (window as any).G = { world, me, guns, hero, buddy, boss, bossV, snd, renderer, scene, camera, inp, fx, trample, play, menu, info: () => ({ calls: stats[0], tris: stats[1], gpu: (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2' }), cam: (y: number, p: number) => { yaw = y; pitch = p; },
     /** steps the game by hand, for tests: no real time involved */
     run: (sec: number, fn?: (t: number) => void) => { freeze = true; playing = true; $('hud').hidden = false; scr.hidden = true; for (let k = 0; k < Math.round(sec * 60); k++) { fn?.(k / 60); inp.poll(DT, me.fp, !me.grounded); yaw = wrap(yaw - inp.lookX); pitch -= inp.lookY; inp.lookX = inp.lookY = 0; dirOf(yaw, pitch, fwd); simStep(true); acc = DT; clock.value += DT; view(DT); hud(DT); } }, draw }; (window as any).ready = 1; void MOVE; void time;
 }

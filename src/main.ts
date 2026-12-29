@@ -34,9 +34,11 @@ async function boot() {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: !q.bloom, forceWebGL: force, powerPreference: 'high-performance' }); await renderer.init();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .80;
   const TL = new THREE.TextureLoader(), GL = new GLTFLoader(), tex = async (u: string, srgb = false, rep = true) => { const x = await TL.loadAsync(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; if (rep) x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = q.detail ? 8 : 4; return x; };
+  // the built game keeps models as text files, because some hosts refuse .glb
+  const model = async (n: string) => { if (!import.meta.env.PROD) return GL.loadAsync(`models/${n}.glb`); const s = atob((await (await fetch(`models/${n}.json`)).json()).b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return GL.parseAsync(a.buffer, ''); };
   const T: Record<string, THREE.Texture> = {}, models: Record<string, any> = {}, C = ['rock_c', 'grass_c', 'pebble_c', 'wood_c'], N = ['rock_n', 'grass_n', 'pebble_n', 'wood_n'];
   const wP = tick(World.create());
-  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05'].map(async n => { models[n] = await tick(GL.loadAsync(`models/${n}.glb`)); })]);
+  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05'].map(async n => { models[n] = await tick(model(n)); })]);
   const world = await wP; await wait();
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .06, 4200), clock = uniform(0), trample = new Trample();

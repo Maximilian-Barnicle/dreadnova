@@ -27,7 +27,7 @@ def mat(name,col,rough,metal=0,emit=None):
     b.inputs['Base Color'].default_value=(*c,1); b.inputs['Roughness'].default_value=rough; b.inputs['Metallic'].default_value=metal
     if emit: b.inputs['Emission Color'].default_value=(*c,1); b.inputs['Emission Strength'].default_value=emit
     return m
-M=dict(suit=mat('suit',(28,92,168),.22,1),canvas=mat('canvas',(150,120,78),.92),jacket=mat('jacket',(48,74,84),.82), trim=mat('trim',(205,196,176),.8), pants=mat('pants',(74,66,58),.9),
+M=dict(armor=mat('armor',(58,64,74),.38,.9),armor2=mat('armor2',(128,136,148),.34,.9),core=mat('core',(90,200,255),.2,0,3),helm=mat('helm',(58,64,74),.38,.9),helm2=mat('helm2',(128,136,148),.34,.9),helmglow=mat('helmglow',(120,220,255),.3,0,3),visor=mat('visor',(20,60,110),.06,.6),suit=mat('suit',(28,92,168),.22,1),canvas=mat('canvas',(150,120,78),.92),jacket=mat('jacket',(48,74,84),.82), trim=mat('trim',(205,196,176),.8), pants=mat('pants',(74,66,58),.9),
  leather=mat('leather',(96,58,34),.55), boot=mat('boot',(46,38,34),.6), scarf=mat('scarf',(196,84,38),.95),
  metal=mat('metal',(150,152,150),.35,.9), dark=mat('dark',(34,37,40),.5,.3), glow=mat('glow',(120,220,255),.4,0,4.0), lens=mat('lens',(214,120,40),.08,.6))
 
@@ -73,13 +73,14 @@ def jac(co,b):
     if b in('pelvis','thigh_l','thigh_r'): return co.z>1.0 and abs(co.x)<.26
     return b in TORSO and abs(co.x)<.672
 parts.append(region(jac,'Jacket','suit',jac_in,9,.012))
-parts.append(region(lambda co,b:b in('thigh_l','thigh_r','calf_l','calf_r','pelvis') and .27<co.z<1.02,'Pants','pants',
-    lambda co:.010+folds(co,.010,18)+(.012 if co.z<.36 else 0),7,.01))
-parts.append(region(lambda co,b:(b.startswith(('foot','ball','calf'))) and co.z<.335,'Boots','suit',lambda co:.013+(.006 if co.z<.03 else 0)+(.007 if co.z>.29 else 0)+(.010 if co.z<.10 else 0),26,.012))
-parts.append(region(lambda co,b:abs(co.x)>.655 and not b.startswith('upper'),'Gloves','suit',lambda co:.0045+(.007 if abs(co.x)<.70 else 0),1,.004))
+parts.append(region(lambda co,b:b in('thigh_l','thigh_r','calf_l','calf_r','pelvis') and .27<co.z<1.02,'Pants','suit',
+    lambda co:.009,7,.01))
+parts.append(region(lambda co,b:(b.startswith(('foot','ball','calf'))) and co.z<.335,'Boots','suit',lambda co:.010,26,0))
+parts.append(region(lambda co,b:abs(co.x)>.585 and not b.startswith('upper'),'Gloves','suit',lambda co:.0045+.009*max(0,min(1,(.72-abs(co.x))/.06)),1,.004))
 # trim bands: cuffs and jacket hem
-parts.append(region(lambda co,b:.628<abs(co.x)<.676 and b.startswith(('lower','hand')),'Cuffs','dark',.026,3,.008))
+0 and parts.append(region(lambda co,b:.628<abs(co.x)<.676 and b.startswith(('lower','hand')),'Cuffs','dark',.026,3,.008))
 
+SKIN=body.copy(); SKIN.data=body.data.copy()
 # keep only head and neck skin; everything else is covered
 bm=bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
 bmesh.ops.delete(bm,geom=[f for f in bm.faces if not all(v.co.z>1.45 and abs(v.co.x)<.17 for v in f.verts)],context='FACES')
@@ -110,72 +111,115 @@ def ring(rx,ry,z,w,h,cy=0,cx=0,wob=0,n=40,tilt=0):
             for j in range(4): bm.faces.new((rows[i][j],rows[i][(j+1)%4],rows[(i+1)%n][(j+1)%4],rows[(i+1)%n][j]))
     return f
 
-# coat skirt: a lofted, split panel that follows both the hips and the thighs
-def skirt():
-    me=D.meshes.new('Skirt'); bm=bmesh.new(); n=56; rows=7; R=[]
-    for j in range(rows):
-        t=j/(rows-1); z=1.05-.235*t
-        r=[]
-        for i in range(n+1):
-            a=-math.pi/2+.16+t*.13+(2*math.pi-.32-t*.26)*i/n   # opening at the front, wider at the hem
-            f=.012*math.sin(a*9)*t+.004*math.sin(a*23+2)*t
-            r.append(bm.verts.new((math.cos(a)*(.192+.062*t+f),.022+math.sin(a)*(.139+.075*t+f),z+.020*t*math.cos(a*2))))
-        R.append(r)
-    for j in range(rows-1):
-        for i in range(n): bm.faces.new((R[j][i],R[j+1][i],R[j+1][i+1],R[j][i+1]))
-    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
-    bmesh.ops.solidify(bm,geom=bm.faces[:],thickness=.007)
-    bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth=True
-    me.materials.append(M['canvas']); me.materials.append(M['canvas'])
-    for p in me.polygons:
-        if sum(me.vertices[i].co.z for i in p.vertices)/len(p.vertices)<.855: p.material_index=1
-    o=D.objects.new('Skirt',me); bpy.context.collection.objects.link(o)
-    gp,gl,gr=(o.vertex_groups.new(name=k) for k in('pelvis','thigh_l','thigh_r'))
-    for v in me.vertices:
-        t=min(1,max(0,(1.03-v.co.z)/.22)); side=min(1,abs(v.co.x)/.10); w=.62*t
-        gp.add([v.index],1-w,'REPLACE')
-        (gl if v.co.x>0 else gr).add([v.index],w*(.5+.5*side),'REPLACE'); (gr if v.co.x>0 else gl).add([v.index],w*(.5-.5*side),'REPLACE')
-    mod=o.modifiers.new('Armature','ARMATURE'); mod.object=arm; o.parent=arm; parts.append(o)
-skirt()
-# scarf: three stacked, uneven wraps
-for i,(z,r,w) in enumerate([(1.505,.098,.040),(1.532,.090,.040),(1.556,.078,.034)]):
-    prim(f'Scarf{i}','scarf','neck_01',ring(r,r*1.06,z,w,.036,.020,0,.14,48,.016*(1 if i%2 else .4)),.007,2)
-# belt, buckle, pouches, holsters
-prim('Belt','leather','pelvis',ring(.196,.142,1.035,.012,.044,.022),.003)
-prim('Buckle','metal','pelvis',box((0,-.148,1.035),(.058,.014,.042)),.004)
+
+# ---- armour: plates cut cleanly out of the body's own surface, so they follow every movement
+HEADSRC=None
+def plate(name,m,bones,cuts,off,thick=.012,smooth=10,keep=None,src=None,flare=None):
+    """cuts: (point, outward normal) planes; everything beyond a plane is removed"""
+    o=(src or SKIN).copy(); o.data=(src or SKIN).data.copy(); o.name=name; bpy.context.collection.objects.link(o); o.data.materials.clear(); o.data.materials.append(M[m])
+    doms=[dom(v) for v in o.data.vertices]; bm=bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+    ok=[doms[v.index].startswith(bones) for v in bm.verts]
+    bmesh.ops.delete(bm,geom=[f for f in bm.faces if not any(ok[v.index] for v in f.verts)],context='FACES')
+    bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=.0004)
+    for _ in range(smooth): bmesh.ops.smooth_vert(bm,verts=[v for v in bm.verts if not v.is_boundary],factor=.5,use_axis_x=True,use_axis_y=True,use_axis_z=True)
+    bm.normal_update(); mv=[(v,v.normal.copy()) for v in bm.verts]
+    for v,n in mv: v.co+=n*(off(v.co) if callable(off) else off)
+    for p,n in cuts: bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=Vector(p),plane_no=Vector(n),clear_outer=True)
+    if keep: bmesh.ops.delete(bm,geom=[f for f in bm.faces if not keep(f.calc_center_median())],context='FACES')
+    bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS'); bm.normal_update()
+    if thick and bm.faces:
+        ns={v:v.normal.copy() for v in bm.verts}
+        # a chamfer first, then the wall: gives a bright edge that reads as thick metal
+        e1=bmesh.ops.extrude_edge_only(bm,edges=[e for e in bm.edges if e.is_boundary]); v1=[g for g in e1['geom'] if isinstance(g,bmesh.types.BMVert)]
+        cen={}
+        for v in v1:
+            near=[e.other_vert(v) for e in v.link_edges if e.other_vert(v) in ns]; n=ns[near[0]] if near else Vector((0,0,1))
+            out=Vector(); 
+            if near:
+                for f in near[0].link_faces: 
+                    if all(w in ns for w in f.verts): out+=near[0].co-f.calc_center_median()
+            out-=n*out.dot(n); out=out.normalized() if out.length else out; cen[v]=n; v.co+=out*.005-n*.005
+        e2=bmesh.ops.extrude_edge_only(bm,edges=[e for e in bm.edges if e.is_boundary and all(v in cen for v in e.verts)])
+        for v in [g for g in e2['geom'] if isinstance(g,bmesh.types.BMVert)]:
+            near=[e.other_vert(v) for e in v.link_edges if e.other_vert(v) in cen]
+            if near: v.co-=cen[near[0]]*thick
+        bm.normal_update()
+        for e in bm.edges: e.smooth=not(len(e.link_faces)==2 and e.calc_face_angle(0)>.45)
+    bm.to_mesh(o.data); bm.free()
+    for p in o.data.polygons: p.use_smooth=True
+    parts.append(o); return o
+def X(x,s=1): return ((x*s,0,0),(s,0,0))       # keep inside of x
+def Xi(x,s=1): return ((x*s,0,0),(-s,0,0))     # keep outside of x
+def Yb(y): return ((0,y,0),(0,1,0))            # keep the front
+def Yf(y): return ((0,y,0),(0,-1,0))           # keep the back
+def Zt(z,k=0): return ((0,0,z),(k,0,1))
+def Zb(z,k=0): return ((0,0,z),(k,0,-1))
+SP=('spine','clavicle','upperarm','neck','pelvis')
 for s in(-1,1):
-    sd='l' if s>0 else 'r'
-    prim('Pouch'+sd,'leather','pelvis',box((s*.115,-.126,1.012),(.062,.04,.072),(0,0,s*.55)),.009)
-    prim('PouchFlap'+sd,'trim','pelvis',box((s*.116,-.130,1.038),(.066,.043,.026),(0,0,s*.55)),.007)
-    prim('Holster'+sd,'leather','thigh_'+sd,box((s*.246,.028,.850),(.034,.088,.175),(0,s*-.05,0)),.012)
-    prim('HolsterRim'+sd,'metal','thigh_'+sd,box((s*.249,.028,.930),(.040,.094,.016),(0,s*-.05,0)),.004)
-    prim('Strap'+sd,'leather','thigh_'+sd,ring(.108,.112,.80,.012,.03,.036,s*.118),.003)
-    # knee and shoulder guards
+    sd='_l' if s>0 else '_r'
+    plate('Chest'+sd,'armor',SP,[Xi(.010,s),X(.172,s),Yb(-.005),Zt(1.462,s*.28),Zb(1.262,-s*.55)],.046,.030,16)
+    plate('ChestTop'+sd,'armor2',SP,[Xi(.060,s),X(.150,s),Yb(-.02),Zt(1.478,s*.28),Zb(1.412,-s*.25)],.056,.012,16)
+    plate('ChestLine'+sd,'glow',SP,[Xi(.052,s),X(.158,s),Yb(-.03),Zt(1.352,s*.50),Zb(1.343,-s*.50)],.0485,.004,16)
+    plate('Rib'+sd,'armor',SP,[Xi(.085,s),Zt(1.235,s*.35),Zb(1.135,-s*.35),Yf(-.10),Yb(.10)],.030,.018,10)
+    plate('RibLine'+sd,'glow',SP,[Xi(.10,s),Zt(1.190,s*.35),Zb(1.183,-s*.35),Yf(-.07),Yb(.07)],.0325,.004,10)
+    plate('Hip'+sd,'armor',('pelvis','thigh'),[Xi(.075,s),Zt(1.0),Zb(.885,s*.35),Yf(-.10),Yb(.115)],.040,.020,12)
+    plate('HipLine'+sd,'glow',('pelvis','thigh'),[Xi(.09,s),Zt(.948,s*.2),Zb(.941,-s*.2),Yf(-.07),Yb(.09)],.0425,.004,12)
+    # shoulders: two overlapping heavy shells
+    plate('Pauldron'+sd,'armor2',('clavicle','upperarm','spine_03'),[Xi(.170,s),X(.300,s),((0,0,1.452),(0,0,-1))],lambda co:.062-.09*abs(abs(co.x)-.225),.026,18)
+    plate('PauldronLow'+sd,'armor',('upperarm',),[Xi(.285,s),X(.375,s),((0,0,1.455),(0,0,-1))],.036,.016,12)
+    plate('PauldronLine'+sd,'glow',('clavicle','upperarm','spine_03'),[Xi(.272,s),X(.281,s),((0,0,1.475),(0,0,-1))],lambda co:.0645-.09*abs(abs(co.x)-.225),.004,18)
+    # forearms: a full guard with an open light slot
+    plate('Forearm'+sd,'armor',('lowerarm',),[Xi(.468,s),X(.640,s)],lambda co:.030+.07*(abs(co.x)-.468),.018,8)
+    plate('ForearmTop'+sd,'armor2',('lowerarm',),[Xi(.490,s),X(.622,s),((0,0,1.500),(0,0,-1))],lambda co:.040+.07*(abs(co.x)-.468),.010,8)
+    plate('ForearmLine'+sd,'glow',('lowerarm',),[Xi(.505,s),X(.606,s),((0,.052,0),(0,-1,0)),((0,.062,0),(0,1,0)),((0,0,1.49),(0,0,-1))],lambda co:.0425+.07*(abs(co.x)-.468),.004,8)
+    # legs
+    plate('Thigh'+sd,'armor',('thigh',),[Xi(.02,s),Zt(.862,-s*.25),Zb(.632,s*.2),Yb(.085)],lambda co:.036,.022,12)
+    plate('ThighTop'+sd,'armor2',('thigh',),[Xi(.055,s),Zt(.835,-s*.25),Zb(.735,-s*.5),Yb(.01)],.046,.012,12)
+    plate('ThighLine'+sd,'glow',('thigh',),[Xi(.10,s),Zt(.830),Zb(.655),((0,.006,0),(0,-1,0)),((0,.015,0),(0,1,0))],.0385,.004,12)
+    plate('Shin'+sd,'armor',('calf',),[Zt(.462),Zb(.135),Yb(.060)],lambda co:.032+.05*max(0,co.z-.28),.018,10)
+    plate('ShinTop'+sd,'armor2',('calf',),[Zt(.440),Zb(.215),Yb(-.012),Xi(.065,s),X(.165,s)],.050,.014,10,keep=lambda c,s=s:c.x*s>0)
+    plate('ShinLine'+sd,'glow',('calf',),[Zt(.41),Zb(.185),Xi(.02,s),((0,.030,0),(0,-1,0)),((0,.038,0),(0,1,0))],.0365,.004,10,keep=lambda c,s=s:c.x*s>.115)
+    plate('Calf'+sd,'armor',('calf',),[Zt(.40),Zb(.20),Yf(.070)],.028,.010,10)
+    plate('Foot'+sd,'armor',('foot','ball'),[Zt(.118),Yb(.02)],lambda co:.026+(.010 if co.z<.035 else 0),.012,20)
+    plate('Heel'+sd,'armor2',('foot','calf'),[Zt(.120),Yf(.045)],.032,.012,20)
     def cap(c,sx,sy,sz,rot=0):
-        def f(bm):
-            bmesh.ops.create_uvsphere(bm,u_segments=20,v_segments=12,radius=1,matrix=Matrix.Translation(c)@Matrix.Rotation(rot,4,'Y')@Matrix.Diagonal((sx,sy,sz,1)))
+        def f(bm): bmesh.ops.create_uvsphere(bm,u_segments=6,v_segments=6,radius=1,matrix=Matrix.Translation(c)@Matrix.Rotation(rot,4,'Y')@Matrix.Diagonal((sx,sy,sz,1)))
         return f
-    prim('Knee'+sd,'suit','calf_'+sd,cap((s*.114,-.040,.535),.056,.040,.075))
-    prim('KneeTrim'+sd,'metal','calf_'+sd,box((s*.114,-.079,.535),(.018,.010,.086)),.004)
-    prim('Bracer'+sd,'suit','lowerarm_'+sd,box((s*.575,.066,1.522),(.115,.060,.020)),.007)
-    prim('BracerGlow'+sd,'glow','lowerarm_'+sd,box((s*.575,.066,1.534),(.070,.010,.006)),.002)
-prim('Shoulder','suit','upperarm_r',cap((-.245,.066,1.485),.098,.090,.068,.25))
-prim('ShoulderTrim','metal','upperarm_r',ring(.064,.074,1.500,.010,.012,.066,-.247),.003)
-# plasma pack on the back: two canisters in a frame
-prim('PackFrame','suit','spine_03',box((0,.205,1.33),(.215,.075,.25)),.022,3)
-prim('PackPlate','trim','spine_03',box((0,.247,1.345),(.105,.018,.165)),.007)
+    prim('Knee'+sd,'armor2','calf'+sd,cap((s*.114,-.030,.535),.064,.052,.082),.007,2)
+    prim('KneeGlow'+sd,'glow','calf'+sd,box((s*.114,-.083,.535),(.012,.006,.050)),.002)
+    prim('Holster'+sd,'armor','thigh'+sd,box((s*.222,.030,.850),(.034,.080,.150),(0,s*-.05,0)),.010)
+for i,(zt,zb) in enumerate(((1.232,1.178),(1.170,1.116),(1.108,1.054))):
+    plate(f'Abs{i}','armor',SP,[X(.090-.006*i),Xi(-.090+.006*i),Yb(-.04),Zt(zt),Zb(zb)],.030,.016,10)
+plate('Cod','armor',('pelvis','thigh'),[X(.058),Xi(-.058),Zt(1.010),Zb(.860),Yb(-.01)],.024,.014,14)
+plate('Seat','armor',('pelvis','thigh'),[X(.13),Xi(-.13),Zt(1.000),Zb(.880),Yf(.085)],.028,.014,14)
+plate('Back','armor',SP,[X(.165),Xi(-.165),Yf(.075),Zt(1.480),Zb(1.150)],.036,.020,14)
+prim('Belt','armor2','pelvis',ring(.166,.124,1.030,.022,.044,.022),.005)
+prim('Collar','armor','spine_03',ring(.112,.118,1.482,.018,.045,.040,0,0,40,.022),.006,2)
+# the buddy's core sits in a deep ring in the middle of the chest
+prim('CoreRing','armor2','spine_03',lambda bm:(ring(.040,.040,0,.016,.030,0,0,0,28)(bm),bmesh.ops.transform(bm,matrix=Matrix.Translation((0,-.172,1.352))@Matrix.Rotation(math.pi/2-.10,4,'X'),verts=bm.verts)),.004)
+prim('Core','core','spine_03',lambda bm:bmesh.ops.create_uvsphere(bm,u_segments=24,v_segments=12,radius=1,matrix=Matrix.Translation((0,-.166,1.352))@Matrix.Diagonal((.041,.020,.041,1))))
+# scarf: two uneven wraps, the hero's own piece of colour
+for i,(z,r,w) in enumerate([(1.520,.094,.038),(1.547,.082,.034)]):
+    prim(f'Scarf{i}','scarf','neck_01',ring(r,r*1.06,z,w,.036,.020,0,.14,48,.016*(1 if i%2 else .4)),.007,2)
+# jet pack: two thrusters that belong to the double and triple jump
+prim('PackFrame','armor','spine_03',box((0,.200,1.345),(.150,.080,.240)),.024,3)
+prim('PackPlate','armor2','spine_03',box((0,.244,1.375),(.080,.020,.130)),.008)
+prim('PackLine','glow','spine_03',box((0,.256,1.375),(.012,.006,.095)),.002)
 for s in(-1,1):
-    prim(f'Can{s}','metal','spine_03',cyl((s*.082,.243,1.315),.034,.034,.225),.007)
-    prim(f'CanGlow{s}','glow','spine_03',cyl((s*.082,.243,1.33),.0355,.0355,.05))
-    prim(f'PackStrap{s}','leather','spine_03',box((s*.105,-.123,1.37),(.030,.016,.225),(.10,0,0)),.006)
-# goggles pushed up on the forehead
-def gog(bm):
-    ring(.085,.104,1.765,.007,.022,.018,0,0,40,-.018)(bm)
-prim('GogStrap','leather','Head',gog,.002)
+    prim(f'Jet{s}','armor2','spine_03',cyl((s*.112,.212,1.335),.046,.036,.200,(.12,s*-.10,0),14),.010)
+    prim(f'JetGlow{s}','glow','spine_03',cyl((s*.103,.224,1.232),.030,.030,.014,(.12,s*-.10,0),14))
+    prim(f'Fin{s}','armor','spine_03',box((s*.158,.235,1.40),(.014,.085,.150),(.25,s*.25,0)),.006)
+# ---- helmet: grown from the smoothed head, closes over the face when it is needed
+HB=('Head','neck'); HO=lambda co:.036+(.010 if co.y>.02 else 0)
+face=lambda c:c.y<-.012 and 1.622<c.z<1.728-.10*max(0,abs(c.x)-.05)
+plate('Helm','helm',HB,[Zb(1.545)],HO,.010,34,keep=lambda c:not face(c))
+plate('Visor','visor',HB,[Yb(.0),Zt(1.74),Zb(1.612)],lambda co:HO(co)-.006,0,34)
+plate('HelmLine','helmglow',HB,[Yb(-.02),Zt(1.677),Zb(1.671)],lambda co:HO(co)-.003,.003,34)
 for s in(-1,1):
-    prim(f'GogCup{s}','metal','Head',cyl((s*.036,-.098,1.787),.034,.030,.034,(math.pi/2-.25,0,s*.30)),.004)
-    prim(f'GogLens{s}','lens','Head',cyl((s*.041,-.116,1.792),.026,.026,.006,(math.pi/2-.25,0,s*.30)),.002)
+    plate(f'HelmCheek{s}','helm2',HB,[Xi(.030,s),Yb(.012),Zt(1.622,-s*.35),Zb(1.560,-s*.4)],.047,.012,34)
+    plate(f'HelmSide{s}','helm2',HB,[Xi(.055,s),Zt(1.735),Zb(1.630),Yf(-.005),Yb(.075)],.050,.012,34)
+    plate(f'HelmSideLine{s}','helmglow',HB,[Xi(.055,s),Zt(1.688),Zb(1.680),Yf(.005),Yb(.065)],.0525,.003,34)
+plate('HelmCrest','helm2',HB,[X(.022),Xi(-.022),Zb(1.735),Yb(.09)],.056,.014,34)
 # hair
 before=set(D.objects)
 bpy.ops.import_scene.gltf(filepath=hair+'/Hair_SimpleParted.gltf')

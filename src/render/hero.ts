@@ -3,7 +3,7 @@ import type { Player } from '../sim/player';
 import { wrap } from '../sim/player';
 import type { Guns } from '../sim/guns';
 import { MOVE } from '../config';
-import { suitMaterial, stir } from './suit';
+import { suitParts, stir, helmet } from './suit';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
 interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; fingers: { b: THREE.Bone; q: THREE.Quaternion }[] }
@@ -11,11 +11,11 @@ const CLIPS: Record<string, [string, boolean]> = { idle: ['Idle_Loop', true], wa
 
 export class Hero {
   root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; private mix: THREE.AnimationMixer; private act: Record<string, THREE.AnimationAction> = {}; private cur = ''; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
-  private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private lean = 0; private lift = 0; private pitch = 0; private landT = 0; private bob = 0; private bend = 0; private twist = 0; muzzles = [V(), V()]; private kickV = 0; private cq = Qn();
+  private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private lean = 0; private lift = 0; private pitch = 0; private landT = 0; private bob = 0; private bend = 0; private twist = 0; muzzles = [V(), V()]; private kickV = 0; private helm: THREE.Mesh[] = []; private hair: THREE.Mesh[] = []; private cq = Qn();
   constructor(scene: THREE.Scene, gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, gun: THREE.Group) {
     this.model = gltf.scene; this.model.rotation.y = Math.PI; this.pivot.add(this.model); this.root.add(this.pivot); scene.add(this.root);
     this.model.traverse(o => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone; const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
-    const suit = suitMaterial(); this.model.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).name === 'suit') m.material = suit; });
+    const parts = suitParts(); this.model.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const n = (m.material as THREE.Material).name; if (parts[n]) { m.material = parts[n]; if (/^(helm|visor)/.test(n)) this.helm.push(m); } else if (n.startsWith('MI_Hair')) this.hair.push(m); });
     this.mix = new THREE.AnimationMixer(this.model);
     for (const [k, [n, loop]] of Object.entries(CLIPS)) { const c = gltf.animations.find(a => a.name === n)!.clone(); c.tracks = c.tracks.filter(t => !t.name.endsWith('.scale')); const a = this.act[k] = this.mix.clipAction(c); if (!loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
     this.root.updateMatrixWorld(true);
@@ -48,6 +48,8 @@ export class Hero {
   /** fpK: 0 third person … 1 first person */
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
     this.pick(me, dt); this.mix.update(dt); const wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
+    // the helmet closes for first person, in a dive, while swimming and at high speed
+    const shut = me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
     const turn = me.fp ? 30 : 16, old = this.yaw; this.yaw += wrap(me.yaw - this.yaw) * Math.min(1, turn * dt); if (fpK > .98) this.yaw = me.yaw;
     const rate = wrap(this.yaw - old) / Math.max(dt, .001), flat = me.state === 'dive' || me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' || me.state === 'swim' && me.speed > 1;
     this.lean += (clamp(rate * .035, -.22, .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);

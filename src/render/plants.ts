@@ -27,7 +27,7 @@ export class Field {
 }
 export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
   // one tuft: seven curved blades
-  const P: number[] = [], C: number[] = [], I: number[] = [], blades = q.detail ? 7 : 6, S = q.detail ? 3 : 2;
+  const P: number[] = [], C: number[] = [], I: number[] = [], blades = q.detail ? 7 : 5, S = q.detail ? 3 : 2;
   for (let b = 0; b < blades; b++) {
     const a = b * 2.4, r = .05 + .16 * ((b * .618) % 1), x0 = Math.cos(a) * r, z0 = Math.sin(a) * r, H = .30 + .30 * ((b * .37 + .2) % 1), lean = .10 + .18 * ((b * .73) % 1), w = .017 + .008 * (b % 3), dx = Math.cos(a + 1.3), dz = Math.sin(a + 1.3), base = P.length / 3;
     for (let k = 0; k <= S; k++) { const f = k / S, W = w * (1 - f * f * .96); for (const s of [-1, 1]) { P.push(x0 + dx * lean * f * f - dz * W * s, H * f, z0 + dz * lean * f * f + dx * W * s); C.push(f, (b * .37) % 1); } }

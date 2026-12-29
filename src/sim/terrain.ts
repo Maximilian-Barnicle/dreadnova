@@ -1,3 +1,4 @@
+import yard from './yard.json';
 /** The ground of the whole world. Pure functions: used by physics, rendering and tests alike.
  *  Origin = the parkour ruins, x east, z south, y 0 = 271.4 m above the sea. */
 export const OX = 8400, OZ = 6830, OY = 271.4, SEA = -OY, MIRROR = 270 - OY;
@@ -5,7 +6,7 @@ export const OX = 8400, OZ = 6830, OY = 271.4, SEA = -OY, MIRROR = 270 - OY;
 export const TILE = 96, TC = 64, CELL = TILE / TC, X0 = -OX - 144, Z0 = -OZ - 144, WORLD = 12288;
 
 /** the ring of flat, trampled ground where Colossus Nine sleeps */
-export const ARENA = { x: 451, z: -42, r: 40, y: 5 };
+export const ARENA = { x: 451, z: -42, r: 40, y: 5 }, YARD = 53;
 /** the great waterfall north of the lake: middle of its lip */
 export const FALL = { x: -160, z: -680, top: 79 };
 
@@ -89,8 +90,8 @@ export function height(x: number, z: number) {
     const r = along(RIVER, x, z); if (z < FALL.z + 1 + e * 0) h = lerp(Math.min(h, r.y - 1.1 + Math.max(0, r.d - 3) ** 1.7 * .10), h, smooth(24, 46, r.d));
   }
   for (const [fx, fz, r, y, b, n] of FLAT) { const d = Math.hypot(x - fx, z - fz); if (d < r + b) h = lerp(y + n * fbm(x * .07, z * .07, 3), h, smooth(r, r + b, d)); }
-  // arena, with a low earth wall around it
-  const ad = Math.hypot(x - ARENA.x, z - ARENA.z); if (ad < ARENA.r + 14) h = lerp(h, ARENA.y + .22 * fbm(x * .11, z * .11, 3) + 1.5 * Math.exp(-Math.pow((ad - ARENA.r - 2) / 3.2, 2)) * (.6 + .5 * noise(x * .12, z * .12)), 1 - smooth(ARENA.r - 1, ARENA.r + 12, ad));
+  // factory yard of the first boss: a flat floor with heaps of rubble
+  const ax = x - ARENA.x, az = z - ARENA.z, ad = Math.max(Math.abs(ax), Math.abs(az)); if (ad < YARD + 24) { let y = ARENA.y + .05 * noise(x * .15, z * .15); for (const [mx, mz, r, k] of yard.mounds) { const d = (ax - mx) ** 2 + (az - mz) ** 2; if (d < r * r * 2.2) y += k * Math.exp(-d / (r * .52) ** 2) * (1 + .22 * noise(x * .8, z * .8)); } h = lerp(y, h, smooth(YARD, YARD + 22, ad)); }
   const c = chute(x, z); if (c.d < 14) h = lerp(h, c.y + c.d * c.d * .028 + .25 * noise(x * .12, z * .12), 1 - smooth(5.5, 13, c.d));
   return h;
 }
@@ -116,7 +117,7 @@ export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x,
 }
 export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
   const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;
-  return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.6, -.15, noise(x * .045 + 5, z * .045) + .15) * smooth(ARENA.r - 12, ARENA.r + 1, Math.hypot(x - ARENA.x, z - ARENA.z) + 5 * noise(x * .1, z * .1));
+  return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.6, -.15, noise(x * .045 + 5, z * .045) + .15) * smooth(YARD - 5, YARD + 2, Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) + 4 * noise(x * .1, z * .1));
 }
 
 /** metres to the nearest point of the river */

@@ -11,7 +11,7 @@ const T = {
   tipPad: ['Slide and jump for a long jump. Hold LB and press A, B, X or Y for more moves.', 'Ducken und springen für einen Weitsprung. LB halten und A, B, X oder Y drücken für mehr Moves.'],
   tipKeys: ['Space jump, C slide, X dive, G somersault, V switches to first person.', 'Leertaste springen, C rutschen, X Hechtsprung, G Salto, V wechselt in die Ich-Perspektive.'],
   dash: ['Jet dash', 'Düsen-Sprint'], die: ['The suit brings you back', 'Der Anzug holt dich zurück'], bosswin: ['Colossus Nine is beaten', 'Colossus Nine ist besiegt'], kneebreak: ['Knee broken, shoot the core', 'Knie kaputt, schieß auf den Kern'], again: ['Fight Colossus Nine again, rank', 'Colossus Nine noch mal, Rang'], rank: ['Rank', 'Rang'],
-  tipBoss: ['His armour shrugs off plasma. Break the glowing knees, then hit the open core.', 'Seine Panzerung hält Plasma ab. Zerstöre die leuchtenden Knie und triff dann den offenen Kern.'],
+  tipBoss: ['Break the glowing knees, then hit the core.', 'Zerstöre die leuchtenden Knie, dann triff den Kern.'],
   tipDash: ['New move from Colossus Nine: roll in the air for a jet dash. In first person it also works on the ground.', 'Neuer Move von Colossus Nine: Rolle in der Luft für einen Düsen-Sprint. In der Ich-Perspektive geht er auch am Boden.'],
   tipLost: ['You are lost. Drops of shining metal hover along the shore. Follow them.', 'Du hast dich verirrt. Am Ufer schweben Tropfen aus glänzendem Metall. Folge ihnen.'],
   tipSuit: ['The suit gives you new moves and two plasma pistols. Try them in the ruins.', 'Der Anzug gibt dir neue Moves und zwei Plasmapistolen. Probiere sie in den Ruinen aus.'],

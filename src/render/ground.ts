@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying } from './tsl';
+import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot } from './tsl';
 import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth } from '../sim/terrain';
+import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
 import { blocks } from '../sim/level';
 import { RANGE, Trample } from './trample';
@@ -19,7 +20,8 @@ function rock(t: Tex, detail: number, scale: number, n: any) {
   return { c, b };
 }
 
-export function groundMaterial(t: Tex, detail: number, trample: Trample | null) {
+/** yard: also paints the concrete floor of the factory; only squares that touch it use this version */
+export function groundMaterial(t: Tex, detail: number, trample: Trample | null, yard = false) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const mask = varying(attribute('mask', 'vec4')) as any;         // x grass, y snow, z near water, w shade in hollows
   const land = varying(attribute('land', 'vec4')) as any;        // x sand, y rust or ash, z forest floor, w under water
@@ -47,8 +49,19 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null) 
       sb.addAssign(vec3(H(h).sub(H(hx)), 0, H(h).sub(H(hz))).mul(1.9).mul(near)); snow.assign(mix(snow, vec3(.42, .55, .76), h.r.mul(.75).mul(near)));
       c.assign(mix(c, c.mul(.68), h.r.mul(near).mul(g).mul(.55)));
     }
+    // the yard of the old factory: stained concrete slabs with joints, cracks, puddles of oil and water, broken brick towards the walls
+    const yp = xz.sub(vec2(ARENA.x, ARENA.z)), yd = max(abs(yp.x), abs(yp.y)), ye = texture(t.grass_c, xz.mul(.021)).g.sub(.3).mul(14), wetY = float(0).toVar(), inY = float(0).toVar(); if (yard) {
+      inY.assign(smoothstep(YARD + 1.5, YARD - 1, yd.add(ye)));
+      const stain = texture(t.floor_c, xz.mul(.062)).rgb, near2 = texture(t.floor_c, xz.mul(.21).add(.37)).rgb, cr = texture(t.floor_n, xz.mul(.16)).z, big = texture(t.floor_c, xz.mul(.0171).add(.6)).g;
+      const slab = xz.div(5.5), j = min(abs(fract(slab.x).sub(.5)).sub(.5).abs(), abs(fract(slab.y).sub(.5)).sub(.5).abs()), joint = smoothstep(.012, .004, j), id = fract(sin(dot(floor(slab), vec2(12.99, 78.2))).mul(4375.5));
+      const f = mix(vec3(dot(mix(stain, near2, .55), vec3(.33))), mix(stain, near2, .55), .45).mul(vec3(2.05, 2.05, 2.08)).mul(smoothstep(.24, .36, cr).mul(.6).add(.45)).mul(id.mul(.30).add(.80)).mul(joint.mul(-.72).add(1)).toVar();
+      const heap = smoothstep(.10, .42, positionWorld.y.sub(ARENA.y).add(texture(t.floor_c, xz.mul(.11)).g.mul(.5)).add(smoothstep(34, 50, yd).mul(.22))), db = texture(t.debris_c, xz.mul(.30)).rgb.mul(vec3(.80, .76, .72)); f.assign(mix(f, db, heap));
+      wetY.assign(smoothstep(.0535, .046, big.add(near2.g.mul(.10))).mul(float(1).sub(heap))); f.mulAssign(wetY.mul(-.62).add(1)); f.mulAssign(smoothstep(49, 41, yd).mul(.38).add(.62));
+      const fnv = texture(t.floor_n, xz.mul(.21).add(.37)).xyz.mul(2).sub(1), dn = texture(t.pebble_n, xz.mul(.36)).xyz.mul(2).sub(1), q = mix(fnv.xy.mul(.8), dn.xy.mul(1.1), heap).mul(float(1).sub(wetY.mul(.96)));
+      c.assign(mix(c, f, inY)); bend.assign(mix(bend, vec3(q.x, 0, q.y.negate()), inY));
+    }
     c.assign(mix(c, snow, s)); bend.assign(mix(bend, sb, s));
-    bentN.assign(normalize(n.add(bend))); rough.assign(mix(mix(float(.86), float(.95), g), float(.62), s).sub(land.w.mul(.45)));
+    bentN.assign(normalize(n.add(bend))); rough.assign(mix(mix(float(.86), float(.95), g), float(.62), s).sub(land.w.mul(.45)).sub(inY.mul(.06)).sub(wetY.mul(inY).mul(.62)));
     return c.mul(mask.w);
   });
   m.colorNode = parts(); m.normalNode = toView(bentN); m.roughnessNode = rough;
@@ -59,8 +72,8 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null) 
 interface Node { l: number; i: number; j: number; g: THREE.Mesh | null; w: THREE.Mesh | null; used: number; busy: boolean }
 const TOP = 6, ORIGIN = [X0, Z0];
 export class Ground {
-  group = new THREE.Group(); private nodes = new Map<number, Node>(); private queue: Node[] = []; private job: Generator | null = null; private frame = 0; private shown = new Set<Node>(); private mat: THREE.Material; private wmat: THREE.Material; pending = 0;
-  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, private cells: number, private near: number) { this.mat = groundMaterial(t, detail, trample); this.wmat = waterMaterial(t, clock); scene.add(this.group);
+  group = new THREE.Group(); private nodes = new Map<number, Node>(); private queue: Node[] = []; private job: Generator | null = null; private frame = 0; private shown = new Set<Node>(); private mat: THREE.Material; private ymat: THREE.Material; private wmat: THREE.Material; pending = 0; private fine = true;
+  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, private cells: number, private near: number) { this.fine = detail > 0; this.mat = groundMaterial(t, detail, trample); this.ymat = groundMaterial(t, detail, trample, true); this.wmat = waterMaterial(t, clock); scene.add(this.group);
     // open sea to the horizon, outside the map
     const o: number[] = [], d: number[] = [], ix: number[] = [], cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2, S = WORLD / 2 - 1, q = [[-S, -S], [S, -S], [S, S], [-S, S]]; for (const k of [1, 9]) for (const [x, z] of q) { o.push(cx + x * k, SEA, cz + z * k); d.push(SEA - 80); } for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; ix.push(k, n, k + 4, n, n + 4, k + 4); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); g.setAttribute('bed', new THREE.Float32BufferAttribute(d, 1)); g.setIndex(ix); const m = new THREE.Mesh(g, this.wmat); m.renderOrder = 1; m.frustumCulled = false; scene.add(m);
@@ -81,7 +94,7 @@ export class Ground {
     const ix: number[] = []; for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; ix.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
     let v = e * e; const drop = s * 2.2; for (let q = 0; q < 4; q++) for (let a = 0; a < e; a++, v++) { const o = q === 0 ? a : q === 1 ? c * e + a : q === 2 ? a * e : a * e + c; for (let d = 0; d < 3; d++) { pos[v * 3 + d] = pos[o * 3 + d]; nor[v * 3 + d] = nor[o * 3 + d]; } pos[v * 3 + 1] -= drop; for (let d = 0; d < 4; d++) { msk[v * 4 + d] = msk[o * 4 + d]; lnd[v * 4 + d] = lnd[o * 4 + d]; } if (a < c) { const o2 = q < 2 ? o + 1 : o + e; q === 0 || q === 3 ? ix.push(o, o2, v, o2, v + 1, v) : ix.push(o, v, o2, o2, v, v + 1); } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('mask', new THREE.BufferAttribute(msk, 4)); geo.setAttribute('land', new THREE.BufferAttribute(lnd, 4)); geo.setIndex(ix); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, this.mat); m.position.set(x0, 0, z0); m.receiveShadow = true; m.castShadow = n.l < 2; m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
+    const Y = YARD + 14, w1 = s * c, m = new THREE.Mesh(geo, x0 < ARENA.x + Y && x0 + w1 > ARENA.x - Y && z0 < ARENA.z + Y && z0 + w1 > ARENA.z - Y ? this.ymat : this.mat); m.position.set(x0, 0, z0); m.receiveShadow = true; m.castShadow = n.l < (this.fine ? 2 : 1); m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
     if (any) {
       const wi: number[] = [], P = new Float32Array(e * e * 3), B = new Float32Array(e * e); for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; if ((wet[o] || wet[o + 1] || wet[o + e] || wet[o + e + 1]) && lev[o] === lev[o + e + 1] && lev[o + 1] === lev[o + e] && lev[o] === lev[o + 1]) wi.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
       for (let o = 0; o < e * e; o++) { P[o * 3] = pos[o * 3]; P[o * 3 + 1] = lev[o]; P[o * 3 + 2] = pos[o * 3 + 2]; B[o] = pos[o * 3 + 1]; }
@@ -109,7 +122,7 @@ export class Ground {
 /** old masonry: rough boxes with worn edges and stone courses */
 export function buildBlocks(scene: THREE.Scene, t: Tex) {
   const P: number[] = [], N: number[] = [], L: number[] = [], I: number[] = [], K: number[] = [];
-  for (const b of blocks) {
+  for (const b of blocks) if (b.kind !== 'hull') {
     const seg = (l: number) => Math.max(2, Math.min(12, Math.round(l / .7))), g = new THREE.BoxGeometry(b.w, b.h, b.d, seg(b.w), seg(b.h), seg(b.d)), p = g.attributes.position, nn = g.attributes.normal, base = P.length / 3, c = Math.cos(b.r), s = Math.sin(b.r);
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = nn.getX(i), ny = nn.getY(i), nz = nn.getZ(i); const ex = b.w / 2 - Math.abs(x), ey = b.h / 2 - Math.abs(y), ez = b.d / 2 - Math.abs(z), near = [ex, ey, ez].sort((a, b) => a - b)[1];

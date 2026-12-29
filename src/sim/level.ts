@@ -1,6 +1,7 @@
-import { ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0 } from './terrain';
+import yard from './yard.json';
+import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0 } from './terrain';
 
-export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' }
+export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' | 'hull' }
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
 export interface Tree { x: number; y: number; z: number; s: number; r: number }
 
@@ -30,8 +31,8 @@ B(-3, -17, -1, 6, 4.4, 5, .08); B(-7.4, -21, -1, 6, 7.4, 5, -.05); B(-1.2, -23.4
 B(9.3, -31, -1, 9, 15.6, 9, .0); B(5.4, -34.9, 14.6, 1.2, 3.4, 1.2); B(13.2, -34.9, 14.6, 1.2, 2.2, 1.2); B(5.4, -27.1, 14.6, 1.2, 1.4, 1.2); B(13.2, -27.1, 14.6, 1.2, 4.2, 1.2);
 // balance beams
 B(-4.6, 2, 2.4, .5, .4, 12, .5, 'wood'); B(-1.8, 7.0, -1, 1.4, 3.8, 1.4, .3); B(-7.5, -3.2, -1, 1.4, 3.8, 1.4, .1);
-// arena of the first boss: broken pillars as cover and as steps to jump from
-for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + .5, r = 21 + (i % 3) * 3, h = [6.5, 4.2, 7.5, 5, 3.6, 7, 4.6][i], x = ARENA.x + Math.cos(a) * r, z = ARENA.z + Math.sin(a) * r, y = ARENA.y - BASE; B(x, z, y - 1, 3.0, h + 1, 2.4, -a); if (i % 2) B(x + Math.cos(a + 1.4) * 3.6, z + Math.sin(a + 1.4) * 3.6, y - 1, 2.6, 2.9, 2.2, -a + .3); }
+// arena of the first boss: walls, columns and wreckage of the factory; the pictures for them are in models/yard.glb
+for (const [x, y, z, w, h, d, r] of yard.blocks) blocks.push({ x: ARENA.x + x, y: ARENA.y + y + h / 2, z: ARENA.z + z, w, h, d, r, kind: 'hull' });
 export { blocks };
 
 function rng(seed: number) { let s = seed; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; let t = s ^ (s >>> 13); t = Math.imul(t, 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }; }
@@ -55,7 +56,7 @@ const patches = new Map<number, Patch>();
 /** paths stay free: from the start along the shore to the buddy, the ruins and the arena */
 const PATH: [number, number][] = [[-458, -352], [-420, -270], [-376, -210], [-300, -150], [-235, -100], [-129, -48], [-60, -20], [8, 10], [92, -18], [180, 22], [270, 28], [352, 12], [430, -30]];
 function free(x: number, z: number, r: number) {
-  if (Math.hypot(x - 8, z + 2) < 38 + r || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 3 + r || Math.hypot(x - BUDDY.x, z - BUDDY.z) < 12 + r || Math.hypot(x - START.x, z - START.z) < 9 + r || chute(x, z).d < 12 + r) return false;
+  if (Math.hypot(x - 8, z + 2) < 38 + r || Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) < YARD + 4 + r || Math.hypot(x - ARENA.x - 40, z - ARENA.z - 58) < 22 + r || Math.hypot(x - BUDDY.x, z - BUDDY.z) < 12 + r || Math.hypot(x - START.x, z - START.z) < 9 + r || chute(x, z).d < 12 + r) return false;
   if (x > -520 && x < 480 && z > -400 && z < 80) for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], dx = PATH[i + 1][0] - ax, dz = PATH[i + 1][1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 3.5 + r) return false; }
   if (Math.abs(x - FALL.x) < 90 && z < FALL.z + 60 && z > FALL.z - 40) return r < 1 && Math.abs(x - FALL.x) > 16; if (x < 0 && z < FALL.z && z > -1100 && x > -500) for (const [a, b] of RIVER) if (Math.hypot(x - a, z - b) < 34) return false; return true;
 }

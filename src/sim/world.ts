@@ -64,7 +64,7 @@ export class World {
     const S = 52, a0 = Math.floor((p.x - X0 - S) / PATCH), a1 = Math.floor((p.x - X0 + S) / PATCH), b0 = Math.floor((p.z - Z0 - S) / PATCH), b1 = Math.floor((p.z - Z0 + S) / PATCH), st = groups(G.world, 0xffff);
     for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = patchKey(a, b); if (this.things.has(k)) continue; const q = patch(a, b), l: RAPIER.Collider[] = [];
       for (const r of q.rocks) { const s = r.s; l.push(this.w.createCollider((r.type === 1 ? RAPIER.ColliderDesc.cylinder(.5 * s, 1.55 * s).setTranslation(r.x, r.y + .45 * s, r.z) : RAPIER.ColliderDesc.ball(.62 * s).setTranslation(r.x, r.y + .35 * s, r.z)).setCollisionGroups(st))); }
-      for (const t of q.trees) l.push(this.w.createCollider(RAPIER.ColliderDesc.cylinder(3, .2 * t.s).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(st))); this.things.set(k, l); }
+      for (const t of q.trees) l.push(this.w.createCollider(RAPIER.ColliderDesc.cylinder(3, [.2, .42, .34, .19][t.k] * t.s).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(st))); this.things.set(k, l); }
     if (more && !all) return; this.at = { ...p };
     const far = (k: number, n: number, s: number) => Math.hypot(X0 + (Math.floor(k / n) + .5) * s - p.x, Z0 + (k % n + .5) * s - p.z);
     for (const [k, l] of this.lands) if (!l.keep && far(k, 256, TILE) > 260) { this.w.removeCollider(l.c, false); this.lands.delete(k); }

@@ -40,7 +40,7 @@ export class Colossus {
   static ATT: Attack[] = []; name: string; arena: Kit['arena']; foes: { p: V3; r: number; hp: number; hit: number }[] = []; state: 'sleep' | 'wake' | 'fight' | 'stagger' | 'dead' | 'gone' = 'sleep'; t = 0; rank = 1; phase = 0; hp = 1; max = 1; knee = { R: 1, L: 1 }; kneeMax = 1; best = 0;
   p = v3(ARENA.x, 0, ARENA.z - 8); yaw = Math.PI; sway = { h: 0, lean: 0, twist: 0, roll: 0, hx: 0, hy: 0 }; pose = REST(); want = REST(); beams: Beam[] = []; rings: Ring[] = []; marks: Mark[] = []; dome: { p: V3; R: number; warn: number } | null = null;
   parts = {} as Record<string, { p: V3; q: Q; hit: number }>; bodies = {} as Record<string, { b: RAPIER.RigidBody; c: RAPIER.Collider }>; atk: Attack | null = null; at = 0; protected wait = 1; protected last = ''; protected cools: Record<string, number> = {};
-  foot = { R: { p: v3(), from: v3(), to: v3(), t: 1 }, L: { p: v3(), from: v3(), to: v3(), t: 1 } }; private rate = 6; walk = v3(); aim = v3(); mem: Record<string, any> = {}; hurtT = 0; protected away = 0; stats: Record<string, number> = {};
+  foot: Record<'R' | 'L', { p: V3; from: V3; to: V3; t: number; yaw?: number }> = { R: { p: v3(), from: v3(), to: v3(), t: 1 }, L: { p: v3(), from: v3(), to: v3(), t: 1 } }; private rate = 6; walk = v3(); aim = v3(); mem: Record<string, any> = {}; hurtT = 0; protected away = 0; stats: Record<string, number> = {};
   /** what flies on its own; the white bar: empty = he falls and lies open; the final blow */ swarm: Swarm; poise = 1; suns: Sun[] = []; ghosts: Ghost[] = []; final: { t: number; T: number; x: number; z: number; fire: number; gap: number } | null = null; protected next: Attack | null = null; protected recent: [number, number][] = [];
   constructor(public w: World, public me: Player, public kit: Kit = NINE) {
     this.name = kit.name; this.arena = kit.arena; for (const n of kit.names) { this.parts[n] = { p: v3(), q: { x: 0, y: 0, z: 0, w: 1 }, hit: 0 }; const s = kit.box[n]; if (!s) continue; const b = w.w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()), c = w.w.createCollider(RAPIER.ColliderDesc.cuboid(s[0], s[1], s[2]).setTranslation(s[3], s[4], s[5]).setCollisionGroups(G_BOSS), b); this.bodies[n] = { b, c }; w.own(c, { boss: this, part: n as PartName }); }
@@ -55,7 +55,8 @@ export class Colossus {
     this.sway = { h: 0, lean: 0, twist: 0, roll: 0, hx: 0, hy: 0 }; this.pose = REST(); Object.assign(this.pose, { h: 3.4, lean: -.75, hx: -.5 }); this.pose.handR = v3(2.9, 1.7, -3.0); this.pose.handL = v3(-2.9, 1.7, -3.0); this.want = { ...this.pose };
     for (const s of ['R', 'L'] as const) { const f = this.foot[s]; f.p = this.stance(s); f.t = 1; } this.solve(); for (const n in this.bodies) { const x = this.bodies[n]; x.c.setEnabled(true); x.b.setTranslation(this.parts[n as PartName].p, true); x.b.setRotation(this.parts[n as PartName].q, true); }
   }
-  private stance(s: 'R' | 'L') { const k = s === 'R' ? 1 : -1, r = rot(yq(this.yaw), v3(k * 1.55, 0, k * .25)), x = this.p.x + r.x, z = this.p.z + r.z; return v3(x, surface(x, z) + .72, z); }
+  /** he turns from the top down: the head leads, the chest swings after it and a little past, the hips only follow while a foot is in the air */ hip = Math.PI; chest = Math.PI; private spin = 0; private creak = 0;
+  private stance(s: 'R' | 'L') { const k = s === 'R' ? 1 : -1, r = rot(yq(this.hip + clamp(wrap(this.yaw - this.hip), -.75, .75)), v3(k * 1.55, 0, k * .25)), x = this.p.x + r.x, z = this.p.z + r.z; return v3(x, surface(x, z) + .72, z); }
   /** point in the boss's own space (x right, y up from the ground, z backwards) to the world */
   local(o: V3) { const r = rot(yq(this.yaw), o); return v3(this.p.x + r.x, this.gy + o.y, this.p.z + r.z); }
   toLocal(o: V3) { const r = rot(yq(-this.yaw), v3(o.x - this.p.x, 0, o.z - this.p.z)); return v3(r.x, o.y - this.gy, r.z); }
@@ -142,7 +143,10 @@ export class Colossus {
     const c = 1 - Math.exp(-this.rate * DT), A = this.pose; for (const k of ['h', 'lean', 'twist', 'roll', 'hx', 'hy'] as const) { const w = this.rate * SWAY[k], V = this.sway; V[k] += ((P[k] - A[k]) * w * w - V[k] * 2 * .62 * w) * DT; A[k] += V[k] * DT; } A.open += (P.open - A.open) * (1 - Math.exp(-9 * DT)); for (const k of ['handR', 'handL'] as const) A[k] = add(A[k], sub(P[k], A[k]), c);
     if (this.state === 'sleep') { A.h = 3.4 + Math.sin(this.w.time * .8) * .03; A.lean = -.75; A.hx = -.5; A.handR = v3(2.9, 1.7, -3); A.handL = v3(-2.9, 1.7, -3); }
     const lim = ARENA.r - 5, nx = this.p.x + this.walk.x * DT, nz = this.p.z + this.walk.z * DT, e = Math.hypot(nx - ARENA.x, nz - ARENA.z); if (e < lim) { this.p.x = nx; this.p.z = nz; } else { this.p.x = ARENA.x + (nx - ARENA.x) / e * lim; this.p.z = ARENA.z + (nz - ARENA.z) / e * lim; }
-    this.gait(); this.solve(); if (this.active) { this.hazards(); this.swarm.step(); }
+    if (this.state === 'sleep') { this.hip = this.chest = this.yaw; this.spin = 0; } else {
+      const air = this.foot.R.t < 1 || this.foot.L.t < 1, d = wrap(this.yaw - this.hip), e = wrap(this.yaw - this.chest); this.hip = wrap(this.hip + clamp(d * (air ? 5.5 : 1), air ? -2.3 : -.22, air ? 2.3 : .22) * DT); this.spin += (e * 30 - this.spin * 5.6) * DT; this.chest = wrap(this.chest + this.spin * DT); const far = wrap(this.chest - this.hip); if (Math.abs(far) > 1.05) this.hip = wrap(this.hip + (far - Math.sign(far) * 1.05));
+    }
+    this.creak -= DT; this.gait(); this.solve(); if (this.active) { this.hazards(); this.swarm.step(); }
     for (const n in this.bodies) { const q = this.parts[n as PartName], b = this.bodies[n].b; b.setNextKinematicTranslation(q.p); b.setNextKinematicRotation(q.q); }
   }
   /** a hit runs through the whole body */
@@ -151,21 +155,21 @@ export class Colossus {
     const sp = Math.hypot(this.walk.x, this.walk.z), T = clamp(.62 - sp * .02, .26, .6); if (this.mem.hold) return;
     for (const s of ['R', 'L'] as const) {
       const f = this.foot[s], o = this.foot[s === 'R' ? 'L' : 'R'], goal = this.stance(s); goal.x += this.walk.x * T * .8; goal.z += this.walk.z * T * .8;
-      if (f.t < 1) { f.t += DT / T; const k = ease(f.t); f.p = add(f.from, sub(f.to, f.from), k); f.p.y += Math.sin(Math.PI * Math.min(1, f.t)) * (.8 + Math.min(1, sp * .1)); if (f.t >= 1) { f.p = { ...f.to }; this.w.emit({ t: 'thud', p: { ...f.p }, v: .5 + sp * .05 }); this.jolt(1.1 + sp * .06); if (!this.me.dead && this.state === 'fight' && Math.hypot(this.me.p.x - f.p.x, this.me.p.z - f.p.z) < 1.7 && this.me.p.y < f.p.y + 1) this.hurt(35, f.p, 'foot'); } }
-      else if (o.t >= 1 && Math.hypot(goal.x - f.p.x, goal.z - f.p.z) > 1.15) { goal.y = surface(goal.x, goal.z) + .72; f.from = { ...f.p }; f.to = goal; f.t = 0; }
+      if (f.t < 1) { f.t += DT / T; const k = ease(f.t); f.p = add(f.from, sub(f.to, f.from), k); f.yaw = wrap((f.yaw ?? this.yaw) + wrap(this.hip + clamp(wrap(this.yaw - this.hip), -.75, .75) - (f.yaw ?? this.yaw)) * Math.min(1, 7 * DT)); f.p.y += Math.sin(Math.PI * Math.min(1, f.t)) * (.8 + Math.min(1, sp * .1)); if (f.t >= 1) { f.p = { ...f.to }; this.w.emit({ t: 'thud', p: { ...f.p }, v: .5 + sp * .05 }); this.jolt(1.1 + sp * .06); if (!this.me.dead && this.state === 'fight' && Math.hypot(this.me.p.x - f.p.x, this.me.p.z - f.p.z) < 1.7 && this.me.p.y < f.p.y + 1) this.hurt(35, f.p, 'foot'); } }
+      else if (o.t >= 1 && (Math.hypot(goal.x - f.p.x, goal.z - f.p.z) > 1.15 || Math.abs(wrap(this.yaw - (f.yaw ??= this.yaw))) > .5 && sp < .1)) { if (sp < .1 && this.creak < 0 && this.active) { this.creak = 1.1; this.w.emit({ t: 'bosscue', id: 'servo', s: .6, p: { ...this.parts.torso.p } }); } goal.y = surface(goal.x, goal.z) + .72; f.from = { ...f.p }; f.to = goal; f.t = 0; }
     }
   }
   private ik(S: V3, T: V3, a: number, b: number, pole: V3) { const d = sub(T, S), l = clamp(len(d), .8, (a + b) * .995), n = nrm(d), ca = clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1), o = nrm(add(pole, n, -dot(pole, n))); return { E: add(add(S, n, a * ca), o, a * Math.sqrt(1 - ca * ca)), W: add(S, n, l) }; }
   protected solve() {
-    const A = this.pose, Y = yq(this.yaw), S = this.parts, set = (n: PartName, p: V3, q: Q) => { S[n].p = p; S[n].q = q; }, f = this.fwd;
+    const A = this.pose, Y = yq(this.hip), C = yq(this.chest), S = this.parts, set = (n: PartName, p: V3, q: Q) => { S[n].p = p; S[n].q = q; }, f = v3(-Math.sin(this.hip), 0, -Math.cos(this.hip)), cf = v3(-Math.sin(this.chest), 0, -Math.cos(this.chest));
     const mid = v3((this.foot.R.p.x + this.foot.L.p.x) / 2, 0, (this.foot.R.p.z + this.foot.L.p.z) / 2), bob = (this.foot.R.t < 1 ? Math.sin(Math.PI * this.foot.R.t) : 0) - (this.foot.L.t < 1 ? Math.sin(Math.PI * this.foot.L.t) : 0), breathe = Math.sin(this.w.time * 1.3) * .05;
     const pp = v3(this.p.x * .6 + mid.x * .4 - f.x * (A.lean * .9 + .3), this.gy + A.h + Math.abs(bob) * .14 + breathe, this.p.z * .6 + mid.z * .4 - f.z * (A.lean * .9 + .3)), pq = qmul(qmul(Y, qz(A.roll * .6 - bob * .05)), qx(A.lean * .35)); set('pelvis', pp, pq);
-    const tq = qmul(qmul(qmul(Y, yq(A.twist)), qz(A.roll + bob * .04)), qx(A.lean)), tp = add(pp, rot(pq, v3(0, .95, 0))); set('torso', tp, tq); const on = (o: V3) => add(tp, rot(tq, o));
-    set('head', on(v3(0, 3.95, -.95)), qmul(qmul(tq, yq(A.hy)), qx(A.hx - A.lean * .8))); set('core', on(v3(0, 2.05, -1.08)), tq); set('pod', on(v3(-2.2, 3.75, .6)), tq);
+    const tq = qmul(qmul(qmul(C, yq(A.twist)), qz(A.roll + bob * .04)), qx(A.lean)), tp = add(pp, rot(pq, v3(0, .95, 0))); set('torso', tp, tq); const on = (o: V3) => add(tp, rot(tq, o));
+    set('head', on(v3(0, 3.95, -.95)), qmul(qmul(tq, yq(A.hy + clamp(wrap(this.yaw - this.chest), -.8, .8) * .8)), qx(A.hx - A.lean * .8))); set('core', on(v3(0, 2.05, -1.08)), tq); set('pod', on(v3(-2.2, 3.75, .6)), tq);
     for (let i = 0; i < 3; i++) { const a = i * 2 * Math.PI / 3, k = A.open; set(`petal${i}` as PartName, on(v3(Math.cos(a) * .95 * k, 2.05 + Math.sin(a) * .95 * k, -1.36 - .12 * k)), tq); }
     for (const s of ['R', 'L'] as const) {
-      const k = s === 'R' ? 1 : -1, sh = on(v3(k * 3.1, 3, .05)), tg = this.local(A[s === 'R' ? 'handR' : 'handL']), r = rot(Y, v3(k * .9, -.35, .9)), { E, W } = this.ik(sh, tg, UA, FA, r), u = nrm(sub(E, sh)), l = nrm(sub(W, E)); set(`arm${s}`, sh, limb(u, f)); set(`fore${s}`, E, limb(l, f)); const down = this.mem.palm ? nrm(add(l, v3(0, -1, 0), .8)) : l; set(`fist${s}`, W, limb(down, f));
-      const hip = add(pp, rot(pq, v3(k * 1.35, -.3, 0))), ft = this.foot[s].p, L = this.ik(hip, ft, TH, SH, add(f, rot(Y, v3(k * .25, 0, 0)))), hu = nrm(sub(L.E, hip)), hl = nrm(sub(L.W, L.E)); set(`thigh${s}`, hip, limb(hu, f)); set(`shin${s}`, L.E, limb(hl, f)); set(`knee${s}`, L.E, limb(nrm(add(hu, hl)), f)); set(`foot${s}`, L.W, qmul(Y, qx(this.foot[s].t < 1 ? -Math.sin(this.foot[s].t * 6.28) * .3 : 0)));
+      const k = s === 'R' ? 1 : -1, sh = on(v3(k * 3.1, 3, .05)), hd = rot(C, A[s === 'R' ? 'handR' : 'handL']), tg = v3(this.p.x + hd.x, this.gy + hd.y, this.p.z + hd.z), r = rot(C, v3(k * .9, -.35, .9)), { E, W } = this.ik(sh, tg, UA, FA, r), u = nrm(sub(E, sh)), l = nrm(sub(W, E)); set(`arm${s}`, sh, limb(u, cf)); set(`fore${s}`, E, limb(l, cf)); const down = this.mem.palm ? nrm(add(l, v3(0, -1, 0), .8)) : l; set(`fist${s}`, W, limb(down, cf));
+      const hip = add(pp, rot(pq, v3(k * 1.35, -.3, 0))), ft = this.foot[s].p, L = this.ik(hip, ft, TH, SH, add(f, rot(Y, v3(k * .25, 0, 0)))), hu = nrm(sub(L.E, hip)), hl = nrm(sub(L.W, L.E)); set(`thigh${s}`, hip, limb(hu, f)); set(`shin${s}`, L.E, limb(hl, f)); set(`knee${s}`, L.E, limb(nrm(add(hu, hl)), f)); set(`foot${s}`, L.W, qmul(yq(this.foot[s].yaw ?? this.yaw), qx(this.foot[s].t < 1 ? -Math.sin(this.foot[s].t * 6.28) * .3 : 0)));
     }
   }
   /** places worth aiming at, for the aim help */
@@ -223,7 +227,7 @@ export const ATTACKS: Attack[] = [
   // PLASMA BLOOM: the core opens like a flower and pours out turning arms of slow plasma. Dangerous, but he has never been more open.
   { id: 'bloom', rank: 1, phase: 1, min: 0, max: 60, cool: 20, dur: 7.4, run(b, t, first) {
     if (first) { say(b, 'charge', 1.2); b.mem.hold = 1; b.mem.n = 0; b.mem.d = Math.random() < .5 ? 1 : -1; } const k = span(t, .2, 1) * (1 - span(t, 6.6, 7.2)); b.want.open = k; b.want.lean = -.2 + .22 * k; b.want.handR = v3(3.7 + 2 * k, 3.7 - .6 * k, -1.7 + 1.4 * k); b.want.handL = v3(-3.7 - 2 * k, 3.7 - .6 * k, -1.7 + 1.4 * k); const arms = b.rank > 2 ? 7 : 6;
-    while (t > 1.2 && t < 6.3 && b.mem.n < (t - 1.2) / .17) { const i = b.mem.n++, turn = b.mem.d * (i * .135 + .5 * Math.sin(i * .09)); if (i % 6 === 0) say(b, 'bloom'); for (let a = 0; a < arms; a++) { const q = turn + a * 6.283 / arms, d = v3(Math.cos(q), 0, Math.sin(q)); b.swarm.orb(v3(b.p.x + d.x * 2.2, b.gy + 3.4, b.p.z + d.z * 2.2), v3(d.x * 8.4, 0, d.z * 8.4), 5.4); } }
+    while (t > 1.2 && t < 6.3 && b.mem.n < (t - 1.2) / .14) { const i = b.mem.n++, turn = b.mem.d * (i * .108 + .5 * Math.sin(i * .075)); if (i % 6 === 0) say(b, 'bloom'); for (let a = 0; a < arms; a++) { const q = turn + a * 6.283 / arms, d = v3(Math.cos(q), 0, Math.sin(q)); b.swarm.orb(v3(b.p.x + d.x * 2.2, b.gy + 3.4, b.p.z + d.z * 2.2), v3(d.x * 8.4, 0, d.z * 8.4), 5.4); } }
   } },
   // LASER LOOM: a net of thin lines moves through the arena. Low ones: jump. High ones: slide or lie down.
   { id: 'loom', rank: 1, phase: 1, min: 0, max: 60, cool: 22, dur: 9.6, run(b, t, first) {

@@ -1,0 +1,141 @@
+import * as THREE from 'three/webgpu';
+import { pass, uniform, vec4, mix, float, mrt, output, normalView, screenUV, smoothstep, length, time } from './render/tsl';
+import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
+import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { QUALITY, QualityName, SWITCH_TIME, TITLE, MOVE } from './config';
+import { settings, save, isTouch, ACTIONS, DEFAULT_KEYS, Action } from './settings';
+import { t, setLang, has, Key } from './i18n';
+import { World, DT, v3, G_WORLD } from './sim/world';
+import { Player, idle, wrap } from './sim/player';
+import { Guns, noTrigger } from './sim/guns';
+import { snowAt, surface, WATER } from './sim/terrain';
+import { START } from './sim/level';
+import { Input, touchControls } from './input';
+import { Sound } from './audio';
+import { loadSky, buildSky, SUN } from './render/sky';
+import { buildGround, buildBlocks } from './render/ground';
+import { buildGrass, buildTrees, buildRocks, center, pushers } from './render/plants';
+import { buildWater, ring } from './render/water';
+import { Trample } from './render/trample';
+import { Props } from './render/props';
+import { Fx } from './render/fx';
+import { Hero } from './render/hero';
+import { Buddy } from './render/buddy';
+
+const $ = (id: string) => document.getElementById(id)!, canvas = $('c') as HTMLCanvasElement, q = QUALITY[settings.quality] ?? QUALITY.phone;
+setLang(settings.lang); $('title').textContent = TITLE; document.body.classList.toggle('touch', isTouch); document.body.classList.add('third');
+const body = $('body'); body.innerHTML = `<p class="note"></p><div id="bar"><i></i></div>`; body.querySelector('.note')!.textContent = t('loading');
+let done = 0; const total = 17, tick = <T,>(p: Promise<T>) => p.then(v => { done++; const b = document.querySelector('#bar i') as HTMLElement; if (b) b.style.width = done / total * 100 + '%'; return v; });
+const wait = () => new Promise(r => setTimeout(r));
+
+async function boot() {
+  const force = new URLSearchParams(location.search).has('webgl');
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !q.bloom, forceWebGL: force, powerPreference: 'high-performance' }); await renderer.init();
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .80;
+  const TL = new THREE.TextureLoader(), GL = new GLTFLoader(), tex = async (u: string, srgb = false, rep = true) => { const x = await TL.loadAsync(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; if (rep) x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = q.detail ? 8 : 4; return x; };
+  const T: Record<string, THREE.Texture> = {}, models: Record<string, any> = {}, C = ['rock_c', 'grass_c', 'pebble_c', 'wood_c'], N = ['rock_n', 'grass_n', 'pebble_n', 'wood_n'];
+  const wP = tick(World.create());
+  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05'].map(async n => { models[n] = await tick(GL.loadAsync(`models/${n}.glb`)); })]);
+  const world = await wP; await wait();
+
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .06, 4200), clock = uniform(0), trample = new Trample();
+  const { sun } = buildSky(scene, renderer); buildGround(scene, T, q.detail, trample); buildBlocks(scene, T); tick(wait()); await wait();
+  buildGrass(scene, T, q, trample); const forest = buildTrees(scene, T, q.trees); buildRocks(scene, { boulder_01: models.boulder_01.scene, coast_rocks_05: models.coast_rocks_05.scene }); const falls = buildWater(scene, T, clock); tick(wait()); await wait();
+  sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const sc = sun.shadow.camera, R = q.shadowRange; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = 300; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 2.5;
+  const me = new Player(world), guns = new Guns(world, me), props = new Props(scene, T, world), fx = new Fx(scene, q.drops, T.rock_c), hero = new Hero(scene, models.hero, models.pistol.scene), buddy = new Buddy(scene, q.detail ? 20 : 12), snd = new Sound(), inp = new Input(canvas, isTouch);
+
+  // ---- picture: glow, contact shadows and a light grade
+  let pipe: THREE.RenderPipeline | null = null; const hurt = uniform(0);
+  if (q.bloom) {
+    pipe = new THREE.RenderPipeline(renderer); const p = pass(scene, camera, { samples: 4 }) as any; let col: any;
+    if (q.ao) { p.setMRT(mrt({ output, normal: normalView })); const a = ao(p.getTextureNode('depth'), p.getTextureNode('normal'), camera) as any; a.resolutionScale = .5; a.radius.value = .5; col = p.getTextureNode('output'); col = vec4(col.rgb.mul(mix(float(1), a.getTextureNode().r, .75)), 1); } else col = p.getTextureNode('output');
+    const b = bloom(p.getTextureNode('output'), .32, .5, 1.6) as any; col = col.add(b); const v = smoothstep(1.05, .35, length(screenUV.sub(.5)).mul(1.25)); pipe.outputNode = vec4(col.rgb.mul(v.mul(.22).add(.78)), 1); void hurt;
+  }
+  const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, q.scale) * dyn); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }; let dyn = 1; size(); addEventListener('resize', size);
+
+  // ---- state of the view
+  let yaw = START.yaw, pitch = -.06, fpK = 0, dist = 4.6, eyeH = 1.66, acc = 0, playing = false, freeze = false, last = performance.now(), slow = 0, zoom = 0, tick2 = 0, hintT = 0, trickT = 0, hitT = 0; const prev = v3(me.p.x, me.p.y, me.p.z), pos = new THREE.Vector3(), eye = new THREE.Vector3(), back = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3(), camAt = new THREE.Vector3(me.p.x, me.p.y + 1.5, me.p.z), chg = [new THREE.Vector3(), new THREE.Vector3()], intent = idle();
+  const dirOf = (y: number, p: number, o: THREE.Vector3) => o.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
+  const trick = (k: Key) => { const e = $('trick'); e.textContent = t(k); e.classList.add('on'); trickT = 1.1; };
+  const hint = (k: Key, s = 9) => { $('hint').textContent = t(k); $('hint').style.opacity = '1'; hintT = s; };
+
+  function events() {
+    for (const e of world.events) switch (e.t) {
+      case 'shot': fx.shot(e.p, e.d, e.kind); snd.shot(e.kind, e.hand); break;
+      case 'hit': fx.hit(e.p, e.n, e.kind, e.target); snd.hit(e.target); if (e.target) hitT = .13; if (e.p.y < WATER + .2) ring(e.p.x, e.p.z, clock.value, .5); break;
+      case 'break': fx.splinter(e.p); snd.break(); break; case 'dronedown': fx.boom(e.p); snd.drone(); break;
+      case 'blast': fx.blast(e.p, e.d, e.power); snd.blast(e.power); break; case 'kick': snd.kick(e.hit); if (e.hit) fx.shake = Math.max(fx.shake, .12); break;
+      case 'jump': snd.jump(e.n); if (e.n) fx.puff(me.p, 4, dustC(), .5, .5, 2, .5); break;
+      case 'land': hero.onLand(e.v); snd.land(e.v); if (e.v > 7) { fx.puff(me.p, Math.min(12, e.v * .6), dustC(), .65, .7, 3, .7); trample.stamp(me.p.x, me.p.z, .42, .9); if (!me.fp) fx.shake = Math.max(fx.shake, Math.min(.4, (e.v - 7) * .02)); } break;
+      case 'move': snd.whoosh(true); { const k = has('m_' + e.name) ? 'm_' + e.name : e.name; if (['triple', 'frontflip', 'backflip', 'sideflip', 'long', 'walljump', 'spring', 'm_dive', 'vault', 'm_roll', 'm_slide'].includes(k)) trick(k as Key); } break;
+      case 'step': { const sn = snowAt(me.p.x, me.p.z) > .4, a = me.yaw, sx = Math.cos(a) * .11 * e.side, sz = -Math.sin(a) * .11 * e.side; trample.stamp(me.p.x + sx, me.p.z + sz, sn ? .19 : .24, sn ? 1 : .6); snd.step(sn, me.p.y < WATER + .1); if (me.speed > 9 || sn) fx.puff(me.p, 1, dustC(), .3, .4, .8, .5); if (me.p.y < WATER) ring(me.p.x, me.p.z, clock.value, .5); break; }
+      case 'overheat': snd.overheat(); hint('overheat', 1.4); break; case 'dry': snd.dry(); break; case 'splash': snd.splash(e.v); ring(e.p.x, e.p.z, clock.value, 1); fx.puff({ x: e.p.x, y: WATER, z: e.p.z }, 10, [.8, .9, .95, .5], .6, 4, 2, .7); break;
+      case 'switch': snd.whoosh(e.fp); document.body.classList.toggle('third', !e.fp); if (e.fp && inp.device === 'touch') hint('tipTouchFp'); break;
+      case 'checkpoint': snd.checkpoint(); trick('checkpoint'); break; case 'respawn': camAt.set(me.p.x, me.p.y + 1.5, me.p.z); Object.assign(prev, me.p); break;
+    } world.events.length = 0;
+  }
+  const dustC = () => snowAt(me.p.x, me.p.z) > .4 ? [.92, .95, 1, .7] : [.50, .46, .37, .38];
+
+  function simStep(first: boolean) {
+    Object.assign(prev, me.p); const s = Math.sin(yaw), c = Math.cos(yaw), i = intent; i.mx = inp.mx * c - inp.my * s; i.mz = -inp.mx * s - inp.my * c; i.yaw = yaw; i.pitch = pitch; const h = inp.held; i.sprint = h.has('sprint'); i.jumpHeld = h.has('jump'); i.crouchHeld = h.has('crouch');
+    const g = (a: Action) => first && inp.take(a); if (g('view')) me.setFp(!me.fp);
+    i.jump = g('jump'); i.crouch = g('crouch'); i.prone = g('prone'); i.dive = g('dive'); i.flip = g('flip'); i.roll = g('roll'); i.kick = g('kick'); if (me.fp && i.flip) { i.flip = false; i.jump = true; } if (me.fp) i.dive = i.roll = false;
+    me.step(i); world.step(); const tr = noTrigger(); tr.fire = h.has('fire') || g('fire'); tr.charge = h.has('charge'); tr.bounce = g('bounce'); tr.fan = g('fan'); tr.blast = g('blast');
+    const m = hero.muzzles; guns.step(tr, camera.position, fwd, [v3(m[0].x, m[0].y, m[0].z), v3(m[1].x, m[1].y, m[1].z)], me.fp, settings.assist && inp.device !== 'keys' ? (me.fp ? .06 : .10) : me.fp ? 0 : .04); inp.once.clear(); events();
+    if (!me.fp && guns.aimT > 0 && me.grounded && me.state === 'ground' && me.speed < 1.5) me.yaw += wrap(yaw - me.yaw) * Math.min(1, 14 * DT);
+    if (me.grounded && (me.state === 'slide' || me.state === 'belly' || me.stance === 'prone' && me.speed > .3)) { trample.stamp(me.p.x, me.p.z, .36, .95); if (me.speed > 6 && Math.random() < .5) fx.puff(me.p, 1, dustC(), .55, 1.1, 1.6, .6); }
+    if (me.state === 'swim' && Math.random() < .07 + me.speed * .01) ring(me.p.x, me.p.z, clock.value, .35); if ((tick2++ & 7) === 0) for (const b of world.barrels) if (b.alive && !b.body.isSleeping()) { const p = b.body.translation(); if (p.y < surface(p.x, p.z) + .75) trample.stamp(p.x, p.z, .36, .7); if (p.y < WATER + .3) ring(p.x, p.z, clock.value, .4); }
+  }
+  function view(dt: number) {
+    const a = acc / DT; pos.set(prev.x + (me.p.x - prev.x) * a, prev.y + (me.p.y - prev.y) * a, prev.z + (me.p.z - prev.z) * a);
+    fpK = Math.min(1, Math.max(0, fpK + (me.fp ? dt : -dt) / SWITCH_TIME)); const k = fpK * fpK * (3 - 2 * fpK); dirOf(yaw, pitch, fwd);
+    const he = me.state === 'swim' ? 1.5 : me.stance === 'stand' ? 1.66 : me.stance === 'crouch' ? .98 : .5; eyeH += (he - eyeH) * Math.min(1, 14 * dt); eye.set(pos.x, pos.y + eyeH, pos.z);
+    // third person: the camera floats behind and lags a little in height, so jumps look big
+    const hy = pos.y + 1.05 + eyeH * .28, ky = me.grounded || me.state === 'swim' ? 9 : hy < camAt.y ? 7 : 3.2; camAt.x = pos.x; camAt.z = pos.z; camAt.y += (hy - camAt.y) * Math.min(1, ky * dt); camAt.y = Math.max(hy - 1.6, Math.min(hy + 1.2, camAt.y));
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw), sh = .52; look.set(camAt.x + rx * sh, camAt.y, camAt.z + rz * sh); const D = 4.3 + Math.min(1.6, me.speed * .07) + Math.max(0, pitch) * -1.2; const h = world.ray(look, v3(-fwd.x, -fwd.y, -fwd.z), D + .3, G_WORLD, me.body), wantD = h ? Math.max(.6, h.t - .3) : D; dist += (wantD - dist) * Math.min(1, (wantD < dist ? 30 : 5) * dt);
+    back.copy(look).addScaledVector(fwd, -dist); back.y = Math.max(back.y, surface(back.x, back.z) + .25, WATER + .22); const eF = eye.clone().addScaledVector(fwd, .05); camera.position.lerpVectors(back, eF, k); fx.shake > .003 && camera.position.add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(fx.shake * (.35 - k * .22)));
+    zoom += ((me.fp && inp.held.has('zoom') ? 1 : 0) - zoom) * Math.min(1, 14 * dt); const f = 64 + k * 14 - zoom * 32 + Math.min(12, Math.max(0, me.speed - 8) * .8) * (1 - k * .6) + Math.sin(Math.PI * k) * 7; const tall = camera.aspect < 1 ? 14 : 0; if (Math.abs(camera.fov - f - tall) > .02) { camera.fov = f + tall; camera.updateProjectionMatrix(); }
+    camera.rotation.set(pitch + guns.recoil * .006 * k, yaw, 0, 'YXZ'); camera.updateMatrixWorld(true); hero.update(dt, me, guns, pos, camera, fwd, k, guns.charge);
+    forest(pos.x, pos.z); buddy.update(dt, me, pos, me.yaw, k, clock.value);
+    center.value.copy(pos); const P = (pushers as any).array as THREE.Vector4[]; P[0].set(pos.x, pos.y, pos.z, me.stance === 'prone' || me.state === 'slide' ? 1.0 : .7); let n = 1; for (const b of world.barrels) { if (n > 3) break; if (b.alive) { const p = b.body.translation(); if (Math.hypot(p.x - pos.x, p.z - pos.z) < 14) P[n++].set(p.x, p.y - .45, p.z, .62); } } for (; n < 4; n++) P[n].set(0, -99, 0, 1);
+    sun.position.copy(pos).addScaledVector(SUN, 130); sun.target.position.copy(pos); const tx = q.shadowRange * 2 / q.shadow * 4; sun.target.position.set(Math.round(pos.x / tx) * tx, Math.round(pos.y / tx) * tx, Math.round(pos.z / tx) * tx); sun.position.copy(sun.target.position).addScaledVector(SUN, 130);
+    chg[0].copy(hero.muzzles[0]); chg[1].copy(hero.muzzles[1]); trample.update(dt, pos.x, pos.z); props.update(me.reached); fx.update(dt, guns, falls, camera.position, guns.charge > 0 ? chg : null, guns.charge);
+    snd.update(me.speed, Math.max(0, pos.y / 90), Math.max(0, 1 - camera.position.distanceTo(falls.foot) / 90) ** 2, me.grounded && (me.state === 'slide' || me.state === 'belly') ? Math.min(1, me.speed / 14) : 0, guns.charge);
+  }
+  function hud(dt: number) {
+    const s = me.fp ? 7 + guns.recoil * 9 + me.speed * .7 + (me.grounded ? 0 : 7) : 12, I = $('cross').children as any; I[0].style.left = -s - 9 + 'px'; I[1].style.left = s + 'px'; I[2].style.top = -s - 9 + 'px'; I[3].style.top = s + 'px'; hitT -= dt; $('cross').className = (hitT > 0 ? 'hit ' : '') + (me.fp ? '' : 'third');
+    $('heatv').style.strokeDasharray = guns.heat * 100 + ' 100'; $('heat').style.opacity = guns.heat > .02 ? '1' : '0'; $('heat').classList.toggle('over', guns.locked > 0);
+    if ((trickT -= dt) < 0) $('trick').classList.remove('on'); if ((hintT -= dt) < 0) $('hint').style.opacity = '0'; $('fps').textContent = settings.fps ? Math.round(1 / Math.max(.001, slow)) + ' fps' : '';
+  }
+  const stats = [0, 0]; renderer.info.autoReset = false; const draw = () => { renderer.info.reset(); pipe ? pipe.render() : renderer.render(scene, camera); stats[0] = renderer.info.render.drawCalls; stats[1] = renderer.info.render.triangles; };
+  let good = 0; function frame() {
+    const n = performance.now(), raw = Math.min(.1, (n - last) / 1000); last = n; if (freeze) return; slow += (raw - slow) * .05;
+    if (playing) {
+      inp.poll(raw, me.fp, !me.grounded); const z = settings.sens * (1 - zoom * .5) * (inp.device !== 'keys' && settings.assist && guns.assist(v3(camera.position.x, camera.position.y, camera.position.z), fwd, .05) ? .62 : 1); yaw = wrap(yaw - inp.lookX * z); pitch = Math.max(-1.45, Math.min(1.45, pitch - inp.lookY * z * (settings.invert ? -1 : 1))); inp.lookX = inp.lookY = 0; dirOf(yaw, pitch, fwd);
+      acc += raw; let k = 0; while (acc >= DT && k < 6) { simStep(k === 0); acc -= DT; k++; } if (k === 6) acc = 0; clock.value += raw;
+      // keep it smooth: lower the resolution a little when frames take too long, raise it again when there is room
+      good += raw; if (good > 2.5) { good = 0; const o = dyn; if (slow > 1 / 27) dyn = Math.max(.55, dyn - .1); else if (slow < 1 / 50) dyn = Math.min(1, dyn + .05); if (o !== dyn) size(); }
+    } else { clock.value += raw; yaw = START.yaw + .55 + Math.sin(n * .00008) * .25; pitch = -.03; }
+    view(raw); hud(raw); draw();
+  }
+
+  // ---- menus
+  const scr = $('screen'); const btn = (k: Key, f: () => void, main = false) => { const b = document.createElement('button'); b.textContent = t(k); if (main) b.className = 'main'; b.onclick = f; return b; };
+  function play() { snd.start(); scr.hidden = true; $('hud').hidden = false; const fresh = !started; started = true; playing = true; inp.active = true; inp.once.clear(); inp.lookX = inp.lookY = 0; if (fresh) { yaw = START.yaw; pitch = -.06; hint(inp.device === 'touch' ? 'tipTouch' : inp.device === 'pad' ? 'tipPad' : 'tipKeys', 12); } if (inp.device === 'keys') { try { (canvas.requestPointerLock() as any)?.catch?.(() => {}); } catch { /* drag works too */ } } else if (isTouch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}); }
+  let started = false; function menu() { playing = false; inp.active = false; inp.once.clear(); $('hud').hidden = true; scr.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); body.replaceChildren(btn(started ? 'resume' : 'play', play, true), btn('settings', opts)); if (started) body.append(btn('respawn', () => { me.respawn(); events(); play(); })); }
+  function opts() {
+    const row = (k: Key, el: HTMLElement) => { const r = document.createElement('label'); r.className = 'row'; const s = document.createElement('span'); s.textContent = t(k); r.append(s, el); return r; }, sel = (v: string, o: [string, string][], f: (v: string) => void) => { const e = document.createElement('select'); for (const [a, b] of o) e.add(new Option(b, a, false, a === v)); e.onchange = () => { f(e.value); save(); }; return e; }, rng = (v: number, a: number, b: number, f: (v: number) => void) => { const e = document.createElement('input'); e.type = 'range'; e.min = a + ''; e.max = b + ''; e.step = '.05'; e.value = v + ''; e.oninput = () => { f(+e.value); save(); }; return e; }, chk = (v: boolean, f: (v: boolean) => void) => { const e = document.createElement('input'); e.type = 'checkbox'; e.checked = v; e.onchange = () => { f(e.checked); save(); }; return e; };
+    const note = document.createElement('p'); note.className = 'note'; note.textContent = t('reload'); const h = document.createElement('h2'); h.textContent = t('keys');
+    body.replaceChildren(btn('back', menu, true), row('language', sel(settings.lang, [['en', 'English'], ['de', 'Deutsch']], v => { settings.lang = v as any; setLang(settings.lang); labels(); opts(); })), row('quality', sel(settings.quality, (Object.keys(QUALITY) as QualityName[]).map(k => [k, t(('q_' + k) as Key)]), v => { settings.quality = v as QualityName; save(); location.reload(); })), note, row('sens', rng(settings.sens, .3, 2.5, v => settings.sens = v)), row('sound', rng(settings.volume, 0, 1, v => { settings.volume = v; snd.volume(); })), row('assist', chk(settings.assist, v => settings.assist = v)), row('invert', chk(settings.invert, v => settings.invert = v)), row('fps', chk(settings.fps, v => settings.fps = v)), h,
+      ...ACTIONS.map(a => { const b = document.createElement('button'); b.className = 'key'; const nm = () => settings.keys[a].replace(/^Key|^Digit/, '').replace('Mouse0', '🖰 1').replace('Mouse2', '🖰 2').replace('🖰', 'Mouse'); b.textContent = nm(); b.onclick = e => { e.preventDefault(); b.textContent = t('pressKey'); b.classList.add('wait'); setTimeout(() => inp.capture = c => { if (c !== 'Escape') { for (const o of ACTIONS) if (settings.keys[o] === c) settings.keys[o] = settings.keys[a]; settings.keys[a] = c; save(); } const y = $('panel').scrollTop; opts(); $('panel').scrollTop = y; }); }; return row(a as Key, b); }), btn('resetKeys', () => { settings.keys = { ...DEFAULT_KEYS }; save(); opts(); }));
+  }
+  function labels() { for (const [id, k] of [['tFire', 'b_fire'], ['tJump', 'b_jump'], ['tCrouch', 'b_crouch'], ['tKick', 'b_kick'], ['tView', 'b_view'], ['tPower', 'b_power']] as const) $(id).textContent = t(k); } labels();
+  touchControls(inp, $('zone'), $('knob'), $('base'), () => [{ el: $('tFire'), down: 'fire', look: true }, { el: $('tJump'), down: 'jump', up: 'flip', dn: 'dive', left: 'dive', right: 'dive' }, { el: $('tCrouch'), tap: 'crouch', long: 'prone', up: 'roll', left: 'roll', right: 'roll' }, { el: $('tKick'), tap: 'kick' }, { el: $('tView'), tap: 'view' }, { el: $('tPower'), tap: 'blast', hold: 'charge', left: 'bounce', right: 'fan', look: true }]);
+  $('menu').onclick = menu; inp.onMenu = () => playing ? menu() : started && play(); document.addEventListener('visibilitychange', () => { if (document.hidden && playing) menu(); });
+  view(.016); await renderer.compileAsync(scene, camera); draw(); menu(); renderer.setAnimationLoop(frame);
+  (window as any).G = { world, me, guns, hero, buddy, renderer, scene, camera, inp, fx, trample, play, menu, info: () => ({ calls: stats[0], tris: stats[1], gpu: (renderer.backend as any).isWebGPUBackend ? 'webgpu' : 'webgl2' }), cam: (y: number, p: number) => { yaw = y; pitch = p; },
+    /** steps the game by hand, for tests: no real time involved */
+    run: (sec: number, fn?: (t: number) => void) => { freeze = true; playing = true; $('hud').hidden = false; scr.hidden = true; for (let k = 0; k < Math.round(sec * 60); k++) { fn?.(k / 60); inp.poll(DT, me.fp, !me.grounded); yaw = wrap(yaw - inp.lookX); pitch -= inp.lookY; inp.lookX = inp.lookY = 0; dirOf(yaw, pitch, fwd); simStep(true); acc = DT; clock.value += DT; view(DT); hud(DT); } }, draw }; (window as any).ready = 1; void MOVE; void time;
+}
+boot().catch(e => { console.error(e); body.innerHTML = '<p class="note"></p>'; body.querySelector('p')!.textContent = t('noGpu') + ' (' + (e?.message ?? e) + ')'; });

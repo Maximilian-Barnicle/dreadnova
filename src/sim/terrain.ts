@@ -50,6 +50,7 @@ export function height(x: number, z: number) {
   // lake
   const lx = x + 80, lz = z - 22, ld = Math.hypot(lx, lz * 1.12) + 6 * noise(x * .04, z * .04);
   h = lerp(h, -10 + 2 * fbm(x * .06, z * .06), (1 - smooth(26, 60, ld)) * (1 - plateau));
+  h = lerp(h, -7, (1 - smooth(7, 19, Math.hypot(x + 84, (z + 25) * .8))) * (1 - plateau));   // plunge pool of the waterfall
   // meadow with the parkour ruins
   const m = 1 - smooth(34, 62, Math.hypot(x - 14, z + 2));
   h = lerp(h, 2 + .5 * fbm(x * .07, z * .07, 3), m);

@@ -27,9 +27,9 @@ def mat(name,col,rough,metal=0,emit=None):
     b.inputs['Base Color'].default_value=(*c,1); b.inputs['Roughness'].default_value=rough; b.inputs['Metallic'].default_value=metal
     if emit: b.inputs['Emission Color'].default_value=(*c,1); b.inputs['Emission Strength'].default_value=emit
     return m
-M=dict(jacket=mat('jacket',(48,74,84),.82), trim=mat('trim',(205,196,176),.8), pants=mat('pants',(74,66,58),.9),
+M=dict(suit=mat('suit',(28,92,168),.22,1),canvas=mat('canvas',(150,120,78),.92),jacket=mat('jacket',(48,74,84),.82), trim=mat('trim',(205,196,176),.8), pants=mat('pants',(74,66,58),.9),
  leather=mat('leather',(96,58,34),.55), boot=mat('boot',(46,38,34),.6), scarf=mat('scarf',(196,84,38),.95),
- metal=mat('metal',(150,152,150),.35,.9), dark=mat('dark',(34,37,40),.5,.3), glow=mat('glow',(255,176,92),.4,0,4.0), lens=mat('lens',(214,120,40),.08,.6))
+ metal=mat('metal',(150,152,150),.35,.9), dark=mat('dark',(34,37,40),.5,.3), glow=mat('glow',(120,220,255),.4,0,4.0), lens=mat('lens',(214,120,40),.08,.6))
 
 names={g.index:g.name for g in body.vertex_groups}
 def dom(v):
@@ -65,20 +65,20 @@ TORSO=('spine_01','spine_02','spine_03','clavicle_l','clavicle_r','upperarm_l','
 parts=[]
 def jac_in(co):
     ax=abs(co.x)
-    if ax>.26: return .016+folds(co,.009,20)+(.008 if .44<ax<.5 else 0)    # sleeves
+    if ax>.26: return .012+(.006 if .44<ax<.5 else 0)    # sleeves
     hem=max(0,1.12-co.z)*.16
-    return .017+hem+folds(co,.006,13)
+    return .014+hem
 def jac(co,b):
     if b=='neck_01': return co.z<1.525
     if b in('pelvis','thigh_l','thigh_r'): return co.z>1.0 and abs(co.x)<.26
     return b in TORSO and abs(co.x)<.672
-parts.append(region(jac,'Jacket','jacket',jac_in,9,.012))
+parts.append(region(jac,'Jacket','suit',jac_in,9,.012))
 parts.append(region(lambda co,b:b in('thigh_l','thigh_r','calf_l','calf_r','pelvis') and .27<co.z<1.02,'Pants','pants',
     lambda co:.010+folds(co,.010,18)+(.012 if co.z<.36 else 0),7,.01))
-parts.append(region(lambda co,b:(b.startswith(('foot','ball','calf'))) and co.z<.335,'Boots','boot',lambda co:.013+(.006 if co.z<.03 else 0)+(.007 if co.z>.29 else 0)+(.010 if co.z<.10 else 0),26,.012))
-parts.append(region(lambda co,b:abs(co.x)>.655 and not b.startswith('upper'),'Gloves','leather',lambda co:.0045+(.007 if abs(co.x)<.70 else 0),1,.004))
+parts.append(region(lambda co,b:(b.startswith(('foot','ball','calf'))) and co.z<.335,'Boots','suit',lambda co:.013+(.006 if co.z<.03 else 0)+(.007 if co.z>.29 else 0)+(.010 if co.z<.10 else 0),26,.012))
+parts.append(region(lambda co,b:abs(co.x)>.655 and not b.startswith('upper'),'Gloves','suit',lambda co:.0045+(.007 if abs(co.x)<.70 else 0),1,.004))
 # trim bands: cuffs and jacket hem
-parts.append(region(lambda co,b:.628<abs(co.x)<.676 and b.startswith(('lower','hand')),'Cuffs','trim',.026,3,.008))
+parts.append(region(lambda co,b:.628<abs(co.x)<.676 and b.startswith(('lower','hand')),'Cuffs','dark',.026,3,.008))
 
 # keep only head and neck skin; everything else is covered
 bm=bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
@@ -127,7 +127,7 @@ def skirt():
     bmesh.ops.solidify(bm,geom=bm.faces[:],thickness=.007)
     bm.to_mesh(me); bm.free()
     for p in me.polygons: p.use_smooth=True
-    me.materials.append(M['jacket']); me.materials.append(M['trim'])
+    me.materials.append(M['canvas']); me.materials.append(M['canvas'])
     for p in me.polygons:
         if sum(me.vertices[i].co.z for i in p.vertices)/len(p.vertices)<.855: p.material_index=1
     o=D.objects.new('Skirt',me); bpy.context.collection.objects.link(o)
@@ -156,14 +156,14 @@ for s in(-1,1):
         def f(bm):
             bmesh.ops.create_uvsphere(bm,u_segments=20,v_segments=12,radius=1,matrix=Matrix.Translation(c)@Matrix.Rotation(rot,4,'Y')@Matrix.Diagonal((sx,sy,sz,1)))
         return f
-    prim('Knee'+sd,'dark','calf_'+sd,cap((s*.114,-.040,.535),.056,.040,.075))
+    prim('Knee'+sd,'suit','calf_'+sd,cap((s*.114,-.040,.535),.056,.040,.075))
     prim('KneeTrim'+sd,'metal','calf_'+sd,box((s*.114,-.079,.535),(.018,.010,.086)),.004)
-    prim('Bracer'+sd,'dark','lowerarm_'+sd,box((s*.575,.066,1.522),(.115,.060,.020)),.007)
+    prim('Bracer'+sd,'suit','lowerarm_'+sd,box((s*.575,.066,1.522),(.115,.060,.020)),.007)
     prim('BracerGlow'+sd,'glow','lowerarm_'+sd,box((s*.575,.066,1.534),(.070,.010,.006)),.002)
-prim('Shoulder','dark','upperarm_r',cap((-.245,.066,1.485),.098,.090,.068,.25))
+prim('Shoulder','suit','upperarm_r',cap((-.245,.066,1.485),.098,.090,.068,.25))
 prim('ShoulderTrim','metal','upperarm_r',ring(.064,.074,1.500,.010,.012,.066,-.247),.003)
 # plasma pack on the back: two canisters in a frame
-prim('PackFrame','dark','spine_03',box((0,.205,1.33),(.215,.075,.25)),.022,3)
+prim('PackFrame','suit','spine_03',box((0,.205,1.33),(.215,.075,.25)),.022,3)
 prim('PackPlate','trim','spine_03',box((0,.247,1.345),(.105,.018,.165)),.007)
 for s in(-1,1):
     prim(f'Can{s}','metal','spine_03',cyl((s*.082,.243,1.315),.034,.034,.225),.007)
@@ -225,5 +225,9 @@ if prev:
     sc.render.filepath=prev; bpy.ops.render.render(write_still=True)
     for o in [o for o in D.objects if o.name.startswith('v') or o.type in('LIGHT','CAMERA')]: D.objects.remove(o)
     arm.animation_data_clear()
+arm.data.pose_position='POSE'; arm.animation_data_create()
+for a in D.actions:
+    tr=arm.animation_data.nla_tracks.new(); tr.name=a.name; st=tr.strips.new(a.name,int(a.frame_range[0]),a); tr.mute=True
+    if a.slots and hasattr(st,'action_slot'): st.action_slot=a.slots[0]
 bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); arm.select_set(True)
-bpy.ops.export_scene.gltf(filepath=out,use_selection=True,export_animation_mode='ACTIONS',export_image_format='JPEG',export_jpeg_quality=85,export_optimize_animation_size=True,export_def_bones=False)
+bpy.ops.export_scene.gltf(filepath=out,use_selection=True,export_animation_mode='NLA_TRACKS',export_image_format='JPEG',export_jpeg_quality=85,export_optimize_animation_size=True,export_def_bones=False)

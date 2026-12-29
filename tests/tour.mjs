@@ -1,0 +1,34 @@
+// takes pictures of many situations. usage: node tests/tour.mjs [names,comma] [quality] [w] [h] [query]
+import { chromium } from 'playwright-core';
+const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : null, quality = process.argv[3] ?? 'medium', w = +(process.argv[4] ?? 960), h = +(process.argv[5] ?? 540), query = process.argv[6] ?? 'webgl', base = process.env.BASE ?? 'http://localhost:5199/index.html';
+const key = (k, on = 1) => `G.inp.stick.y=${on};`;
+const S = {
+  start: `G.run(.6)`, menu: `G.menu()`,
+  run: `G.me.teleport(6,3,40);G.cam(0,-.08);G.inp.stick.y=1;G.run(1.3)`,
+  slide: `G.me.teleport(-14,4,30);G.cam(0,-.12);G.inp.stick.y=1;G.run(1,t=>{if(t>.6&&t<.62)G.inp.once.add('crouch')})`,
+  dive: `G.me.teleport(-14,4,30);G.cam(.5,-.1);G.inp.stick.y=1;G.run(.92,t=>{if(t>.5&&t<.52)G.inp.once.add('jump');if(t>.7&&t<.72)G.inp.once.add('dive')})`,
+  prone: `G.me.teleport(-14,4,30);G.cam(.8,-.25);G.run(1.2,t=>{if(t>.4&&t<.42)G.inp.once.add('prone');G.inp.stick.y=t>.6?.7:0})`,
+  flip: `G.me.teleport(-14,4,30);G.cam(.9,-.05);G.inp.stick.y=1;G.run(.86,t=>{if(t>.5&&t<.52)G.inp.once.add('flip')})`,
+  ledge: `G.me.teleport(-3,2.4,-13);G.cam(.5,.05);G.run(1.1,t=>{G.inp.stick.y=1;const s=Math.sin(-.5),c=Math.cos(-.5);if(t>.3&&t<.32)G.inp.once.add('jump')})`,
+  aim: `G.me.teleport(8,3,41);G.cam(-.35,-.08);G.run(.7,t=>{G.inp.touchHeld.add('fire')});G.inp.touchHeld.clear()`,
+  fp: `G.me.teleport(8,3,41);G.cam(-.32,-.10);G.me.setFp(true);G.run(.8)`,
+  fpfire: `G.me.teleport(8,3,41);G.cam(-.32,-.10);G.me.setFp(true);G.run(.62,t=>{if(t>.4)G.inp.touchHeld.add('fire')});G.inp.touchHeld.clear()`,
+  blast: `G.me.teleport(8.5,3,38.5);G.cam(-.55,-.12);G.me.setFp(true);G.guns.heat=.9;G.run(.5,t=>{if(t>.38&&t<.4)G.inp.once.add('blast')})`,
+  charge: `G.me.teleport(8,3,41);G.cam(-.2,.1);G.me.setFp(true);G.run(1.0,t=>{if(t>.3)G.inp.touchHeld.add('charge')});G.inp.touchHeld.clear()`,
+  buddy: `G.me.teleport(6,3,44);G.cam(0,0);G.run(1.4);{const b=G.buddy.root.position,c=G.camera;c.position.set(b.x-.35,b.y+.12,b.z-1.5);c.lookAt(b.x+.12,b.y-.05,b.z);c.fov=48;c.updateProjectionMatrix()}`,
+  armdbg: `G.me.teleport(8,3,41);G.cam(-.2,.0);G.me.setFp(true);G.run(1.0);console.warn(JSON.stringify(G.hero.arms.map(a=>[a.up,a.lo,a.hand].map(b=>{const v=b.getWorldPosition(b.position.clone());G.camera.worldToLocal(v);return v.toArray().map(x=>+x.toFixed(2))}))))`,
+  post: `G.me.teleport(-9,3.2,34);G.cam(-.32,.03);G.inp.stick.y=1;G.run(1.05,t=>{if(t>.8&&t<.82)G.inp.once.add('jump')})`,
+  settings: `G.menu();document.querySelectorAll('#body button')[1].click()`,
+  switch: `G.me.teleport(8,3,41);G.cam(-.32,-.10);G.run(.4);G.me.setFp(true);G.run(.12)`,
+  falls: `G.me.teleport(-60,4,8);G.cam(.62,.12);G.run(1.5)`, lake: `G.me.teleport(-30,4,40);G.cam(1.3,-.1);G.run(1)`, swim: `G.me.teleport(-72,0,20);G.cam(.4,-.12);G.inp.stick.y=1;G.run(2.2)`,
+  snow: `G.me.teleport(84,64,-112);G.cam(2.6,-.12);G.inp.stick.y=1;G.run(2.2,t=>{if(t>1&&t<1.02)G.inp.once.add('crouch')})`, view: `G.me.teleport(9,20,-30);G.cam(2.7,-.1);G.run(1.2)`, peak: `G.me.teleport(30,150,-160);G.cam(3.0,-.2);G.run(2.5)`, course: `G.me.teleport(20,10,4);G.cam(.1,-.12);G.run(1)`, hero: `G.me.teleport(6,3,44);G.run(.4);G.hold=1;G.camera.position.set(G.me.p.x+1.1,G.me.p.y+1.35,G.me.p.z-2.1);G.camera.lookAt(G.me.p.x,G.me.p.y+1,G.me.p.z);G.camera.fov=45;G.camera.updateProjectionMatrix()`,
+};
+const names = only ?? Object.keys(S), groups = [[], []]; names.forEach((n, i) => groups[i % 2].push(n));
+await Promise.all(groups.filter(g => g.length).map(async g => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', ...(query.includes('webgl') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'])] });
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: quality === 'phone', isMobile: quality === 'phone', deviceScaleFactor: 1, locale: process.env.LOCALE ?? 'en-US' }), p = await ctx.newPage();
+  p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/GL Driver Message|404|powerPreference/.test(m.text())) console.log(m.type(), m.text().slice(0, 500)); }); p.on('pageerror', e => console.log('PAGEERROR', e.message, (e.stack ?? '').slice(0, 500)));
+  await p.addInitScript(q => localStorage.setItem('mt-settings', JSON.stringify({ quality: q })), quality); await p.goto(base + '?' + query); await p.waitForFunction('window.ready', null, { timeout: 60000 });
+  for (const n of g) { try { await p.evaluate(`G.me.setFp(false);G.guns.heat=0;G.guns.locked=0;G.inp.stick.x=G.inp.stick.y=0;G.inp.once.clear();` + S[n] + ';G.draw()'); if (!['menu','settings'].includes(n)) await p.evaluate('G.draw()'); await p.waitForTimeout(80); await p.screenshot({ path: `shots/${process.env.TAG ?? ''}${n}.png` }); console.log(n, JSON.stringify(await p.evaluate(`({...G.info(),state:G.me.state,heat:+G.guns.heat.toFixed(2)})`))); } catch (e) { console.log(n, 'FAILED', e.message.slice(0, 300)); } }
+  await b.close();
+}));

@@ -46,7 +46,7 @@ export const drones: { x: number; y: number; z: number; ax: number; ay: number; 
 
 export const rocks: Rock[] = [], trees: Tree[] = [];
 {
-  const R = rng(77), clear = (x: number, z: number, r: number) => Math.hypot(x - 8, z + 2) > 34 + r && !(x > -6 && x < 20 && z > 26 && z < 56) && chute(x, z).d > 9 + r;
+  const R = rng(77), clear = (x: number, z: number, r: number) => Math.hypot(x - 8, z + 2) > 34 + r && !(x > -6 && x < 20 && z > 26 && z < 56) && chute(x, z).d > 14 + r;
   for (let i = 0; i < 900 && rocks.length < 130; i++) {
     const x = (R() - .5) * (SIZE - 40), z = (R() - .5) * (SIZE - 40), h = surface(x, z), ny = normalAt(x, z)[1];
     if (!clear(x, z, 2) || ny < .72 || h < WATER - 3 || h > 90) continue;

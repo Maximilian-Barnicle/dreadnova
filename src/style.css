@@ -35,3 +35,4 @@ h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .key.num{min-width:44px;padding:0}.row:has(.num){flex-wrap:wrap;gap:8px}.row:has(.num)>span{flex-basis:100%}
+.ranks{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.ranks p{flex-basis:100%;margin:0;font:700 19px/1.2 "Big Shoulders",Impact,sans-serif}.ranks button{width:52px;height:52px;font:800 25px/1 "Big Shoulders",Impact,sans-serif;background:var(--rust)}

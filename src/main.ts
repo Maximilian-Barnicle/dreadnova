@@ -10,7 +10,7 @@ import { World, DT, v3, G_WORLD } from './sim/world';
 import { Player, idle, wrap } from './sim/player';
 import { Guns, noTrigger } from './sim/guns';
 import { snowAt, surface, WATER } from './sim/terrain';
-import { START } from './sim/level';
+import { START, checkpoints } from './sim/level';
 import { Input, touchControls } from './input';
 import { Sound } from './audio';
 import { loadSky, buildSky, SUN } from './render/sky';
@@ -144,7 +144,9 @@ async function boot() {
   // ---- menus
   const scr = $('screen'); const btn = (k: Key, f: () => void, main = false) => { const b = document.createElement('button'); b.textContent = t(k); if (main) b.className = 'main'; b.onclick = f; return b; };
   function play() { snd.start(); scr.hidden = true; $('hud').hidden = false; const fresh = !started; started = true; playing = true; inp.active = true; inp.once.clear(); inp.lookX = inp.lookY = 0; if (fresh) { yaw = START.yaw; pitch = -.06; hint(inp.device === 'touch' ? 'tipTouch' : inp.device === 'pad' ? 'tipPad' : 'tipKeys', 12); } if (inp.device === 'keys') { try { (canvas.requestPointerLock() as any)?.catch?.(() => {}); } catch { /* drag works too */ } } else if (isTouch) document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any)?.lock?.('landscape')).catch(() => {}); }
-  let started = false; function menu() { playing = false; inp.active = false; inp.once.clear(); $('hud').hidden = true; scr.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); body.replaceChildren(btn(started ? 'resume' : 'play', play, true), btn('settings', opts)); if (started) body.append(btn('respawn', () => { me.respawn(); events(); play(); })); }
+  /** time travel: any beaten rank of the boss can be fought again */
+  const rewind = (n: number) => { boss.reset(n); me.reached.add(checkpoints.length - 1); me.teleport(ARENA.x, 3.4, ARENA.z - 46); yaw = Math.PI; pitch = .06; events(); play(); };
+  let started = false; function menu() { playing = false; inp.active = false; inp.once.clear(); $('hud').hidden = true; scr.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); body.replaceChildren(btn(started ? 'resume' : 'play', play, true), btn('settings', opts)); if (started) body.append(btn('respawn', () => { me.respawn(); events(); play(); })); if (prog.rank) { const r = document.createElement('div'), l = document.createElement('p'); r.className = 'ranks'; l.textContent = t('again'); r.append(l); for (let n = 1; n <= prog.rank; n++) { const b = document.createElement('button'); b.textContent = String(n); b.setAttribute('aria-label', `${t('again')} ${n}`); b.onclick = () => rewind(n); r.append(b); } body.append(r); } }
   function opts() {
     const row = (k: Key, el: HTMLElement) => { const r = document.createElement('label'); r.className = 'row'; const s = document.createElement('span'); s.textContent = t(k); r.append(s, el); return r; }, sel = (v: string, o: [string, string][], f: (v: string) => void) => { const e = document.createElement('select'); for (const [a, b] of o) e.add(new Option(b, a, false, a === v)); e.onchange = () => { f(e.value); save(); }; return e; }, rng = (v: number, a: number, b: number, f: (v: number) => void) => { const e = document.createElement('input'); e.type = 'range'; e.min = a + ''; e.max = b + ''; e.step = '.05'; e.value = v + ''; e.oninput = () => { f(+e.value); save(); }; return e; }, chk = (v: boolean, f: (v: boolean) => void) => { const e = document.createElement('input'); e.type = 'checkbox'; e.checked = v; e.onchange = () => { f(e.checked); save(); }; return e; };
     const note = document.createElement('p'); note.className = 'note'; note.textContent = t('reload'); const h = document.createElement('h2'); h.textContent = t('keys');

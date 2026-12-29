@@ -1,0 +1,5 @@
+// node tools/undertow_pack.mjs raw.glb out.glb: each part is reduced to the number of triangles its sculptor asked for
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { quantize, prune, weldPrimitive, simplifyPrimitive } from '@gltf-transform/functions'; import { MeshoptSimplifier } from 'meshoptimizer';
+const [, , src, out] = process.argv, io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(src); await MeshoptSimplifier.ready; let all = 0;
+for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const a = p.getIndices().getCount() / 3, t = m.getExtras().tris; if (t) { weldPrimitive(p); simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: t / a, error: .02, lockBorder: false }); } const n = p.getIndices().getCount() / 3; console.log(m.getName(), a, '->', n); all += n; }
+console.log('triangles', all); await d.transform(prune({ keepAttributes: true }), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeColor: 8 })); await io.write(out, d);

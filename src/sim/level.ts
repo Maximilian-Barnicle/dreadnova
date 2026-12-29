@@ -9,7 +9,8 @@ export const START = { x: -458, z: -352, yaw: -2.0 }, BUDDY = { x: -129, z: -48 
 export const BASE = 2.1;
 export { ARENA } from './terrain';
 /** respawn happens at the nearest one that was reached; nothing is lost */
-export const checkpoints: [number, number][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [START.x + 3, START.z - 4], [-396, -262], [-402, -88], [-168, -50], [-62, -20], [92, -18], [180, 22], [270, 28], [352, 12], [397, -20], [455, -98], [40, -560], [-60, -700], [210, -903]];
+/** x, z and, where one stands on a stone instead of the ground, its height */
+export const checkpoints: [number, number, number?][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [START.x + 3, START.z - 4], [-396, -262], [-402, -88], [-168, -50], [-62, -20], [92, -18], [180, 22], [270, 28], [352, 12], [397, -20], [455, -98], [40, -560], [-60, -700], [210, -903], [-32, -508], [-73.2, -399.2, MIRROR + 1.6]];
 const blocks: Block[] = [];
 /** x, z of the centre, bottom above the meadow, width (x), height, depth (z) */
 const B = (x: number, z: number, bottom: number, w: number, h: number, d: number, r = 0, kind: Block['kind'] = 'stone') => blocks.push({ x, z, y: BASE + bottom + h / 2, w, h, d, r, kind });
@@ -36,6 +37,10 @@ for (const [x, y, z, w, h, d, r] of yard.blocks) blocks.push({ x: ARENA.x + x, y
 // the drowned temple in the lake: a stepped altar whose top stands just above the water, inside a ring of columns. Undertow lives here.
 export const TEMPLE = { x: -94, z: -341, r: 27, bed: MIRROR - 28.4 };
 { const M = (a: number, r: number, y0: number, y1: number, w: number, d: number, turn = 0) => blocks.push({ x: TEMPLE.x + Math.cos(a) * r, z: TEMPLE.z + Math.sin(a) * r, y: MIRROR + (y0 + y1) / 2, w, h: y1 - y0, d, r: turn - a, kind: 'temple' });
+  // stepping stones between the altar and the columns: broken shafts, so the whole temple is one parkour
+  [.7, 1.5, .5, 1.9, .9, 1.3].forEach((h, i) => M(i * Math.PI / 3, 14, -9, h, 2.9, 2.9, i * .4));
+  // a landing with a lantern on the way from the shore, and a broken row of stones that leads in
+  M(5.06, 62, -34, 1.6, 7.4, 7.4, .2); [[4.98, 52, 1.1], [5.12, 43.5, .7], [5.0, 35.5, 1.5]].forEach(([a, r, y]) => { M(a, r, -34, y - .9, 2.7, 2.7); M(a, r, y - 1, y, 3.5, 3.5, a); }); M(5.03, 72, -34, .5, 3.4, 3.4, .5); M(5.09, 81, -34, .9, 3.2, 3.2, .1);
   for (const [w, y0, y1] of [[34, -32, -24], [29, -26, -20], [24, -21, -15.6], [19.5, -16, -10.8], [15, -11, -5.6], [11.4, -6, -1.6], [8.6, -2, 1.3]]) M(0, 0, y0, y1, w, w, .3);
   const tops = [4.2, 1.6, 7.4, -9, 2.4, 5.6, -3.5, 3.2, 1.2, 9.6]; tops.forEach((t, k) => { const a = k / 10 * Math.PI * 2 + .2; M(a, 27, -32, -26, 6.4, 6.4); M(a, 27, -27, t - 1, 3.7, 3.7); if (t > -5) M(a, 27, t - 1.1, t, 5.2, 5.2, .02 * k); });
   // lintels that still hold, one ring under water and bridges above

@@ -63,7 +63,7 @@ export class Player {
     this.dashUsed = true; this.dashT = .2; this.v = v3(f.x * 24, 1.2, f.z * 24); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
   }
   reached = new Set<number>([0]);
-  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z] = checkpoints[b]; this.teleport(x + 1.4, surface(x + 1.4, z + 1.4) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
+  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; this.teleport(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
   private check() { checkpoints.forEach(([x, z], k) => { if (!this.reached.has(k) && Math.hypot(x - this.p.x, z - this.p.z) < 3.4) { this.reached.add(k); this.w.emit({ t: 'checkpoint', k }); } }); }
   teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.w.stream(this.p, true); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; this.under = false; }
 
@@ -174,7 +174,7 @@ export class Player {
 
     // ---- vertical speed
     if (this.grounded && this.v.y <= 0) { const n = this.normal; this.v.y = -2 - Math.max(0, n.x * this.v.x + n.z * this.v.z) / Math.max(.4, n.y); } else {   // follow the slope downhill
-      this.airTime += DT; if (!i.jumpHeld && this.v.y > 3 && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.state === 'air') this.cut = true;
+      this.airTime += DT; if (!i.jumpHeld && this.jumpKind !== 'geyser' && this.v.y > 3 && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.state === 'air') this.cut = true;
       const mul = (this.v.y < 0 ? M.fallMul : this.cut ? M.cutMul : 1) * (i.jumpHeld && !this.cut && Math.abs(this.v.y) < 3.4 ? M.float : 1);   // holding the button lets him hang at the top for a moment
       this.v.y = Math.max(-M.maxFall, this.v.y - M.gravity * mul * DT);
       if (this.state === 'wall') this.v.y = Math.max(this.v.y, -M.wallFall);

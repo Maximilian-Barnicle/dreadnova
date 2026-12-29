@@ -1,3 +1,4 @@
+import './map';
 import { World, DT, v3 } from '../src/sim/world';
 import { Player, idle, Intent } from '../src/sim/player';
 import { Guns, noTrigger } from '../src/sim/guns';

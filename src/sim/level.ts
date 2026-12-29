@@ -1,14 +1,14 @@
-import { ARENA, surface, grassAt, normalAt, chute, noise, WATER, SIZE } from './terrain';
+import { ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0 } from './terrain';
 
 export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' }
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
 export interface Tree { x: number; y: number; z: number; s: number; r: number }
 
-export const START = { x: 6, z: 44, yaw: 0 };
+export const START = { x: -458, z: -352, yaw: -2.0 }, BUDDY = { x: -129, z: -48 };
 export const BASE = 2.1;
 export { ARENA } from './terrain';
 /** respawn happens at the nearest one that was reached; nothing is lost */
-export const checkpoints: [number, number][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [58, 20], [-40, -8], [92, -44], [84, -112], [-84, -52], [30, 60], [-22, 92]];
+export const checkpoints: [number, number][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [START.x + 3, START.z - 4], [-396, -262], [-402, -88], [-168, -50], [-62, -20], [92, -18], [180, 22], [270, 28], [352, 12], [397, -20], [455, -98], [40, -560], [-60, -700], [210, -903]];
 const blocks: Block[] = [];
 /** x, z of the centre, bottom above the meadow, width (x), height, depth (z) */
 const B = (x: number, z: number, bottom: number, w: number, h: number, d: number, r = 0, kind: Block['kind'] = 'stone') => blocks.push({ x, z, y: BASE + bottom + h / 2, w, h, d, r, kind });
@@ -36,30 +36,39 @@ export { blocks };
 
 function rng(seed: number) { let s = seed; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; let t = s ^ (s >>> 13); t = Math.imul(t, 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }; }
 
-export const barrels: [number, number, number][] = [];
-{
+/** where barrels stand; needs the loaded map */
+export function barrelSpots() {
+  const barrels: [number, number, number][] = [];
   const g: [number, number][] = [[10.5, 35], [11.6, 34.6], [11.0, 34.0], [-1, 32], [-2.1, 31.4], [16, 28], [17.1, 28.3], [16.6, 27.3], [2.5, 4], [3.5, 3.6], [-12, 24], [-13, 24.6], [26, 16], [27, 15.4], [27.2, 16.6]];
-  for (const [x, z] of g) barrels.push([x, surface(x, z) + .5, z]);
-  barrels.push([11.05, surface(11.05, 34.5) + 1.48, 34.5], [16.6, surface(16.6, 27.9) + 1.48, 27.9], [7, BASE + 1.9, 12], [9, BASE + 1.9, 13], [20.5, BASE + 6.5, 6], [8, BASE + 15.1, -32], [10.4, BASE + 15.1, -33]);
+  for (const [x, z] of g) barrels.push([x, height(x, z) + .5, z]);
+  barrels.push([11.05, height(11.05, 34.5) + 1.48, 34.5], [16.6, height(16.6, 27.9) + 1.48, 27.9], [7, BASE + 1.9, 12], [9, BASE + 1.9, 13], [20.5, BASE + 6.5, 6], [8, BASE + 15.1, -32], [10.4, BASE + 15.1, -33]);
+  return barrels;
 }
 export const drones: { x: number; y: number; z: number; ax: number; ay: number; sp: number }[] = [
   { x: -4, y: 6, z: 10, ax: 3, ay: .6, sp: .8 }, { x: 14, y: 8, z: 0, ax: 0, ay: 1.2, sp: 1.1 }, { x: 28, y: 9, z: -12, ax: 5, ay: .8, sp: .7 },
   { x: 3, y: 15, z: -14, ax: 4, ay: 1.4, sp: .9 }, { x: 36, y: 12, z: 6, ax: 6, ay: 2, sp: .5 }, { x: -22, y: 9, z: 6, ax: 5, ay: 1.5, sp: .6 }, { x: 9, y: 22, z: -31, ax: 7, ay: 1, sp: .8 },
 ];
 
-export const rocks: Rock[] = [], trees: Tree[] = [];
-{
-  const R = rng(77), clear = (x: number, z: number, r: number) => Math.hypot(x - 8, z + 2) > 34 + r && !(x > -6 && x < 20 && z > 26 && z < 56) && chute(x, z).d > 14 + r && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + r;
-  for (let i = 0; i < 900 && rocks.length < 130; i++) {
-    const x = (R() - .5) * (SIZE - 40), z = (R() - .5) * (SIZE - 40), h = surface(x, z), ny = normalAt(x, z)[1];
-    if (!clear(x, z, 2) || ny < .72 || h < WATER - 3 || h > 90) continue;
-    const big = R() < .28; rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + R() * 1.1 : .7 + R() * 1.6, r: R() * 6.28, type: big ? 1 : 0, tilt: (R() - .5) * .3 });
+/** what grows and lies in one square of 48 m; always the same for the same square */
+export const PATCH = 48; export interface Patch { trees: Tree[]; rocks: Rock[] }
+const patches = new Map<number, Patch>();
+/** paths stay free: from the start along the shore to the buddy, the ruins and the arena */
+const PATH: [number, number][] = [[-458, -352], [-420, -270], [-376, -210], [-300, -150], [-235, -100], [-129, -48], [-60, -20], [8, 10], [92, -18], [180, 22], [270, 28], [352, 12], [430, -30]];
+function free(x: number, z: number, r: number) {
+  if (Math.hypot(x - 8, z + 2) < 38 + r || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 3 + r || Math.hypot(x - BUDDY.x, z - BUDDY.z) < 12 + r || Math.hypot(x - START.x, z - START.z) < 9 + r || chute(x, z).d < 12 + r) return false;
+  if (x > -520 && x < 480 && z > -400 && z < 80) for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], dx = PATH[i + 1][0] - ax, dz = PATH[i + 1][1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 3.5 + r) return false; }
+  if (Math.abs(x - FALL.x) < 90 && z < FALL.z + 60 && z > FALL.z - 40) return r < 1 && Math.abs(x - FALL.x) > 16; if (x < 0 && z < FALL.z && z > -1100 && x > -500) for (const [a, b] of RIVER) if (Math.hypot(x - a, z - b) < 34) return false; return true;
+}
+export const patchKey = (i: number, j: number) => i * 512 + j;
+export function patch(i: number, j: number): Patch {
+  const k = patchKey(i, j); let p = patches.get(k); if (p) return p; p = { trees: [], rocks: [] }; const x0 = X0 + i * PATCH, z0 = Z0 + j * PATCH, R = rng(k * 7 + 13); for (let q = 0; q < 3; q++) R();
+  const cx = x0 + PATCH / 2, cz = z0 + PATCH / 2, W = waterAt(cx, cz), mid = base(cx, cz);
+  if (mid > W - 25) {
+    const n = 8, c = PATCH / n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const x = x0 + (a + .15 + R() * .7) * c, z = z0 + (b + .15 + R() * .7) * c, r1 = R(), r2 = R(), r3 = R(), r4 = R(), l = landAt(x, z), w = l.forest * .95 + l.meadow * .10 * smooth(-.1, .4, noise(x * .012, z * .012)) + l.rust * .05, s = steep(x, z);
+      if (r1 < w * smooth(.95, .55, s) * smooth(-.75, -.15, noise(x * .03 + 40, z * .03)) && free(x, z, 1)) { const h = height(x, z); if (h > waterAt(x, z) + 1.5 && h < 520) { const e = Math.max(Math.abs(height(x + 1.2, z) - h), Math.abs(height(x, z + 1.2) - h)); if (e < 1.1) p.trees.push({ x, z, y: h - .25, s: (.7 + r2 * .85) * (1 - .45 * smooth(330, 520, h)), r: r3 * 6.28 }); } }
+      else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 5) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
+    }
   }
-  for (const [x, z, s, r] of [[-24, -14, 1.3, 1], [44, -20, 1.2, 2.2], [-18, 34, 1.0, 4], [30, 30, .9, .4], [40, 12, 1.4, 3]] as const) rocks.push({ x, z, y: surface(x, z) - .4, s, r, type: 1, tilt: 0 });
-  for (let i = 0; i < 6000 && trees.length < 520; i++) {
-    const x = (R() - .5) * (SIZE - 24), z = (R() - .5) * (SIZE - 24), h = surface(x, z), ny = normalAt(x, z)[1];
-    if (!clear(x, z, 1) || ny < .78 || h < WATER + 1.6 || h > 46 || noise(x * .025 + 40, z * .025) + R() * .5 < .12 || grassAt(x, z, h, ny) < .1) continue;
-    if (trees.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) continue;
-    trees.push({ x, z, y: h - .2, s: (.75 + R() * .75) * (1 - .35 * Math.max(0, (h - 25) / 21)), r: R() * 6.28 });
-  }
+  patches.set(k, p); return p;
 }

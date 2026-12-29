@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { grid, CELLS, SIZE, surface } from './terrain';
-import { blocks, barrels, drones, rocks, trees } from './level';
+import { tile, key, TILE, TC, X0, Z0, WORLD, surface } from './terrain';
+import { blocks, barrelSpots, drones, patch, patchKey, PATCH } from './level';
 
 import type { Colossus, PartName } from './boss';
 export type V3 = { x: number; y: number; z: number };
@@ -29,15 +29,11 @@ export class World {
   static async create() { await RAPIER.init(); return new World(); }
   private constructor() {
     const w = this.w = new RAPIER.World({ x: 0, y: -22, z: 0 }); w.timestep = DT;
-    const g = grid(), n = CELLS + 1, t = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) t[j + i * n] = g[j * n + i];
     const st = groups(G.world, 0xffff);
-    w.createCollider(RAPIER.ColliderDesc.heightfield(CELLS, CELLS, t, { x: SIZE, y: 1, z: SIZE }).setFriction(.9).setCollisionGroups(st));
     for (const b of blocks) w.createCollider(RAPIER.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2).setTranslation(b.x, b.y, b.z).setRotation(yq(b.r)).setFriction(.8).setCollisionGroups(st));
-    for (const r of rocks) { const s = r.s, d = r.type === 1 ? RAPIER.ColliderDesc.cylinder(.5 * s, 1.55 * s).setTranslation(r.x, r.y + .45 * s, r.z) : RAPIER.ColliderDesc.ball(.62 * s).setTranslation(r.x, r.y + .35 * s, r.z); w.createCollider(d.setCollisionGroups(st)); }
-    for (const t of trees) w.createCollider(RAPIER.ColliderDesc.cylinder(3, .2 * t.s).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(st));
-    const H = SIZE / 2 - 14;
-    for (const [x, z, a, b] of [[H, 0, 1, H], [-H, 0, 1, H], [0, H, H, 1], [0, -H, H, 1]]) w.createCollider(RAPIER.ColliderDesc.cuboid(a, 300, b).setTranslation(x, 100, z).setCollisionGroups(st));
+    const H = WORLD / 2 - 160, cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2;
+    for (const [x, z, a, b] of [[H, 0, 1, H], [-H, 0, 1, H], [0, H, H, 1], [0, -H, H, 1]]) w.createCollider(RAPIER.ColliderDesc.cuboid(a, 3000, b).setTranslation(cx + x, 0, cz + z).setCollisionGroups(st));
+    const barrels = barrelSpots(); for (const [x, , z] of barrels) this.ground(Math.floor((x - X0) / TILE), Math.floor((z - Z0) / TILE), true);
     for (const [x, y, z] of barrels) {
       const body = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setAngularDamping(.35).setLinearDamping(.08));
       const col = w.createCollider(RAPIER.ColliderDesc.roundCylinder(.43, .27, .05).setDensity(62).setFriction(.65).setRestitution(.18).setCollisionGroups(groups(G.props, 0xffff)), body);
@@ -54,6 +50,25 @@ export class World {
       const o: Drone = { body, col, hp: 100, alive: true, back: 0, hit: 0, i }; this.drones.push(o); this.byCol.set(col.handle, { drone: o });
     });
     w.step();
+  }
+  private lands = new Map<number, { c: RAPIER.Collider; keep: boolean }>(); private things = new Map<number, RAPIER.Collider[]>(); private at = v3(1e9);
+  private ground(i: number, j: number, keep = false) {
+    const k = key(i, j); if (this.lands.has(k)) return; const g = tile(i, j), n = TC + 1, t = new Float32Array(n * n); for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) t[b + a * n] = g[b * n + a];
+    this.lands.set(k, { keep, c: this.w.createCollider(RAPIER.ColliderDesc.heightfield(TC, TC, t, { x: TILE, y: 1, z: TILE }).setTranslation(X0 + (i + .5) * TILE, 0, Z0 + (j + .5) * TILE).setFriction(.9).setCollisionGroups(groups(G.world, 0xffff))) });
+  }
+  /** keeps the ground, trees and rocks around a place solid; `all` makes everything at once, otherwise one piece per call */
+  stream(p: V3, all = false) {
+    if (!all && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 1.5) return; let more = false; const R = 62;
+    const i0 = Math.floor((p.x - X0 - R) / TILE), i1 = Math.floor((p.x - X0 + R) / TILE), j0 = Math.floor((p.z - Z0 - R) / TILE), j1 = Math.floor((p.z - Z0 + R) / TILE), ci = Math.floor((p.x - X0) / TILE), cj = Math.floor((p.z - Z0) / TILE); this.ground(ci, cj);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (!this.lands.has(key(i, j))) { if (more && !all) continue; this.ground(i, j); more = true; }
+    const S = 52, a0 = Math.floor((p.x - X0 - S) / PATCH), a1 = Math.floor((p.x - X0 + S) / PATCH), b0 = Math.floor((p.z - Z0 - S) / PATCH), b1 = Math.floor((p.z - Z0 + S) / PATCH), st = groups(G.world, 0xffff);
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = patchKey(a, b); if (this.things.has(k)) continue; const q = patch(a, b), l: RAPIER.Collider[] = [];
+      for (const r of q.rocks) { const s = r.s; l.push(this.w.createCollider((r.type === 1 ? RAPIER.ColliderDesc.cylinder(.5 * s, 1.55 * s).setTranslation(r.x, r.y + .45 * s, r.z) : RAPIER.ColliderDesc.ball(.62 * s).setTranslation(r.x, r.y + .35 * s, r.z)).setCollisionGroups(st))); }
+      for (const t of q.trees) l.push(this.w.createCollider(RAPIER.ColliderDesc.cylinder(3, .2 * t.s).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(st))); this.things.set(k, l); }
+    if (more && !all) return; this.at = { ...p };
+    const far = (k: number, n: number, s: number) => Math.hypot(X0 + (Math.floor(k / n) + .5) * s - p.x, Z0 + (k % n + .5) * s - p.z);
+    for (const [k, l] of this.lands) if (!l.keep && far(k, 256, TILE) > 260) { this.w.removeCollider(l.c, false); this.lands.delete(k); }
+    for (const [k, l] of this.things) if (far(k, 512, PATCH) > 160) { for (const c of l) this.w.removeCollider(c, false); this.things.delete(k); }
   }
   emit(e: Ev) { this.events.push(e); }
   ray(o: V3, d: V3, max: number, g = G_PLAYER, skip?: RAPIER.RigidBody) {

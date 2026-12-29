@@ -16,7 +16,7 @@ def mac(f, u, dt):
     """MacCormack: keeps the fine curls sharp"""
     a = adv(f, u, dt); b = adv(a, u, -dt); c = a + .5 * (f - b); lo = np.minimum(a, f.min()); return np.clip(c, a - .35 * np.abs(a) - .02, a + .35 * np.abs(a) + .02).clip(lo)
 def project(u, div=0):
-    U = [rfftn(x, workers=2) for x in u]; D = sum(k * x for k, x in zip(K, U)) - rfftn(div * np.ones((N,) * 3, np.float32) if np.isscalar(div) else div, workers=2); P = -D / K2; return np.stack([irfftn(x + 0 - (-k) * (-P) * -1 if False else x - k * P, s=(N,) * 3, workers=2).astype(np.float32) for k, x in zip(K, U)])
+    U = [rfftn(x, workers=2) for x in u]; D = sum(k * x for k, x in zip(K, U)) - rfftn(div * np.ones((N,) * 3, np.float32) if np.isscalar(div) else div, workers=2); P = -D / K2; return np.stack([irfftn(x - k * P, s=(N,) * 3, workers=2).astype(np.float32) for k, x in zip(K, U)])
 c = N / 2; X, Y, Z = (g[0] - c) / N, (g[1] - N * (.30 if kind != 'ring' else .16)) / N, (g[2] - c) / N; R = np.sqrt(X * X + Y * Y + Z * Z); nz = noise((N / 26, 1), (N / 50, .6), (N / 100, .35))
 if kind == 'fire': r0 = .085; T = np.clip((r0 + .024 * nz - R) / .02, 0, 1) * 1.0; S = T * .25
 elif kind == 'puff': r0 = .10; T = np.clip((r0 + .03 * nz - R) / .03, 0, 1); S = T.copy(); T = T * .25
@@ -26,7 +26,7 @@ if kind == 'ring': h = np.hypot(X, Z) + 1e-4; pw = np.exp(-(Y / .07) ** 2) * np.
 edge = np.minimum.reduce([X + .5, .5 - X, Z + .5, .5 - Z, g[1] / N + (.5 if kind != 'ring' else 0), 1 - g[1] / N]); damp = np.clip(edge / .05, 0, 1)
 for f in range(F):
     for s in range(SUB):
-        t = (f + s / SUB) / F; push = {'fire': 9.0 * np.exp(-t * 34) + .35 * np.exp(-t * 7), 'puff': 3.4 * np.exp(-t * 26) + .1 * np.exp(-t * 5), 'ring': 1.2 * np.exp(-t * 20)}[kind]; dt = 1.0
+        t = (f + s / SUB) / F; push = {'fire': 15.0 * np.exp(-t * 32) + .35 * np.exp(-t * 7), 'puff': 9.0 * np.exp(-t * 26) + .1 * np.exp(-t * 5), 'ring': 1.2 * np.exp(-t * 20)}[kind]; dt = 1.0
         div = np.where((T + S) > .02, np.minimum(1, (T + S) * 1.3), 0) * push * .055
         w = np.stack([np.gradient(u[2], axis=1) - np.gradient(u[1], axis=2), np.gradient(u[0], axis=2) - np.gradient(u[2], axis=0), np.gradient(u[1], axis=0) - np.gradient(u[0], axis=1)]); m = np.sqrt((w ** 2).sum(0)); G = np.stack(np.gradient(m)); G /= np.sqrt((G ** 2).sum(0)) + 1e-5; vc = {'fire': .34, 'puff': .26, 'ring': .26}[kind]
         u += vc * np.stack([G[1] * w[2] - G[2] * w[1], G[2] * w[0] - G[0] * w[2], G[0] * w[1] - G[1] * w[0]]) * dt; u[1] += (T * {'fire': .062, 'puff': .02, 'ring': .012}[kind] - S * .003) * N / 128

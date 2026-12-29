@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, float, positionWorld, cameraPosition, texture, mix, smoothstep, clamp, asin, atan, pow, exp, max, dot, fog, uniform, time } from './tsl';
+import { SUN, TURN } from './sun';
+import { drown, murk, wet, level } from './deep';
 import info from '../../public/tex/sky.json';
 
-const TURN = 2.05;                      // turns the photographed sky so the sun lights the mountain from the side
-const a = (info.sunU - .5) * Math.PI * 2 + TURN, e = (info.sunV - .5) * Math.PI;
-export const SUN = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).normalize();
+export { SUN };
 export const HAZE = new THREE.Color(.50, .63, .80);
 
 /** 0 = clear day, 1 = the smoky, copper light around a fight */
@@ -23,21 +23,23 @@ export const skyColor = Fn(([d]: any[]) => {
   return mix(c.mul(vec3(.92, 1.0, 1.12)), h.add(vec3(1, .82, .55).mul(glow)), exp(max(el, 0).mul(-9)).mul(.85));
 });
 
+/** 0: smoke and rust of the iron yard, 1: the cold storm Undertow brings */ export const cold = uniform(0);
+const SM = () => mix(vec3(.225, .165, .125), vec3(.050, .125, .145), cold), GL = () => mix(vec3(1.0, .52, .20), vec3(.30, .72, .70), cold);
 /** the photographed sky, or the same sky behind the smoke of a battle */
-const moody = (d: any) => { const c = skyColor(d).toVar(), l = dot(c, vec3(.25, .6, .15)), sunK = pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 5), smog = exp(max(d.y, 0).mul(-4.2)).mul(.92); const dark = mix(mix(vec3(l), c, .45).mul(vec3(.40, .37, .37)), vec3(.225, .165, .125).add(vec3(1.0, .52, .20).mul(sunK.mul(.75))), smog); return mix(c, dark, drama); };
+const moody = (d: any) => { const c = skyColor(d).toVar(), l = dot(c, vec3(.25, .6, .15)), sunK = pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 5), smog = exp(max(d.y, 0).mul(-4.2)).mul(.92); const dark = mix(mix(vec3(l), c, .45).mul(mix(vec3(.40, .37, .37), vec3(.22, .36, .40), cold)), SM().add(GL().mul(sunK.mul(.75))), smog); return mix(c, dark, drama); };
 
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(vec3(.20, .24, .25), moody(d).add(star(d)), smoothstep(-.12, .0, d.y)); })();
+  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(mix(vec3(.20, .24, .25), moody(d).add(star(d)), smoothstep(-.12, .0, d.y)), murk(d, max(level.sub(cameraPosition.y), 0)), wet); })();
   const s = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 24), m); s.frustumCulled = false; s.renderOrder = -10; scene.add(s);
   // surroundings for reflections and soft light come from the same sky
   const env = new THREE.Scene(), me = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }); me.colorNode = Fn(() => { const d = positionWorld.normalize(); return mix(mix(vec3(.16, .19, .13), vec3(.12, .10, .085), drama), moody(d), smoothstep(-.12, .02, d.y)); })();
-  env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), me)); const pm = new THREE.PMREMGenerator(renderer); const day = pm.fromScene(env, 0, .1, 100).texture; drama.value = 1; const dusk = pm.fromScene(env, 0, .1, 100).texture; drama.value = 0; scene.environment = day; scene.environmentIntensity = 1.0;
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), me)); const pm = new THREE.PMREMGenerator(renderer); const day = pm.fromScene(env, 0, .1, 100).texture; drama.value = 1; const dusk = pm.fromScene(env, 0, .1, 100).texture; cold.value = 1; const storm = pm.fromScene(env, 0, .1, 100).texture; cold.value = 0; drama.value = 0; scene.environment = day; scene.environmentIntensity = 1.0;
   // haze: denser in the valley, lighter up high, warmer towards the sun
   const amount = uniform(1);
-  scene.fogNode = fog(Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); const k = max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0); return mix(vec3(HAZE.r, HAZE.g, HAZE.b).add(vec3(1, .82, .55).mul(pow(k, 6).mul(.35))), vec3(.225, .165, .125).add(vec3(1.0, .52, .20).mul(pow(k, 5).mul(.75))), drama); })(),
-    Fn(() => { const v = positionWorld.sub(cameraPosition), l = v.length(), thin = exp(max(positionWorld.y.add(cameraPosition.y).mul(.5).add(120), 0).mul(-.0022)); return float(1).sub(exp(l.mul(-.00023).mul(thin.mul(.8).add(.2)).mul(amount)).mul(float(1).sub(float(1).sub(exp(l.mul(-.0062))).mul(drama).mul(.80)))); })());
+  scene.fogNode = drown(fog(Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); const k = max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0); return mix(vec3(HAZE.r, HAZE.g, HAZE.b).add(vec3(1, .82, .55).mul(pow(k, 6).mul(.35))), SM().add(GL().mul(pow(k, 5).mul(.75))), drama); })(),
+    Fn(() => { const v = positionWorld.sub(cameraPosition), l = v.length(), thin = exp(max(positionWorld.y.add(cameraPosition.y).mul(.5).add(120), 0).mul(-.0022)); return float(1).sub(exp(l.mul(-.00023).mul(thin.mul(.8).add(.2)).mul(amount)).mul(float(1).sub(float(1).sub(exp(l.mul(-.0062))).mul(drama).mul(.80)))); })()));
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .90, .74), 4.6); scene.add(sun, sun.target);
-  const A = new THREE.Color(1, .90, .74), B = new THREE.Color(1, .66, .36);
-  return { sun, sky: s, fogAmount: amount, light(k: number) { drama.value = k; sun.color.lerpColors(A, B, k); sun.intensity = 4.6 + k * .9; scene.environment = k > .5 ? dusk : day; scene.environmentIntensity = k > .5 ? 1.75 - k * .35 : 1 - k * .30; } };
+  const A = new THREE.Color(1, .90, .74), B = new THREE.Color(1, .66, .36), C = new THREE.Color(.62, .92, 1);
+  return { sun, sky: s, fogAmount: amount, light(k: number, wet = false) { drama.value = k; cold.value = wet ? 1 : 0; sun.color.lerpColors(A, wet ? C : B, k); sun.intensity = 4.6 + k * .9; scene.environment = k > .5 ? wet ? storm : dusk : day; scene.environmentIntensity = k > .5 ? 1.75 - k * .35 : 1 - k * .30; } };
 }

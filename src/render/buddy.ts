@@ -35,11 +35,11 @@ export class Buddy {
   }
   /** fp: 0 third person … 1 first person. He pours into the suit for first person and comes back out. */
   update(dt: number, me: Player, p: THREE.Vector3, yaw: number, fp: number, clock: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'roll' || !!me.spinRate, R = this.root.position;
+    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'glide' || me.state === 'board' || me.state === 'roll' || !!me.spinRate, R = this.root.position;
     this.k += ((inside ? 0 : 1) - this.k) * Math.min(1, (inside ? 16 : 6) * dt); this.root.visible = this.k > .03 && fp < .7; if (!this.root.visible) { R.set(p.x, p.y + 1.2, p.z); this.v.set(0, 0, 0); return; }
     // floats beside the left shoulder, away from the crosshair, and wanders a little when nothing happens
     const calm = Math.max(0, 1 - me.speed / 4), sx = -.98 - this.shy * 1.35 - .16 * Math.sin(clock * .7) * calm, sz = .10 + .42 * Math.sin(clock * .43) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + this.shy * -.15 + .13 * Math.sin(clock * 1.3);
-    this.to.set(p.x + (c * sx + s * sz) * this.k, p.y + 1.15 + (y - 1.15) * this.k, p.z + (-s * sx + c * sz) * this.k); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, waterAt(this.to.x, this.to.z) + .45);
+    this.to.set(p.x + (c * sx + s * sz) * this.k, p.y + 1.15 + (y - 1.15) * this.k, p.z + (-s * sx + c * sz) * this.k); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, me.under ? -1e9 : waterAt(this.to.x, this.to.z) + .45);
     if (this.hold) this.to.copy(this.hold);
     if (R.distanceTo(this.to) > 9) { R.copy(this.to); this.v.set(0, 0, 0); }
     const h = Math.min(dt, 1 / 30), st = inside ? 420 : 58, dm = inside ? 40 : 10.5; this.dir.copy(this.to).sub(R).multiplyScalar(st * h); const mv = V().set(me.v.x, me.v.y * .8, me.v.z).multiplyScalar(this.hold ? 0 : .9); this.v.add(this.dir).sub(mv).multiplyScalar(Math.exp(-dm * h)).add(mv); R.addScaledVector(this.v, h);

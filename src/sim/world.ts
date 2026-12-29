@@ -11,6 +11,7 @@ export interface Barrel { body: RAPIER.RigidBody; col: RAPIER.Collider; hp: numb
 export interface Piece { body: RAPIER.RigidBody; kind: 0 | 1; life: number; live: boolean }
 export interface Drone { body: RAPIER.RigidBody; col: RAPIER.Collider; hp: number; alive: boolean; back: number; hit: number; i: number }
 export type Ev =
+  | { t: 'water'; p: V3; r: number; big: boolean } | { t: 'gate'; n: number } | { t: 'under'; on: boolean } | { t: 'breath' } | { t: 'airlow' }
   | { t: 'shot'; p: V3; d: V3; hand: number; kind: string } | { t: 'hit'; p: V3; n: V3; kind: string; dmg: number; target: boolean }
   | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
   | { t: 'move'; name: string } | { t: 'blast'; p: V3; d: V3; power: number } | { t: 'step'; side: number } | { t: 'overheat' } | { t: 'splash'; p: V3; v: number } | { t: 'switch'; fp: boolean } | { t: 'dry' } | { t: 'respawn' } | { t: 'bosswake' } | { t: 'bossphase'; n: number } | { t: 'bossbreak'; p: V3 } | { t: 'bossdead'; rank: number } | { t: 'bossgone' } | { t: 'bossreset' } | { t: 'bossatk'; id: string } | { t: 'bosscue'; id: string; s: number; p: V3 } | { t: 'roar'; big: boolean; p: V3 } | { t: 'thud'; p: V3; v: number } | { t: 'boom'; p: V3; r: number; big: boolean } | { t: 'scorch'; p: V3 } | { t: 'hurt'; d: number; why: string } | { t: 'die' } | { t: 'dash' } | { t: 'armor'; p: V3; level: number }
@@ -75,6 +76,8 @@ export class World {
   ray(o: V3, d: V3, max: number, g = G_PLAYER, skip?: RAPIER.RigidBody) {
     const h = this.w.castRayAndGetNormal(new RAPIER.Ray(o, d), max, true, undefined, g, undefined, skip); return h && { t: h.timeOfImpact, n: h.normal as V3, col: h.collider };
   }
+  /** a ball that flies from o along d: how far it gets, for the camera */
+  ball(o: V3, d: V3, max: number, r: number, g = G_WORLD, skip?: RAPIER.RigidBody) { const h = this.w.castShape(o, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(r), 0, max, true, undefined, g, undefined, skip); return h ? h.time_of_impact : max; }
   owner(c: RAPIER.Collider) { return this.byCol.get(c.handle); }
   /** hurts whatever owns the collider; true when it was a target */
   damage(c: RAPIER.Collider, dmg: number, dir: V3, at: V3) {

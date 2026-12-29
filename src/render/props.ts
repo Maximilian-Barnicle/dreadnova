@@ -30,7 +30,7 @@ export class Props {
     const lampG = lathe([[0, 0], [.09, .02], [.11, .12], [.075, .26], [0, .32]], 10).translate(0, y + .03, 0), cap = lathe([[0, .40], [.13, .30], [.145, .28], [0, .28]], 10).translate(0, y + .03, 0); for (const g of [lampG, cap]) g.deleteAttribute('uv'); st.push(attr(lampG, 'lamp', 1), attr(cap, 'lamp', .5));
     const gC = mergeGeometries(st)!; gC.computeVertexNormals(); this.lit = new THREE.InstancedBufferAttribute(new Float32Array(checkpoints.length), 1); this.lit.setUsage(THREE.DynamicDrawUsage); gC.setAttribute('lit', this.lit);
     const cm = new THREE.MeshStandardNodeMaterial({ roughness: .85 }), lamp = varying(attribute('lamp', 'float')) as any, lit = varying(attribute('lit', 'float')) as any; cm.colorNode = mix(vec3(.30, .30, .29), vec3(.10, .075, .05), smoothstep(0, .5, lamp)); cm.emissiveNode = vec3(5.5, 2.7, .9).mul(smoothstep(.6, 1, lamp)).mul(lit.mul(.96).add(.04));
-    this.lamps = inst(gC, checkpoints.length, cm); checkpoints.forEach(([x, z], i) => this.lamps.setMatrixAt(i, this.M.makeRotationY(i * 1.7).setPosition(x, surface(x, z) - .06, z)));
+    this.lamps = inst(gC, checkpoints.length, cm); checkpoints.forEach(([x, z, y], i) => this.lamps.setMatrixAt(i, this.M.makeRotationY(i * 1.7).setPosition(x, (y ?? surface(x, z)) - .06, z)));
   }
   update(reached: Set<number>) {
     const put = (im: THREE.InstancedMesh, i: number, b: { translation(): any; rotation(): any }, s: number) => { const p = b.translation(), q = b.rotation(); im.setMatrixAt(i, this.M.compose(this.P.set(p.x, p.y, p.z), this.Q.set(q.x, q.y, q.z, q.w), this.S.setScalar(s))); };

@@ -15,6 +15,10 @@ npm test           # automatic tests of movement and boss fights
 
 Add `?webgl` to the address to use WebGL 2 instead of WebGPU.
 
+
+## Under water
+Crouch or dive takes you under. You swim where you look, jump rises, crouch sinks, roll is a jet burst, and shooting up through the surface makes you leap. One breath lasts three minutes and grows with every beaten guardian; rising bubbles and the surface fill it up. In the lake north of the ruins stands a drowned temple.
+
 ## The first fight
 
 Colossus Nine never relies on one big hit. He sends 96 missiles that each think for themselves, a ring of scrap, burning saw wheels, a bloom of plasma and a net of light. Every attack has several answers:

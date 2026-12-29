@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot } from './tsl';
+import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
 import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth, scar } from '../sim/terrain';
 import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
-import { blocks } from '../sim/level';
+import * as TSL from 'three/tsl'; const TS = TSL as any;
+import { blocks, TEMPLE } from '../sim/level';
 import { RANGE, Trample } from './trample';
 import { CAST } from './shadows';
 
@@ -33,16 +34,22 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null, 
     // near stone and far stone use the same photo at two sizes, so mountains keep their grain at any distance
     const r = rock(t, detail, .17, n), R = rock(t, 0, .0135, n), R2 = rock(t, 0, .0031, n); R.c.mulAssign(R2.c.g.mul(2.6).add(.12)); R.b.addAssign(R2.b.mul(1.3)); r.c.assign(mix(r.c, R.c, wide)); r.b.assign(mix(r.b, R.b.mul(1.5), wide));
     const wob = mix(texture(t.rock_c, xz.mul(.043)).g.sub(.35), texture(t.rock_c, xz.mul(.0031)).g.add(texture(t.rock_c, positionWorld.zy.mul(.006)).g).mul(1.15).sub(.80), wide).toVar(), wob2 = texture(t.grass_c, xz.mul(.011)).g;
-    const g = clamp(smoothstep(.28, .62, mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away))))), 0, 1), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
+    const tuft = texture(t.grass_c, xz.mul(.083)).g.sub(.30).mul(.95).add(texture(t.pebble_c, xz.mul(.029)).g.sub(.42).mul(.75)).toVar(), turf = mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away)))).add(tuft.mul(smoothstep(1.02, .55, mask.x)));
+    const g = clamp(smoothstep(.22, .66, turf), 0, 1), dry = clamp(smoothstep(1.05, .45, turf), 0, 1).mul(g), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
     const gc = texture(t.grass_c, xz.mul(.31)).rgb.mul(texture(t.grass_c, xz.mul(.047)).g.mul(2.2).add(.45)).mul(mix(vec3(1.02, 1.16, .62), vec3(1.42, 1.22, .55), smoothstep(.2, .5, wob2))).mul(1.15).toVar();
+    gc.mulAssign(mix(vec3(1), vec3(1.42, 1.06, .78), dry.mul(.8))); gc.mulAssign(mix(vec3(.74, .84, .82), vec3(1.14, 1.06, 1), smoothstep(.22, .48, texture(t.grass_c, xz.mul(.0217).add(.37)).g)));
     gc.assign(mix(gc, mix(gc.mul(vec3(.62, .60, .55)), vec3(.050, .085, .040).mul(wob.add(1)), wide), land.z.mul(.85)));
     const pc = texture(t.pebble_c, xz.mul(.34)).rgb.mul(mix(vec3(1.15), vec3(.52, .58, .6), land.w));
-    const c = r.c.mul(1.28).toVar(), earth = smoothstep(.80, .93, n.y.add(wob.mul(.12))), dirt = texture(t.pebble_c, xz.mul(.36)).rgb.mul(texture(t.grass_c, xz.mul(.09)).g.mul(1.4).add(.55)).mul(vec3(1.08, .96, .76)).toVar(); 
+    const c = r.c.mul(1.28).toVar(), earth = smoothstep(.80, .93, n.y.add(wob.mul(.12))), dirt = mix(texture(t.pebble_c, xz.mul(.36)).rgb, texture(t.pebble_c, vec2(xz.y, xz.x.negate()).mul(.127).add(.3)).rgb, smoothstep(30, 110, away).mul(.65).add(.15)).mul(vec3(.92, .84, .72)).mul(texture(t.grass_c, xz.mul(.09)).g.mul(1.4).add(.55)).mul(vec3(1.08, .96, .76)).toVar(); 
     // rust plains, black ash with its glow, and the dark floor of the forest
     const rs = clamp(land.y, 0, 1), as = clamp(land.y.negate(), 0, 1); c.assign(mix(c, c.mul(vec3(1.55, .74, .42)), rs)); c.assign(mix(c, c.mul(vec3(.30, .28, .30)), as)); dirt.assign(mix(dirt, dirt.mul(vec3(1.5, .70, .40)), rs)); dirt.assign(mix(dirt, dirt.mul(vec3(.26, .24, .26)), as));
     c.assign(mix(c, dirt, earth)); const sand = smoothstep(.25, .7, land.x.add(wob.mul(.4))).mul(smoothstep(.70, .88, n.y)); c.assign(mix(c, texture(t.pebble_c, xz.mul(.9)).rgb.mul(.35).add(vec3(.42, .36, .25)).mul(land.w.mul(-.45).add(1)), sand)); c.assign(mix(c, pc, wet.mul(smoothstep(.72, .86, n.y)))); c.assign(mix(c, gc, g));
+    // the bed of lakes and sea: pale sand in ripples, dark mud and green growth in large patches
+    const bed = land.w.mul(smoothstep(.55, .80, n.y)).toVar(), bw = texture(t.grass_c, xz.mul(.0077)).g.add(texture(t.rock_c, xz.mul(.029)).g.mul(.7)), warp = texture(t.grass_c, xz.mul(.013).add(.3)).rg.sub(.3).mul(34), rp = xz.x.mul(.8).add(xz.y.mul(.6)).add(warp.x).mul(5.2), rk = smoothstep(.55, .30, bw).mul(bed).mul(smoothstep(46, 14, away));
+    { const grain = texture(t.pebble_c, xz.mul(.57)).g.mul(texture(t.pebble_c, xz.mul(.13).add(.4)).g).mul(3.2).add(.55), pale = vec3(.60, .54, .38).mul(grain).mul(sin(rp).mul(rk).mul(.16).add(1)), mud = vec3(.13, .135, .10).mul(grain), alga = texture(t.grass_c, xz.mul(.21)).rgb.mul(vec3(.9, 1.35, .45)), gr = smoothstep(.38, .52, texture(t.grass_c, xz.mul(.019).add(.7)).g.add(wob.mul(.25))); c.assign(mix(c, mix(mix(pale, mud, smoothstep(.42, .70, bw)), alga, gr.mul(.8)), bed)); }
     const bend = r.b.mul(float(.95).sub(max(g, earth).mul(.8))).toVar();
     if (detail) { const gn = texture(t.grass_n, xz.mul(.31)).xyz.mul(2).sub(1), pn = texture(t.pebble_n, xz.mul(.34)).xyz.mul(2).sub(1); bend.addAssign(vec3(gn.x, 0, gn.y.negate()).mul(g.mul(.6)).add(vec3(pn.x, 0, pn.y.negate())  .mul(max(wet, earth).mul(.8)))); }
+    bend.assign(mix(bend, bend.mul(.45).add(vec3(.8, 0, .6).mul(TS.cos(rp).mul(-.34).mul(rk))), bed));
     const snow = vec3(.80, .86, .95).mul(wob.mul(.16).add(1)).toVar(), sb = bend.mul(.16).toVar();
     if (trample) {
       const uv = xz.div(RANGE), e = 1.3 / 384, near = smoothstep(RANGE * .48, RANGE * .40, length(xz.sub(cameraPosition.xz)));
@@ -136,21 +143,26 @@ export function buildBlocks(scene: THREE.Scene, t: Tex) {
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = nn.getX(i), ny = nn.getY(i), nz = nn.getZ(i); const ex = b.w / 2 - Math.abs(x), ey = b.h / 2 - Math.abs(y), ez = b.d / 2 - Math.abs(z), near = [ex, ey, ez].sort((a, b) => a - b)[1];
       const lx = Math.abs(nx) > .5 ? z : x, ly = Math.abs(ny) > .5 ? z : y; L.push(lx + b.x, ly + b.y, Math.abs(ny));
-      const wear = b.kind === 'stone' ? .05 * (noise((x + b.x) * 1.9, (y + z + b.z) * 1.9) - .25) : 0, edge = near < .05 ? -.055 : 0; x += (nx + Math.sign(x) * (ex < .05 ? 1 : 0)) * wear + Math.sign(x) * (ex < .05 ? edge : 0); z += (nz + Math.sign(z) * (ez < .05 ? 1 : 0)) * wear + Math.sign(z) * (ez < .05 ? edge : 0); if (ny < .5) y += Math.sign(y) * (ey < .05 ? edge : 0);
+      const wear = b.kind === 'temple' ? .16 * (noise((x + b.x) * .9, (y + z + b.z) * .9) - .3) : b.kind === 'stone' ? .05 * (noise((x + b.x) * 1.9, (y + z + b.z) * 1.9) - .25) : 0, edge = near < .05 ? -.055 : 0; x += (nx + Math.sign(x) * (ex < .05 ? 1 : 0)) * wear + Math.sign(x) * (ex < .05 ? edge : 0); z += (nz + Math.sign(z) * (ez < .05 ? 1 : 0)) * wear + Math.sign(z) * (ez < .05 ? edge : 0); if (ny < .5) y += Math.sign(y) * (ey < .05 ? edge : 0);
       if (near < .05) { const l = Math.hypot(nx + Math.sign(x) * (ex < .05 ? 1 : 0), ny + Math.sign(y) * (ey < .05 ? 1 : 0), nz + Math.sign(z) * (ez < .05 ? 1 : 0)); nx = (nx * 2 + Math.sign(x) * (ex < .05 ? 1 : 0)) / l; ny = (ny * 2 + Math.sign(y) * (ey < .05 ? 1 : 0)) / l; nz = (nz * 2 + Math.sign(z) * (ez < .05 ? 1 : 0)) / l; const q = Math.hypot(nx, ny, nz); nx /= q; ny /= q; nz /= q; }
-      P.push(b.x + x * c + z * s, b.y + y, b.z - x * s + z * c); N.push(nx * c + nz * s, ny, -nx * s + nz * c); K.push(b.kind === 'wood' ? 1 : 0);
+      P.push(b.x + x * c + z * s, b.y + y, b.z - x * s + z * c); N.push(nx * c + nz * s, ny, -nx * s + nz * c); K.push(b.kind === 'wood' ? 1 : b.kind === 'temple' ? -1 : 0);
     } for (const i of Array.from(g.index!.array)) I.push(i + base);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('course', new THREE.Float32BufferAttribute(L, 3)); g.setAttribute('wood', new THREE.Float32BufferAttribute(K, 1)); g.setIndex(I);
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), bentN = property('vec3', 'blockN'); m.colorNode = Fn(() => {
-    const n = normalWorldGeometry.toVar(), r = rock(t, 0, .85, n), l = varying(attribute('course', 'vec3')) as any, wood = varying(attribute('wood', 'float')) as any;
-    const row = l.y.div(.62), ro = floor(row), u = l.x.div(1.25).add(fract(sin(ro.mul(12.9)).mul(43.7))), fu = abs(fract(u).sub(.5)), fv = abs(fract(row).sub(.5)), id = fract(sin(floor(u).mul(7.13).add(ro.mul(31.7))).mul(917.3));
-    const gap = max(smoothstep(.462, .488, fu), smoothstep(.44, .475, fv)).mul(float(1).sub(wood)).mul(step(l.z, .5));
-    const base = mix(r.c, vec3(.27), .35).mul(vec3(1.95, 1.62, 1.18)).mul(id.mul(.42).add(.78)).mul(float(1).sub(gap.mul(.62)));
+    const n = normalWorldGeometry.toVar(), r = rock(t, 0, .85, n), l = varying(attribute('course', 'vec3')) as any, kindV = varying(attribute('wood', 'float')) as any, wood = max(kindV, 0), old = max(kindV.negate(), 0);
+    const row = l.y.div(mix(float(.62), float(2.1), old)), ro = floor(row), u = l.x.div(mix(float(1.25), float(3.4), old)).add(fract(sin(ro.mul(12.9)).mul(43.7))), fu = abs(fract(u).sub(.5)), fv = abs(fract(row).sub(.5)), id = fract(sin(floor(u).mul(7.13).add(ro.mul(31.7))).mul(917.3));
+    const gap = max(smoothstep(mix(float(.462), float(.484), old), mix(float(.488), float(.494), old), fu), smoothstep(mix(float(.44), float(.476), old), mix(float(.475), float(.489), old), fv)).mul(float(1).sub(wood)).mul(step(l.z, .5));
+    // tops of the temple: rings of worn slabs around the middle of the altar, square slabs elsewhere
+    const flat = old.mul(step(.5, n.y)), tq = positionWorld.xz.sub(vec2(TEMPLE.x, TEMPLE.z)), tr = length(tq), rk = tr.div(1.15), rn = floor(rk), an = atan(tq.y, tq.x).div(6.2832).mul(rn.mul(5).add(3)).add(rn.mul(.37)), onAltar = step(tr, 6.6), g2 = positionWorld.xz.mul(.62), su = mix(g2.x, an, onAltar), sv = mix(g2.y, rk, onAltar), slabId = fract(sin(floor(su).mul(17.3).add(floor(sv).mul(41.9))).mul(713.7)), wu = mix(float(1.6), tr.mul(6.2832).div(rn.mul(5).add(3)), onAltar), gu = float(.5).sub(abs(fract(su).sub(.5))).mul(wu), gv = float(.5).sub(abs(fract(sv).sub(.5))).mul(mix(float(1.6), float(1.15), onAltar)), slab = smoothstep(.045, .012, gu.min(gv).add(texture(t.rock_c, positionWorld.xz.mul(.9)).g.sub(.25).mul(.04))).mul(flat);
+    const base = mix(r.c, vec3(.27), .35).mul(vec3(1.95, 1.62, 1.18)).mul(mix(id, slabId, flat).mul(.42).add(.78)).mul(float(1).sub(max(gap, slab).mul(.62))).mul(mix(vec3(1), vec3(.62, .72, .74), flat));
     const moss = smoothstep(.45, .9, n.y.add(r.b.x.mul(.5)).add(texture(t.rock_c, positionWorld.xz.mul(.11)).g.sub(.5))).mul(float(1).sub(wood)), gc = texture(t.grass_c, positionWorld.xz.mul(.5)).rgb.mul(vec3(1.5, 1.55, .72));
     const wc = texture(t.wood_c, vec2(l.y.mul(.6), l.x.mul(.18))).rgb.mul(.9);
-    bentN.assign(normalize(n.add(r.b.mul(float(.85).sub(wood.mul(.7)))))); return mix(mix(base, gc, moss.mul(.62)), wc, wood);
+    bentN.assign(normalize(n.add(r.b.mul(float(.85).sub(wood.mul(.7)))))); return mix(mix(base, gc, moss.mul(mix(float(.62), max(slab.mul(.8), smoothstep(.52, .80, texture(t.rock_c, positionWorld.xz.mul(.11)).g.add(r.b.x.mul(.3))).mul(.5)), flat))), wc, wood);
   })(); m.normalNode = toView(bentN); m.roughness = .9;
+  // the drowned temple still holds a little power: thin lines of blue light run through carved bands, like the lines on the suit
+  m.emissiveNode = Fn(() => { const l = varying(attribute('course', 'vec3')) as any, old = max((varying(attribute('wood', 'float')) as any).negate(), 0), y = l.y.add(400).mod(6.3), band = smoothstep(.62, .60, abs(y.sub(3.1))), q = vec2(l.x.mul(1.35), y.sub(3.1).mul(1.35)), cx = fract(q.x).sub(.5), id = floor(q.x), h = fract(sin(id.mul(91.7).add(floor(l.y.add(400).div(6.3)).mul(17.3))).mul(4371.3)), ln = (d: any) => smoothstep(.115, .07, abs(d)), sign = max(max(ln(cx.sub(h.sub(.5).mul(.5))).mul(step(abs(q.y), .5)), ln(q.y.sub(h.mul(.7).sub(.35))).mul(step(cx, .3))), ln(length(vec2(cx, q.y.add(h.sub(.5).mul(.5)))).sub(.2)).mul(step(.45, h))), edge = ln(abs(y.sub(3.1)).sub(.58).mul(1.4)), beat = sin(TS.time.mul(.8).sub(l.y.mul(.35)).add(id.mul(.6))).mul(.35).add(.65), worn = smoothstep(.13, .24, texture(t.rock_c, vec2(l.x, l.y).mul(.043)).g); const tq = positionWorld.xz.sub(vec2(TEMPLE.x, TEMPLE.z)), tr = length(tq), ta = atan(tq.y, tq.x), arc = (R: number, k: number, o: number) => ln(tr.sub(R).mul(1.5)).mul(step(.0, sin(ta.mul(k).add(o)).add(.55))), eye = max(max(max(arc(3.42, 3, .4), arc(1.72, 5, 1)), ln(tr.sub(.62).mul(1.5))), ln(fract(ta.div(6.2832).mul(24)).sub(.5).mul(tr).mul(.4)).mul(step(2.75, tr)).mul(step(tr, 3.05))).mul(step(.5, (TS.normalWorldGeometry as any).y)).mul(step(tr, 6)).mul(old).mul(smoothstep(.10, .20, texture(t.rock_c, positionWorld.xz.mul(.13)).g));
+    return vec3(.05, .62, 1.25).mul(eye.mul(sin(TS.time.mul(.8).sub(tr)).mul(.35).add(.75)).mul(1.5)).add(vec3(.05, .62, 1.25).mul(max(sign, edge.mul(.7)).mul(band).mul(old).mul(worn).mul(beat).mul(step(l.z, .5))).mul(1.7)); })();
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; scene.add(me); return me;
 }
 void positionLocal; void uniform; void noise;

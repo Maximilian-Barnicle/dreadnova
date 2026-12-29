@@ -3,11 +3,12 @@ import { MOVE as M } from '../config';
 import { World, V3, v3, DT, G_PLAYER, G_WORLD } from './world';
 import { waterAt, surface } from './terrain';
 import { START, checkpoints } from './level';
+import { airAt } from './deep';
 
 /** What the player wants this step. Directions are in world space; edges are true for one step only. */
 export interface Intent { mx: number; mz: number; yaw: number; pitch: number; sprint: boolean; jump: boolean; jumpHeld: boolean; crouch: boolean; crouchHeld: boolean; prone: boolean; dive: boolean; flip: boolean; roll: boolean; kick: boolean; guard: boolean }
 export const idle = (): Intent => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, sprint: false, jump: false, jumpHeld: false, crouch: false, crouchHeld: false, prone: false, dive: false, flip: false, roll: false, kick: false, guard: false });
-export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim';
+export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim' | 'glide' | 'board';
 const R = .34, TALL = 1.8, LOW = 1.02, FLAT = .72;
 const lenH = (v: V3) => Math.hypot(v.x, v.z);
 const approach = (a: number, b: number, d: number) => a < b ? Math.min(b, a + d) : Math.max(b, a - d);
@@ -52,18 +53,65 @@ export class Player {
   }
   private wound(d: number, x: number, z: number, small: boolean) { this.hp -= d; this.safe = small ? .045 : .7; this.calm = 5; if (this.hp <= 0) { this.hp = 0; this.dead = 2; this.guard = false; this.w.emit({ t: 'die' }); } if (small) this.impulse(v3(x * 1.1, 0, z * 1.1)); else this.impulse(v3(x * 9, 6.5, z * 9)); return true; }
   private shieldStep(i: Intent) {
-    this.look = Math.atan2(Math.sin(i.yaw), Math.cos(i.yaw)); this.broken -= DT; this.guardT += DT; this.rest -= DT; const can = this.suit && this.dead <= 0 && !this.hold && this.broken <= 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'wall') && this.stance !== 'prone', on = i.guard && can;
+    this.look = Math.atan2(Math.sin(i.yaw), Math.cos(i.yaw)); this.broken -= DT; this.guardT += DT; this.rest -= DT; const can = this.suit && this.dead <= 0 && !this.hold && this.broken <= 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'wall' || this.state === 'swim') && this.stance !== 'prone', on = i.guard && can;
     if (on !== this.guard) { this.guard = on; if (on) this.guardT = 0; else if (this.stuck) { this.w.emit({ t: 'throw', n: this.stuck }); this.w.boss?.swarm.release(this.stuck, this.p, this.look); this.stuck = 0; } this.w.emit({ t: 'guard', on }); } if (on) { this.shield -= .035 * DT; if (this.stance === 'crouch') this.stand('stand'); } else if (this.broken <= 0 && this.rest <= 0) this.shield = Math.min(1, this.shield + .30 * DT);
   }
+  /** head under water; seconds of air left, and how long one breath lasts (grows with every beaten guardian) */ under = false; air = 180; airMax = 180; private pant = 0; private jet = 0;
   shove(x: number, z: number) { this.push = v3(x, 0, z); } private push = v3();
   dash(i: Intent) {
     if (!this.canDash || this.dashUsed || this.dead > 0) return false; const w = Math.hypot(i.mx, i.mz) > .2, f = w ? v3(i.mx, 0, i.mz) : this.fwd(); if (!this.fp && w) this.yaw = Math.atan2(-f.x, -f.z);
     this.dashUsed = true; this.dashT = .2; this.v = v3(f.x * 24, 1.2, f.z * 24); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
   }
   reached = new Set<number>([0]);
-  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z] = checkpoints[b]; this.teleport(x + 1.4, surface(x + 1.4, z + 1.4) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
+  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; this.teleport(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
   private check() { checkpoints.forEach(([x, z], k) => { if (!this.reached.has(k) && Math.hypot(x - this.p.x, z - this.p.z) < 3.4) { this.reached.add(k); this.w.emit({ t: 'checkpoint', k }); } }); }
-  teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.w.stream(this.p, true); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; }
+  teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.w.stream(this.p, true); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; this.under = false; }
+
+  /** Nuvok's wings: how far open they are (0..1) and how strongly the wind of a slope lifts them */ wings = 0; lift = 0;
+  /** free air below the feet, down to the ground, a stone or the water */
+  private below() { const y = Math.max(surface(this.p.x, this.p.z), waterAt(this.p.x, this.p.z)), h = this.w.ray(v3(this.p.x, this.p.y + .2, this.p.z), v3(0, -1, 0), 12, G_WORLD, this.body); return Math.min(this.p.y - y, h ? h.t - .2 : 1e9); }
+  private openWings(i: Intent) {
+    if (!this.stand('stand')) return; this.buffer = 0; this.bufferedFlip = false; const w = Math.hypot(i.mx, i.mz) > .2; if (w && this.speed < 4) this.yaw = Math.atan2(-i.mx, -i.mz); else if (this.speed > 1) this.yaw = Math.atan2(-this.v.x, -this.v.z);
+    const f = this.fwd(), s = Math.max(9, Math.hypot(this.speed, this.v.y * .8)); this.v.x = f.x * s; this.v.z = f.z * s; this.v.y = Math.max(this.v.y, -7); this.spin = 0; this.spinRate = 0; this.dashT = 0; this.jumpKind = 'glide'; this.set('glide'); this.move('glide');
+  }
+  private closeWings() { this.set('air'); this.jumpKind = 'fall'; this.airTime = 1; this.w.emit({ t: 'move', name: 'fold' }); }
+  /** Height becomes speed and speed becomes height. Crouch dives, a held jump button pulls up, the stick steers. */
+  private fly(i: Intent, ml: number) {
+    const s = Math.max(1, this.speed), a = Math.atan2(this.v.x, this.v.z); let turn = 0; if (ml > .12) turn = wrap(Math.atan2(i.mx, i.mz) - a); const agile = 2.1 / (1 + s / 26), c = a + Math.max(-agile * DT, Math.min(agile * DT, turn * 2.6 * DT));
+    // wind that is pushed up by a slope in front of the wings
+    const fx = Math.sin(a), fz = Math.cos(a), top = (d: number) => Math.max(surface(this.p.x + fx * d, this.p.z + fz * d), waterAt(this.p.x + fx * d, this.p.z + fz * d)), g0 = top(0), h = this.p.y - g0, up = Math.max(0, top(s * 1.1) - g0) / (s * 1.1), k = Math.max(0, 1 - h / 70); this.lift += (Math.min(9, up * s * .55) * k - this.lift) * Math.min(1, 2.5 * DT);
+    const back = ml > .3 && Math.cos(turn) < -.5, pull = i.jumpHeld && this.t > .25 || back, want = i.crouchHeld ? -Math.max(14, s * .72) : pull && s > 9.5 ? Math.min(11, s * .46) : -2.3 - Math.max(0, 11 - s) * 1.3;
+    this.v.y += (want + this.lift - this.v.y) * Math.min(1, (i.crouchHeld ? 1.7 : 2.3) * DT);
+    const air = this.v.y - this.lift, n = Math.max(5, Math.min(46, s + (-9.8 * air / s * .9 - (back ? .02 : .0050) * s * s) * DT)); this.v.x = Math.sin(c) * n; this.v.z = Math.cos(c) * n; this.yaw = c + Math.PI; this.yaw = wrap(this.yaw);
+    if (this.fp || !this.suit || this.dead > 0) this.closeWings();
+  }
+
+  /** Nuvok as a board: how hard he cuts into it (-1 left .. 1 right), the strength saved up for a hop, the spin of a trick */ carve = 0; load = 0; trick = 0; aloft = false; private trickR = 0; private hops = 0; heading = 0;
+  private mount(lake: number) {
+    this.stand('stand'); const s = this.speed, f = s > 1 ? v3(this.v.x / s, 0, this.v.z / s) : this.fwd(), n = Math.max(11, s); this.heading = Math.atan2(f.x, f.z); this.v = v3(f.x * n, 0, f.z * n); this.p.y = Math.max(this.p.y, lake + .1); this.aloft = false; this.carve = this.load = this.trick = this.trickR = 0; this.spin = this.spinRate = 0; this.dashT = 0; this.set('board'); this.move('board'); this.w.emit({ t: 'splash', p: { ...this.p, y: lake }, v: 6 });
+  }
+  /** Fast over the water. The stick steers, crouch cuts tight curves and saves strength for the hop, jump hops, flip and roll turn in the air, kick lets go. */
+  private ride(i: Intent, ml: number, lake: number) {
+    const bed = surface(this.p.x, this.p.z), deep = lake - bed; this.stance = 'stand'; let s = Math.max(.01, this.speed); let turn = 0; if (ml > .15) turn = wrap(Math.atan2(i.mx, i.mz) - this.heading); const back = ml > .3 && Math.cos(turn) < -.35 && s > 6;
+    const cut = i.crouchHeld && !this.aloft, agile = (this.aloft ? .5 : cut ? 3.3 : 2.1) / (1 + s / 34), d = back && !cut ? 0 : Math.max(-agile, Math.min(agile, turn * (cut ? 5 : 3))); this.heading = wrap(this.heading + d * DT); this.carve += (Math.max(-1, Math.min(1, d / 1.35)) - this.carve) * Math.min(1, 7 * DT);
+    const top = i.sprint ? 36 : 25, want = back && !cut ? 0 : ml > .15 ? top * Math.min(1, ml) : 0; if (!this.aloft) s += (want - s) * (want > s ? .95 : back ? 1.9 : ml > .15 ? .55 : .42) * DT; if (cut) s -= Math.abs(d) * 1.1 * DT;
+    if (i.roll && this.canDash && this.jet <= 0) { this.jet = 1.6; this.dashT = .3; s = Math.min(46, s + 17); this.move('boost'); this.w.emit({ t: 'dash' }); } this.jet -= DT; this.v.x = Math.sin(this.heading) * s; this.v.z = Math.cos(this.heading) * s; if (!this.fp) this.yaw = wrap(this.heading + Math.PI);
+    if (this.stun > .1) { this.set('swim'); this.v.x *= .4; this.v.z *= .4; return; } if (!this.aloft && this.p.y > lake + 1.2) { this.aloft = true; this.airTime = 1; this.hops = 0; }
+    if (this.aloft) {
+      this.airTime += DT; this.v.y -= (i.jumpHeld && this.v.y > 0 ? 17 : 24) * DT; if ((i.flip || i.roll || i.kick) && !this.trickR && this.airTime > .08) { this.trickR = (turn < 0 ? -1 : 1) * Math.PI * 2 / .62; this.hops++; this.move('boardspin'); } if (this.trickR) { this.trick += this.trickR * DT; if (Math.abs(this.trick) >= Math.PI * 2) { this.trick = 0; this.trickR = 0; } }
+      if (i.jump && this.airTime > .15 && !this.fp && this.below() > 4.5) { this.trick = this.trickR = 0; this.openWings(i); return; }
+      if (this.p.y <= lake + .26 && this.v.y <= 0 && deep > .7) { const v = -this.v.y; this.aloft = false; this.p.y = lake + .2; this.w.emit({ t: 'splash', p: { ...this.p, y: lake }, v: 3 + v * .7 }); if (this.trickR) { s *= .55; } else if (this.hops) s = Math.min(44, s + 5 * this.hops); this.v.x = Math.sin(this.heading) * s; this.v.z = Math.cos(this.heading) * s; this.trick = this.trickR = this.hops = 0; this.v.y = 0; this.buffer = this.buffer > 0 ? this.buffer : 0; }
+    } else {
+      this.load = cut ? Math.min(1, this.load + 1.5 * DT) : Math.max(0, this.load - 2.4 * DT); this.v.y = (lake + .26 + Math.sin(this.t * 2.3) * .03 - this.p.y) * 12;
+      if (i.dive || i.prone) { this.set('swim'); this.under = true; this.v = v3(this.v.x * .35, -11, this.v.z * .35); this.w.emit({ t: 'under', on: true }); this.move('dive'); this.w.emit({ t: 'splash', p: { ...this.p, y: lake }, v: 7 }); return; }
+      if (i.kick && this.t > .3) { this.v.x *= .45; this.v.z *= .45; this.launch(7.5, 'jump'); this.w.emit({ t: 'move', name: 'offboard' }); return; }
+      if (this.buffer > 0) { this.buffer = 0; this.v.y = 8.2 + this.load * 6.5; this.p.y += .06; this.aloft = true; this.airTime = 0; this.hops = 0; this.move(this.load > .6 ? 'bigwave' : 'hop'); this.load = 0; this.w.emit({ t: 'splash', p: { ...this.p, y: lake }, v: 5 }); }
+    }
+    this.kcc.disableSnapToGround(); const m0 = v3(this.v.x * DT + this.push.x, this.v.y * DT, this.v.z * DT + this.push.z); this.push = v3(); this.kcc.computeColliderMovement(this.col, m0, undefined, G_PLAYER); const m = this.kcc.computedMovement(), w = Math.hypot(m0.x, m0.z), g = Math.hypot(m.x, m.z);
+    this.p = v3(this.p.x + m.x, this.p.y + m.y, this.p.z + m.z); this.grounded = false; const floor = surface(this.p.x, this.p.z), out = lake - floor < .55 && this.p.y < floor + 1.1;
+    if (w > .02 && g < w * .5) { this.v.x = m.x / DT; this.v.z = m.z / DT; if (s > 12) this.w.emit({ t: 'land', v: 10 }); }
+    this.body.setNextKinematicTranslation(this.p); if (out) { const k = Math.min(1, 15 / Math.max(1, this.speed)); this.p.y = Math.max(this.p.y, floor + .05); this.v.x *= k; this.v.z *= k; this.launch(7.2, 'leap', this.fp ? 0 : -Math.PI * 2 / .72); this.w.emit({ t: 'move', name: 'offboard' }); }
+  }
 
   private launch(up: number, name: string, spinRate = 0) { this.v.y = up; this.grounded = false; this.coyote = 0; this.buffer = 0; this.cut = false; this.airTime = 0; this.jumpKind = name; this.spin = 0; this.spinRate = spinRate; this.set('air'); this.stand('stand') || this.stand('crouch'); this.move(name); }
   /** pushes the player, e.g. recoil of the heat blast */
@@ -96,7 +144,7 @@ export class Player {
   setFp(on: boolean) {
     if (on && !this.suit) return;
     if (on === this.fp) return; this.fp = on; this.w.emit({ t: 'switch', fp: on });
-    if (on && this.state !== 'ground' && this.state !== 'swim') { this.set(this.grounded ? 'ground' : 'air'); this.spin = 0; this.spinRate = 0; }
+    if (on && this.state !== 'ground' && this.state !== 'swim' && this.state !== 'board') { this.set(this.grounded ? 'ground' : 'air'); this.spin = 0; this.spinRate = 0; }
     if (on && this.stance === 'prone') this.stand('crouch');
   }
 
@@ -109,12 +157,15 @@ export class Player {
     this.shieldStep(i); this.buffer = i.jump || i.flip ? M.buffer : this.buffer - DT; if (i.flip) this.bufferedFlip = true; else if (i.jump || this.buffer <= 0) this.bufferedFlip = false;
     if (this.stun > 0) { i.mx *= .15; i.mz *= .15; }
     const ml = Math.hypot(i.mx, i.mz), wants = ml > .12, lake = waterAt(this.p.x, this.p.z), water = this.p.y < lake - 1.05 && surface(this.p.x, this.p.z) < lake - 1.2;
-    if (water && this.state !== 'swim' && this.state !== 'climb') { this.w.emit({ t: 'splash', p: { ...this.p }, v: Math.abs(this.v.y) }); this.v.y *= .3; this.set('swim'); this.stand('stand'); this.spin = 0; }
+    if (this.state !== 'swim' && this.under) { this.under = false; this.w.emit({ t: 'under', on: false }); } if (!this.under) this.air = Math.min(this.airMax, this.air + 90 * DT);
+    if (this.state === 'glide' && this.suit && !this.fp && lake - surface(this.p.x, this.p.z) > .9 && this.p.y < lake + .35 && this.v.y < 1) this.mount(lake);
+    if (water && this.state !== 'swim' && this.state !== 'climb' && this.state !== 'board') { this.w.emit({ t: 'splash', p: { ...this.p }, v: Math.abs(this.v.y) }); const fast = this.v.y < -9 && lake - surface(this.p.x, this.p.z) > 4; this.v.y *= fast ? .62 : .3; this.set('swim'); this.stand('stand'); this.spin = 0; this.spinRate = 0; if (fast) { this.under = true; this.w.emit({ t: 'under', on: true }); } }
     if (this.fp) this.yaw = i.yaw;
-    if (i.kick && this.kickT <= 0 && !['ledge', 'climb', 'swim', 'roll', 'dive', 'belly'].includes(this.state)) this.kick(i);
+    if (i.kick && this.kickT <= 0 && !['ledge', 'climb', 'swim', 'roll', 'dive', 'belly', 'board'].includes(this.state)) this.kick(i);
 
     switch (this.state) {
       case 'swim': return this.swim(i, ml);
+      case 'board': return this.ride(i, ml, lake);
       case 'ledge': return this.ledge(i, ml);
       case 'climb': { const k = Math.min(1, this.t / .42), e = k * k * (3 - 2 * k), a = this.climbFrom, b = this.ledgeTop; this.p = v3(a.x + (b.x - a.x) * Math.max(0, e * 2 - 1), a.y + (b.y - a.y) * Math.min(1, e * 1.6), a.z + (b.z - a.z) * Math.max(0, e * 2 - 1)); this.body.setNextKinematicTranslation(this.p); if (k >= 1) { this.v = v3(); this.grounded = true; this.set('ground'); if (wants) { this.v.x = i.mx * 5; this.v.z = i.mz * 5; } } return; }
     }
@@ -122,6 +173,8 @@ export class Player {
     // ---- wishes that work from several states
     if (this.grounded || this.state === 'wall') this.dashUsed = this.dashUsed && this.dashT > -.25;
     if (i.roll && (this.fp || !this.grounded) && (this.state === 'air' || this.state === 'ground' || this.state === 'dive')) this.dash(i);
+    if (this.suit && !this.fp && i.jump && !this.grounded && this.coyote <= 0 && (this.state === 'air' || this.state === 'dive') && this.airTime > .12 && this.v.y < 6 && this.below() > 4.5) this.openWings(i); else if (this.state === 'glide' && i.jump && this.t > .3 && this.speed < 11) { this.closeWings(); this.buffer = 0; } else if (this.state === 'glide' && (i.roll || i.dive)) { this.closeWings(); i.dive = false; }
+    this.wings += ((this.state === 'glide' ? 1 : 0) - this.wings) * Math.min(1, 9 * DT);
     if (!this.fp && i.dive && !this.diveUsed && ['ground', 'air', 'wall', 'slide', 'roll'].includes(this.state)) this.doDive(i);
     const can = this.grounded || this.coyote > 0;
     if (this.buffer > 0 && this.state === 'wall') this.wallJump();
@@ -161,7 +214,8 @@ export class Player {
     } else if (this.state === 'roll') {
       const f = this.fwd(); if (wants) this.yaw += wrap(Math.atan2(-dirx, -dirz) - this.yaw) * 5 * DT; const s = Math.max(7, this.speed * (1 - .5 * DT)); this.v.x = f.x * s; this.v.z = f.z * s;
       if (this.t > M.rollTime) { this.spin = 0; this.spinRate = 0; if (i.crouchHeld && this.speed > 5) this.set('slide'); else { this.set(this.grounded ? 'ground' : 'air'); this.stand('stand') || this.stand('crouch'); } }
-    } else if (this.lockAir <= 0) {                                                                         // air
+    } else if (this.state === 'glide') this.fly(i, ml);
+    else if (this.lockAir <= 0) {                                                                         // air
       const top = this.fp ? M.fpRun : Math.max(i.sprint ? M.sprint : M.run, Math.min(this.speed, 24)), a = (this.state === 'dive' ? 7 : this.fp ? 18 : M.airAccel) * DT;
       if (wants) { this.v.x += dirx * a * ml; this.v.z += dirz * a * ml; const s = this.speed; if (s > top) { this.v.x *= top / s; this.v.z *= top / s; } }
       else { const s = this.speed, k = s > 0 ? Math.max(0, s - 5 * DT) / s : 0; if (this.state !== 'dive') { this.v.x *= k; this.v.z *= k; } }
@@ -170,8 +224,8 @@ export class Player {
     }
 
     // ---- vertical speed
-    if (this.grounded && this.v.y <= 0) { const n = this.normal; this.v.y = -2 - Math.max(0, n.x * this.v.x + n.z * this.v.z) / Math.max(.4, n.y); } else {   // follow the slope downhill
-      this.airTime += DT; if (!i.jumpHeld && this.v.y > 3 && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.state === 'air') this.cut = true;
+    if (this.state === 'glide') this.airTime += DT; else if (this.grounded && this.v.y <= 0) { const n = this.normal; this.v.y = -2 - Math.max(0, n.x * this.v.x + n.z * this.v.z) / Math.max(.4, n.y); } else {   // follow the slope downhill
+      this.airTime += DT; if (!i.jumpHeld && this.jumpKind !== 'geyser' && this.v.y > 3 && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.state === 'air') this.cut = true;
       const mul = (this.v.y < 0 ? M.fallMul : this.cut ? M.cutMul : 1) * (i.jumpHeld && !this.cut && Math.abs(this.v.y) < 3.4 ? M.float : 1);   // holding the button lets him hang at the top for a moment
       this.v.y = Math.max(-M.maxFall, this.v.y - M.gravity * mul * DT);
       if (this.state === 'wall') this.v.y = Math.max(this.v.y, -M.wallFall);
@@ -195,6 +249,7 @@ export class Player {
     if (g && this.normal.y < .55 && this.state !== 'slide') { g = false; this.v.x += this.normal.x * 14 * DT; this.v.z += this.normal.z * 14 * DT; }
     if (this.p.y < surface(this.p.x, this.p.z) - 1.5) { this.p.y = surface(this.p.x, this.p.z) + .1; this.v.y = 0; this.body.setTranslation(this.p, true); }
 
+    if (this.state === 'glide' && (g || wantH > .05 && gotH < wantH * .55)) { this.closeWings(); if (g) { this.v.y = Math.max(this.v.y, -8); this.chain = 0; } }
     if (g && !was) this.land(i); else if (!g && was && !up) { this.coyote = M.coyote; this.airTime = 0; this.jumpKind = 'fall'; if (this.state === 'ground' || this.state === 'slide' && this.normal.y > .98) this.set('air'); }
     this.grounded = g; this.coyote -= DT; if (g && this.state === 'air') this.set('ground');
     if (!g && this.state === 'ground') { if (this.stance === 'prone' || this.stance === 'crouch') this.stand('stand'); this.set('air'); }
@@ -239,15 +294,29 @@ export class Player {
     if (this.buffer > 0 || d < -.5 && this.t > .22) { this.buffer = 0; this.climbFrom = { ...this.p }; this.set('climb'); this.move('climb'); return; }
     if (i.crouch || i.dive) { this.noGrab = .45; this.jumpKind = 'fall'; this.set('air'); }
   }
+  /** On the surface he floats. Crouch or dive takes him under; there he swims where the camera looks, jump rises, crouch sinks, roll is a jet burst. Fast through the surface = a leap. */
   private swim(i: Intent, ml: number) {
-    const top = M.swim * (i.sprint ? 1.5 : 1); this.stance = 'stand';
-    this.v.x += (i.mx * top - this.v.x) * 3 * DT; this.v.z += (i.mz * top - this.v.z) * 3 * DT; if (ml > .1 && !this.fp) this.yaw += wrap(Math.atan2(-i.mx, -i.mz) - this.yaw) * 6 * DT;
-    const lake = waterAt(this.p.x, this.p.z), depth = lake - 1.32 - this.p.y; this.v.y += (depth * 14 - this.v.y * 4.5) * DT; if (i.crouchHeld) this.v.y -= 22 * DT;
-    if (this.buffer > 0 && depth < .5) { this.launch(9.2, 'jump'); this.p.y += .1; return; }
-    this.kcc.enableSnapToGround(.1); this.kcc.computeColliderMovement(this.col, v3(this.v.x * DT, this.v.y * DT, this.v.z * DT), undefined, G_PLAYER); const m = this.kcc.computedMovement();
-    this.p = v3(this.p.x + m.x, this.p.y + m.y, this.p.z + m.z); this.body.setNextKinematicTranslation(this.p); this.grounded = false;
-    if (surface(this.p.x, this.p.z) > lake - 1.15) { this.set('ground'); this.grounded = true; }
+    this.stance = 'stand'; const lake = waterAt(this.p.x, this.p.z), bed = surface(this.p.x, this.p.z), depth = lake - 1.32 - this.p.y; this.jet -= DT;
+    if (!this.under && (i.crouchHeld || i.dive || i.crouch) && lake - bed > 2.6) { this.under = true; this.v.y = Math.min(this.v.y, i.dive ? -7 : -4); this.w.emit({ t: 'under', on: true }); if (i.dive) this.move('dive'); }
+    if (this.under) {
+      const f = this.fwd2(i.yaw), a = i.mx * f.x + i.mz * f.z, P = Math.abs(i.pitch) < .1 && !this.fp ? 0 : i.pitch, c = Math.cos(P), top = M.swim * (this.suit ? 1.2 : .9) * (this.guard ? .6 : i.sprint ? 1.7 : 1);
+      let x = i.mx - f.x * a * (1 - c), z = i.mz - f.z * a * (1 - c), y = Math.sin(P) * a + (i.jumpHeld ? .9 : 0) - (i.crouchHeld ? .9 : 0); const l = Math.hypot(x, y, z); if (l > 1) { x /= l; y /= l; z /= l; }
+      if (i.roll && this.suit && this.jet <= 0) { this.jet = 1.05; this.dashT = .24; if (l < .2) { x = f.x * c; z = f.z * c; y = Math.sin(P); } this.v = v3(x * 19, y * 19, z * 19); this.move('jet'); this.w.emit({ t: 'dash' }); }
+      const k = (l > .1 ? 3.2 : 1.7) * (this.dashT > 0 ? .2 : 1) * DT; this.v.x += (x * top - this.v.x) * k; this.v.z += (z * top - this.v.z) * k; this.v.y += (y * top + (l > .1 ? 0 : .12) - this.v.y) * k;
+      if (Math.hypot(x, z) > .15 && !this.fp) this.yaw += wrap(Math.atan2(-x, -z) - this.yaw) * 6 * DT;
+      if (airAt(this.p.x, this.p.y + 1, this.p.z)) { const was = this.air; this.air = Math.min(this.airMax, this.air + this.airMax * .45 * DT); if ((this.pant -= DT) < 0 && was < this.airMax - 1) { this.pant = .5; this.w.emit({ t: 'breath' }); } } else { const was = this.air; this.air -= DT; if (was > 30 && this.air <= 30 || was > 10 && this.air <= 10) this.w.emit({ t: 'airlow' }); }
+      if (this.air <= 0) { this.air = 0; this.calm = 3; this.hp -= 11 * DT; if (this.hp <= 0) { this.hp = 0; this.dead = 2; this.w.emit({ t: 'die' }); } }
+      if (depth < 0 && this.v.y > -2) { const s = Math.hypot(this.v.x, this.v.y, this.v.z); this.under = false; this.w.emit({ t: 'under', on: false }); if (this.v.y > 4.4 && s > 6.5 && this.room(TALL)) { const up = Math.min(13.5, this.v.y * 1.05 + 4.2), h = Math.hypot(this.v.x, this.v.z) || 1, g = Math.min(14, h + 2.5); this.v.x *= g / h; this.v.z *= g / h; this.w.emit({ t: 'splash', p: { ...this.p, y: lake }, v: 9 }); this.launch(up, this.fp ? 'jump' : 'leap', this.fp || !this.suit ? 0 : -Math.PI * 2 / .95); this.p.y += .15; this.dashUsed = false; return; } }
+    } else {
+      if (i.kick && this.suit && lake - bed > .9 && depth < .6) { this.mount(lake); return; }
+      const top = M.swim * (i.sprint ? 1.5 : 1); this.v.x += (i.mx * top - this.v.x) * 3 * DT; this.v.z += (i.mz * top - this.v.z) * 3 * DT; if (ml > .1 && !this.fp) this.yaw += wrap(Math.atan2(-i.mx, -i.mz) - this.yaw) * 6 * DT;
+      this.v.y += (depth * 14 - this.v.y * 4.5) * DT; if (this.buffer > 0 && depth < .5) { this.launch(9.2, 'jump'); this.p.y += .1; return; }
+    }
+    this.kcc.disableSnapToGround(); const m0 = v3(this.v.x * DT + this.push.x, this.v.y * DT, this.v.z * DT + this.push.z); this.push = v3(); this.kcc.computeColliderMovement(this.col, m0, undefined, G_PLAYER); const m = this.kcc.computedMovement();
+    this.p = v3(this.p.x + m.x, this.p.y + m.y, this.p.z + m.z); this.body.setNextKinematicTranslation(this.p); this.grounded = false; if (Math.abs(m.y) < Math.abs(m0.y) * .5) this.v.y *= .6;
+    const floor = surface(this.p.x, this.p.z); if (this.p.y < floor) { this.p.y = floor + .02; this.v.y = Math.max(0, this.v.y); } if (floor > lake - 1.15 && this.p.y < floor + .4) { this.set('ground'); this.grounded = true; }
   }
+  private fwd2(yaw: number) { return v3(-Math.sin(yaw), 0, -Math.cos(yaw)); }
   private kick(i: Intent) {
     this.kickT = .42; if (!this.fp && Math.hypot(i.mx, i.mz) > .2) this.yaw = Math.atan2(-i.mx, -i.mz);
     const f = this.fwd(), p = v3(this.p.x + f.x * .3, this.p.y + .55, this.p.z + f.z * .3), hits = this.w.push(p, v3(f.x, .12, f.z), 2.3, .35, 15, 6); this.w.emit({ t: 'kick', p, hit: hits > 0 });

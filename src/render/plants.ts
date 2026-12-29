@@ -75,7 +75,7 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
   // the field is cut into 10 x 10 squares: only those in the picture that really have grass are drawn, far ones with the simple tuft
   const near = tuft(q.detail ? 7 : 5, q.detail ? 3 : 2, 1), far = tuft(q.detail ? 4 : 3, q.detail ? 2 : 1, q.detail ? 1.5 : 1.8), slots = [near, far, bloom()].map(g => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cells * cells), 1); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('slot', a); g.instanceCount = 0; const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; me.visible = false; scene.add(me); return { a, g, me }; });
   const cs = side / K, sorted: Float32Array[] = []; for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const l = new Float32Array(per * per); for (let b = 0; b < per; b++) for (let a = 0; a < per; a++) l[b * per + a] = (j * per + b) * cells + i * per + a; sorted.push(l); }
-  const buds = sorted.map(l => l.filter((_, i) => (i * 7) % 6 === 0));
+  const buds = sorted.map(l => l.filter(v => { const h = Math.sin(v * 12.9898 + 4.1) * 43758.5453; return h - Math.floor(h) < 1 / 6; }));
   const fr = new THREE.Frustum(), M = new THREE.Matrix4(), box = new THREE.Box3(), close = q.detail ? 13 : 8, was = new Int8Array(K * K).fill(-1), now = new Int8Array(K * K), wrap = (v: number) => ((v % side) + side) % side - side / 2;
   return (cam: THREE.Camera) => {
     const c = center.value; fr.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let same = true;

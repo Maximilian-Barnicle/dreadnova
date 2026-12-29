@@ -2,13 +2,13 @@
 export const TITLE = 'DREADNOVA';
 
 export const MOVE = {
-  gravity: 26, fallMul: 1.35, cutMul: 2.3, maxFall: 42,
+  gravity: 22, fallMul: 1.18, cutMul: 2.3, maxFall: 42, float: .55,
   walk: 3.2, run: 7.6, sprint: 10.8, crouch: 3.0, prone: 1.5, swim: 5,
-  fpWalk: 3.4, fpRun: 6.4, fpCrouch: 2.8, fpJump: 8.2,
+  fpWalk: 3.4, fpRun: 6.4, fpCrouch: 2.8, fpJump: 8.8,
   accel: 62, decel: 48, airAccel: 24, turn: 14,
-  jumps: [9.6, 11.2, 13.4],           // first, second and third jump of a chain
+  jumps: [10.2, 12, 14.2],           // first, second and third jump of a chain
   chainWindow: 0.3, coyote: 0.13, buffer: 0.15,
-  flipUp: 13.8, flipRunUp: 11.2, longUp: 8.2, longSpeed: 14.5,
+  flipUp: 14.6, flipRunUp: 12, longUp: 8.6, longSpeed: 14.5,
   diveSpeed: 13, diveUp: 4.6, rollSpeed: 10.5, rollTime: 0.55,
   slideBoost: 3, slideFriction: 5.2, slideMax: 25, slideMin: 2.8,
   wallFall: 2.8, wallOut: 8.8, wallUp: 11, hardLand: 21,

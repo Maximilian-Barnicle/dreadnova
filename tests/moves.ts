@@ -17,8 +17,8 @@ at(6, surface(6, 44) + .3, 44); ok('stands on the ground', me.grounded && Math.a
 let r = run(1.2, (t, i) => { i.mx = 1; }); ok('run speed', r.sp > 7.2 && r.sp < 8.2, f(r.sp));
 r = run(1.2, (t, i) => { i.mx = -1; i.sprint = true; }); ok('sprint speed', r.sp > 10 && r.sp < 11.2, f(r.sp));
 const flat = () => at(-14, surface(-14, 8) + .3, 8, -Math.PI / 2);
-flat(); r = run(1.2, (t, i) => { i.jump = press(t, 0); i.jumpHeld = true; }); ok('full jump height', r.top > 1.4 && r.top < 2.1, f(r.top));
-flat(); r = run(1.2, (t, i) => { i.jump = press(t, 0); i.jumpHeld = t < .05; }); ok('short tap jumps lower', r.top < 1.25, f(r.top));
+flat(); r = run(1.2, (t, i) => { i.jump = press(t, 0); i.jumpHeld = true; }); ok('full jump height', r.top > 2.1 && r.top < 2.8, f(r.top));
+flat(); r = run(1.2, (t, i) => { i.jump = press(t, 0); i.jumpHeld = t < .05; }); ok('short tap jumps lower', r.top < 1.5, f(r.top));
 flat(); { let g = false, n = 0; r = run(3.4, (t, i) => { i.mz = -1; i.sprint = true; i.jumpHeld = true; if (t > .3 && me.grounded && (!g || !n) && n < 3) { i.jump = true; n++; } g = me.grounded; }); ok('triple jump chain', ['jump', 'double', 'triple'].every(m => r.moves.includes(m)), r.moves.join(',') + ' top ' + f(r.top)); }
 flat(); r = run(1.6, (t, i) => { i.crouch = press(t, 0); i.crouchHeld = t < .3; i.jump = press(t, .2); i.jumpHeld = true; }); ok('crouch jump = back somersault', r.moves.includes('backflip') && r.top > 2.8, f(r.top) + ' ' + r.moves);
 flat(); r = run(2, (t, i) => { i.mz = -1; i.crouch = press(t, .6); i.crouchHeld = t > .6 && t < .9; i.jump = press(t, .75); i.jumpHeld = true; }); ok('slide into long jump', r.moves.includes('slide') && r.moves.includes('long') && r.sp > 13, r.moves + ' ' + f(r.sp));

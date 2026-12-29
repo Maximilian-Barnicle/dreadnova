@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, float, positionWorld, cameraPosition, texture, mix, smoothstep, clamp, asin, atan, pow, exp, max, dot, fog, uniform } from './tsl';
+import { Fn, vec2, vec3, float, positionWorld, cameraPosition, texture, mix, smoothstep, clamp, asin, atan, pow, exp, max, dot, fog, uniform, time } from './tsl';
 import info from '../../public/tex/sky.json';
 
 const TURN = 2.05;                      // turns the photographed sky so the sun lights the mountain from the side
@@ -9,6 +9,9 @@ export const HAZE = new THREE.Color(.50, .63, .80);
 
 /** 0 = clear day, 1 = the smoky, copper light around a fight */
 export const drama = uniform(0);
+/** the Dreadnova: a star that should not be there by day. It grows with every guardian you beat. 0..1 */
+export const nova = uniform(.12); export const NOVA = new THREE.Vector3(.52, .36, -.69).normalize(); const nr = new THREE.Vector3(0, 1, 0).cross(NOVA).normalize(), nu = NOVA.clone().cross(nr);
+const star = (d: any) => { const x = dot(d, vec3(nr.x, nr.y, nr.z)), y = dot(d, vec3(nu.x, nu.y, nu.z)), f = smoothstep(.5, .8, dot(d, vec3(NOVA.x, NOVA.y, NOVA.z))), r = vec2(x, y).length().div(nova.mul(.055).add(.0065)).toVar(), beat = time.mul(.7).sin().mul(.06).add(1); const core = smoothstep(1, .45, r), halo = exp(r.mul(-.55)).mul(.55), ray = (p: any, q: any) => exp(p.abs().mul(-190)).mul(exp(q.abs().mul(float(-26).div(nova.mul(3).add(1))))).mul(.8); return mix(vec3(.55, .35, 1.25), vec3(.75, 1.05, 1.9), halo).mul(halo.mul(beat)).add(vec3(2.6, 2.5, 3.1).mul(core)).add(vec3(.8, .75, 1.5).mul(ray(x, y).add(ray(y, x)))).mul(f); };
 let tex: THREE.Texture;
 export async function loadSky(load: (u: string) => Promise<THREE.Texture>) { tex = await load('tex/sky.webp'); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; }
 
@@ -25,7 +28,7 @@ const moody = (d: any) => { const c = skyColor(d).toVar(), l = dot(c, vec3(.25, 
 
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(vec3(.20, .24, .25), moody(d), smoothstep(-.12, .0, d.y)); })();
+  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(vec3(.20, .24, .25), moody(d).add(star(d)), smoothstep(-.12, .0, d.y)); })();
   const s = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 24), m); s.frustumCulled = false; s.renderOrder = -10; scene.add(s);
   // surroundings for reflections and soft light come from the same sky
   const env = new THREE.Scene(), me = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }); me.colorNode = Fn(() => { const d = positionWorld.normalize(); return mix(mix(vec3(.16, .19, .13), vec3(.12, .10, .085), drama), moody(d), smoothstep(-.12, .02, d.y)); })();

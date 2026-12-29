@@ -53,7 +53,7 @@ export class Sound {
     b.g.gain.setTargetAtTime(g, t, .12); b.s.playbackRate.setTargetAtTime(rate, t, .1); if (lp) b.f.frequency.setTargetAtTime(lp, t, .15); if (g < .001 && b.g.gain.value < .0015) { try { b.s.stop(t + .5); } catch { /* already stopped */ } this.beds.delete(n); }
   }
   // ---- what the game calls ----
-  shot(kind: string, hand: number) { const pan = hand ? .22 : -.22; if (kind === 'third') this.play('shot3', { pan, bus: 'weapon', wet: .1 }); else if (kind === 'charge') this.play('charged', { pan: pan * .5, bus: 'weapon', wet: .3, duck: 5 }); else if (kind === 'bounce') this.play('bounce', { pan, bus: 'weapon', wet: .16, duck: 1.5 }); else this.play('shot', { pan, bus: 'weapon', wet: .2, duck: 1.5 }); }
+  shot(kind: string, hand: number) { const pan = hand ? .22 : -.22; if (kind === 'third') this.play('shot3', { pan, bus: 'weapon', wet: .1 }); else if (kind === 'charge') this.play('charged', { pan: pan * .5, bus: 'weapon', wet: .3, duck: 7, g: 1.9 }); else if (kind === 'bounce') this.play('bounce', { pan, bus: 'weapon', wet: .16, duck: 1.5 }); else this.play('shot', { pan, bus: 'weapon', wet: .2, duck: 3, g: 1.65 }); }
   hit(target: boolean, p?: P3) { target ? this.play('hitmark', { bus: 'weapon', wet: 0 }) : this.play('hitworld', { p, bus: 'world' }); }
   blast(p: number) { this.play('charged', { g: .7 + p * .5, r: 1.1 - p * .25, bus: 'weapon', wet: .35, duck: 6 }); this.play('boom', { g: .3 + p * .6, bus: 'weapon' }); }
   break(p?: P3) { this.play('splinter', { p }); } drone(p?: P3) { this.play('dronedown', { p, big: true, wet: .3, duck: 2 }); }

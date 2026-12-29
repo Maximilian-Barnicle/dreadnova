@@ -225,6 +225,21 @@ def _(i): return S(f'Forest Birds {[1, 3, 5, 7, 9, 10][i]}.wav', 1, dur=2.4, gai
 def _(i):
     L = ['wave_01_cc0-18363__jasinski__alkaibeach.flac', 'wave_04_cc0-18363__jasinski__alkaibeach.flac', 'wave_02_cc0-11505__transitking__wavesound.flac', 'wave_02_cc0-18363__jasinski__alkaibeach.flac', 'wave_03_cc0-11505__transitking__wavesound.flac']
     return loop(M(*[(k * 1.7, S(L[k % 5], .7, gain=.8, atk=.6, fade=1.5)) for k in range(9)])[SR:], 12, 1.4)
+# ---------- under water ----------
+@snd('sunk', -19, 1, True, 'loop', 11.0)
+def _(i): return loop(M((0, S('blg_background_water_pipes_01.wav', .5, dur=12.4, gain=.5, lp=700, trim=False)) if raw('blg_background_water_pipes_01.wav').shape[0] > SR * 6.4 else (0, N(12.4, .4, 400, None, 0, .1, 4)), (0, S('park_ambience_river.wav', .30, at=8, dur=12.4, gain=.7, lp=420, trim=False)), (0, S('launch.wav', .22, at=2.0, dur=12.4, gain=.35, lp=240, trim=False)), *[(1.1 + k * 2.6, S('bubble_0%d.ogg' % (k % 3 + 1), .45 + .07 * k, gain=.16, lp=1600)) for k in range(4)]), 11, 1.3)
+@snd('vent', -20, 1, False, 'loop', 6.0)
+def _(i): return loop(M(*[(k * 3.4, S('loop_bubbles_1.ogg', .85, dur=4.4, gain=.7, atk=.5, fade=.9, trim=False)) for k in range(3)], *[(k * 5.2, S('loop_bubbles_02.ogg', .7, dur=6.4, gain=.6, atk=.7, fade=1, trim=False)) for k in range(2)])[SR:], 6, 1)
+@snd('plunge', -11, 2, True)
+def _(i): return room(M((0, S(['splash_01.ogg', 'splash_05.ogg'][i], .62, gain=.7, fade=.4)), (0, S('water_splash-01.flac', .42, gain=.8, fade=.5, lp=3000)), (.10, S('loop_bubbles_1.ogg', 1.1, dur=1.5, gain=.8, atk=.05, fade=1.1, trim=False)), (.05, T(120, 38, .7, .8)), (.2, bub(22, .9, 40 + i, .35))), 1.2, .25, 1400, 60)
+@snd('emerge', -12, 2, True)
+def _(i): return M((0, S(['splash_04.ogg', 'splash_01.ogg'][i], .9, gain=.8, fade=.4)), (.02, S('water_splash-04.flac', .8, gain=.7, fade=.3)), (.12, S('loop_rain.ogg', 1.1, at=1 + i, dur=1.2, gain=.35, atk=.08, fade=1.0, trim=False)))
+@snd('stroke', -23, 4, True)
+def _(i): return M((0, S('water_splash-0%d.flac' % [1, 4, 5, 2][i], [.34, .40, .33, .37][i], dur=.75, gain=.7, atk=.10, fade=.5, lp=900)), (.1, bub(5, .4, 60 + i, .16)))
+@snd('jetburst', -11, 2, True)
+def _(i): return room(M((0, S('swosh-19.flac', .5, gain=.6, lp=1800)), (0, S('loop_bubbles_1.ogg', 1.5, at=.4 + i, dur=.9, gain=.9, fade=.7, trim=False)), (0, T(210, 46, .4, .8)), (0, S('launch.wav', 1.2, dur=.6, gain=.5, lp=1200, fade=.4))), .9, .2, 1500, 60)
+@snd('breathe', -18, 2, True)
+def _(i): return M((0, bub(18, .5, 80 + i, .4)), (0, S('loop_bubbles_02.ogg', 1.3, at=1 + i, dur=.7, gain=.5, atk=.05, fade=.4, trim=False)), (.05, S('breath.ogg', .9, dur=.8, gain=.35, lp=2600, fade=.3)))
 # ---------- interface ----------
 @snd('ui', -22, 3)
 def _(i): return M((0, S(f'metal_button_press{i % 2 + 1}.wav', 1.5, dur=.12, gain=.6, fade=.08)), (0, S(f'clink{i+1}.wav' if i else 'clink1_0.wav', 1.1, gain=.25)))

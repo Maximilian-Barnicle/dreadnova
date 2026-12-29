@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, texture, mix, smoothstep, max, pow, dot, time, reflect, uv, sin, fract, attribute, varying, abs, clamp, exp, uniformArray, Loop, length } from './tsl';
 import { surface, FALL, MIRROR, RIVER } from '../sim/terrain';
 import { skyColor, SUN } from './sky';
+import { murk, wet, level } from './deep';
+import * as TS from 'three/tsl'; const { If } = TS as any;
 import type { Tex } from './ground';
 
 /** rings on the water: x, z, start time, strength */
@@ -23,7 +25,11 @@ export function waterMaterial(t: Tex, clock: any) {
     const spark = pow(max(dot(r, vec3(SUN.x, SUN.y, SUN.z)), 0), 420).mul(14);
     const foamN = texture(t.rock_c, p.mul(.16).add(w.mul(.12)).add(time.mul(.006))).g, foam = smoothstep(.42, .62, foamN.add(smoothstep(.55, .0, depth).mul(.42)).add(falls.mul(.36)).sub(.04)).mul(max(smoothstep(.75, .1, depth), falls));
     const c = mix(deep, sky, f).add(vec3(1, .9, .7).mul(spark)).toVar(); c.assign(mix(c, vec3(.88, .94, .96), foam.mul(.85)));
-    return vec4(c, max(max(smoothstep(.0, .9, depth).mul(.55).add(smoothstep(1, 5, depth).mul(.42)), f), foam.mul(.9)).mul(smoothstep(0, .06, depth)));
+    const o = vec4(c, max(max(smoothstep(.0, .9, depth).mul(.55).add(smoothstep(1, 5, depth).mul(.42)), f), foam.mul(.9)).mul(smoothstep(0, .06, depth))).toVar();
+    // seen from below: a round window to the sky, around it the water mirrors its own depth
+    If(wet.greaterThan(.5), () => { const d = v.negate(), n2 = vec3(w.x.mul(.34), 1, w.y.mul(.34)).normalize(), ci = max(dot(d, n2), .001), s2 = float(1).sub(ci.mul(ci)).mul(1.769), win = smoothstep(1.0, .90, s2), t2 = d.mul(1.33).sub(n2.mul(ci.mul(1.33).sub(pow(max(float(1).sub(s2), .0001), .5)))).normalize(), sun2 = pow(max(dot(t2, vec3(SUN.x, SUN.y, SUN.z)), 0), 90).mul(5), cd = max(level.sub(cameraPosition.y), 0), back = murk(vec3(d.x, d.y.mul(-.6), d.z).normalize(), cd).mul(1.5).add(vec3(.02, .10, .11).mul(w.x.add(w.y).add(.5)));
+      o.assign(vec4(mix(back, skyColor(vec3(t2.x, max(t2.y, .03), t2.z)).mul(vec3(.80, 1.02, 1.0)).mul(1.15).add(vec3(1, .95, .8).mul(sun2)), win), 1)); });
+    return o;
   })();
   return m;
 }

@@ -1,4 +1,4 @@
-import { surface, grassAt, normalAt, chute, noise, WATER, SIZE } from './terrain';
+import { ARENA, surface, grassAt, normalAt, chute, noise, WATER, SIZE } from './terrain';
 
 export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' }
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
@@ -6,8 +6,9 @@ export interface Tree { x: number; y: number; z: number; s: number; r: number }
 
 export const START = { x: 6, z: 44, yaw: 0 };
 export const BASE = 2.1;
+export { ARENA } from './terrain';
 /** respawn happens at the nearest one that was reached; nothing is lost */
-export const checkpoints: [number, number][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [58, 20], [-40, -8], [92, -44], [84, -112], [-84, -52], [30, 60]];
+export const checkpoints: [number, number][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [58, 20], [-40, -8], [92, -44], [84, -112], [-84, -52], [30, 60], [-22, 92]];
 const blocks: Block[] = [];
 /** x, z of the centre, bottom above the meadow, width (x), height, depth (z) */
 const B = (x: number, z: number, bottom: number, w: number, h: number, d: number, r = 0, kind: Block['kind'] = 'stone') => blocks.push({ x, z, y: BASE + bottom + h / 2, w, h, d, r, kind });
@@ -29,6 +30,8 @@ B(-3, -17, -1, 6, 4.4, 5, .08); B(-7.4, -21, -1, 6, 7.4, 5, -.05); B(-1.2, -23.4
 B(9.3, -31, -1, 9, 15.6, 9, .0); B(5.4, -34.9, 14.6, 1.2, 3.4, 1.2); B(13.2, -34.9, 14.6, 1.2, 2.2, 1.2); B(5.4, -27.1, 14.6, 1.2, 1.4, 1.2); B(13.2, -27.1, 14.6, 1.2, 4.2, 1.2);
 // balance beams
 B(-4.6, 2, 2.4, .5, .4, 12, .5, 'wood'); B(-1.8, 7.0, -1, 1.4, 3.8, 1.4, .3); B(-7.5, -3.2, -1, 1.4, 3.8, 1.4, .1);
+// arena of the first boss: broken pillars as cover and as steps to jump from
+for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + .5, r = 21 + (i % 3) * 3, h = [6.5, 4.2, 7.5, 5, 3.6, 7, 4.6][i], x = ARENA.x + Math.cos(a) * r, z = ARENA.z + Math.sin(a) * r, y = ARENA.y - BASE; B(x, z, y - 1, 3.0, h + 1, 2.4, -a); if (i % 2) B(x + Math.cos(a + 1.4) * 3.6, z + Math.sin(a + 1.4) * 3.6, y - 1, 2.6, 2.9, 2.2, -a + .3); }
 export { blocks };
 
 function rng(seed: number) { let s = seed; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; let t = s ^ (s >>> 13); t = Math.imul(t, 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }; }
@@ -46,7 +49,7 @@ export const drones: { x: number; y: number; z: number; ax: number; ay: number; 
 
 export const rocks: Rock[] = [], trees: Tree[] = [];
 {
-  const R = rng(77), clear = (x: number, z: number, r: number) => Math.hypot(x - 8, z + 2) > 34 + r && !(x > -6 && x < 20 && z > 26 && z < 56) && chute(x, z).d > 14 + r;
+  const R = rng(77), clear = (x: number, z: number, r: number) => Math.hypot(x - 8, z + 2) > 34 + r && !(x > -6 && x < 20 && z > 26 && z < 56) && chute(x, z).d > 14 + r && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + r;
   for (let i = 0; i < 900 && rocks.length < 130; i++) {
     const x = (R() - .5) * (SIZE - 40), z = (R() - .5) * (SIZE - 40), h = surface(x, z), ny = normalAt(x, z)[1];
     if (!clear(x, z, 2) || ny < .72 || h < WATER - 3 || h > 90) continue;

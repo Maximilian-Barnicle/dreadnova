@@ -1,0 +1,8 @@
+// renders tests/film.js: node tests/film.mjs outdir quality w h fps [every nth picture only, for a preview] [from second] [to second]
+import { chromium } from 'playwright-core'; import fs from 'node:fs';
+const [, , dir, q, w, h, fps, nth = 1, from = 0, upto = 1e9] = process.argv; fs.mkdirSync(dir, { recursive: true });
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: +w, height: +h } }); p.on('pageerror', e => console.log('ERR', e.message));
+await p.addInitScript(q => localStorage.setItem('mt-settings', JSON.stringify({ quality: q })), q); await p.goto((process.env.BASE ?? 'http://localhost:5199/') + '?webgl'); await p.waitForFunction('window.ready', null, { timeout: 120000 }); await p.evaluate('G.clothe()'); await p.addStyleTag({ content: '#menu,#hint,#trick,#goal,#fps{display:none!important}*{transition:none!important}' });
+await p.evaluate(fs.readFileSync(new URL('./film.js', import.meta.url), 'utf8')); const len = await p.evaluate('LEN'), n = Math.floor(len * fps); let done = 0; console.log('seconds', len, 'pictures', n);
+for (let i = 0; i < n; i++) { const to = Math.round((i + 1) * 60 / fps); await p.evaluate(`{const o=${done}/60;G.run(${(to - done) / 60},t=>F(o+t))}`); done = to; if (i % nth || i < from * fps - .01) continue; if (i >= upto * fps - .01) break; await p.evaluate('G.draw()'); await p.screenshot({ path: `${dir}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 93 }); }
+fs.writeFileSync(`${dir}/log.json`, JSON.stringify(await p.evaluate('LOG'))); console.log('done'); await b.close();

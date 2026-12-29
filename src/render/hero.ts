@@ -3,7 +3,7 @@ import type { Player } from '../sim/player';
 import { wrap } from '../sim/player';
 import type { Guns } from '../sim/guns';
 import { MOVE } from '../config';
-import { suitParts, stir, helmet } from './suit';
+import { suitParts, stir, helmet, worn } from './suit';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
 interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; fingers: { b: THREE.Bone; q: THREE.Quaternion }[] }
@@ -26,11 +26,11 @@ export class Hero {
       const M = new THREE.Matrix4().makeBasis(fr.clone().cross(f.clone().negate()).normalize(), fr, f.clone().negate()), G = Qn().setFromRotationMatrix(M), H = hand.getWorldQuaternion(Qn()), off = H.clone().invert().multiply(G), hs = hand.getWorldScale(V()).x;
       const gp = ph.clone().addScaledVector(f, .088).addScaledVector(V().set(0, -1, 0), .022).addScaledVector(fr, -.012), grip = gp.sub(ph).applyQuaternion(H.clone().invert());
       const g = gun.clone(true); g.traverse(o => { (o as THREE.Mesh).castShadow = true; o.frustumCulled = false; }); const holder = new THREE.Group(); holder.quaternion.copy(off); holder.position.copy(grip).divideScalar(hs); holder.scale.setScalar(1 / hs); g.position.set(0, .012, 0); holder.add(g); const tip = new THREE.Object3D(); tip.position.set(0, .078, -.30); holder.add(tip); hand.add(holder);
-      const fingers: Arm['fingers'] = []; for (const t of grab.tracks) { const [bn, prop] = t.name.split('.'); if (prop === 'quaternion' && /^(index|middle|ring|pinky|thumb)/.test(bn) && bn.endsWith('_' + n)) fingers.push({ b: this.bones[bn], q: Qn().fromArray(Array.from(t.values).slice(0, 4)) }); }
+      const fingers: Arm['fingers'] = []; for (const t of grab.tracks) { const [bn, prop] = t.name.split('.'); if (prop === 'quaternion' && /^(index|middle|ring|pinky|thumb)/.test(bn) && bn.endsWith('_r')) { const q = Qn().fromArray(Array.from(t.values).slice(0, 4)); if (s > 0) { q.y *= -1; q.z *= -1; } fingers.push({ b: this.bones[bn.slice(0, -1) + n], q }); } }   // the clip only closes the right hand well, so the left one mirrors it
       this.arms.push({ s, up, lo, hand, a: pu.distanceTo(pl), b: pl.distanceTo(ph), gun: holder, off, grip, tip, w: 0, fingers });
     }
     let cloth: THREE.Material | null = null; this.model.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'scarf') cloth = m; });
-    for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) { const o = i * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
+    for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 15), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 15), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
     this.play('idle', 0);
   }
   private play(k: string, fade = .14, speed = 1) { const a = this.act[k]; a.timeScale = speed; if (k === this.cur) return; const old = this.act[this.cur]; a.reset(); a.timeScale = speed; a.play(); if (old) { old.fadeOut(fade); a.fadeIn(fade); } this.cur = k; }
@@ -49,7 +49,8 @@ export class Hero {
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
     this.pick(me, dt); this.mix.update(dt); const wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
     // the helmet closes for first person, in a dive, while swimming and at high speed
-    const shut = me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
+    const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'swim' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
+    for (const A of this.arms) A.gun.visible = worn.value > .97;
     const turn = me.fp ? 30 : 16, old = this.yaw; this.yaw += wrap(me.yaw - this.yaw) * Math.min(1, turn * dt); if (fpK > .98) this.yaw = me.yaw;
     const rate = wrap(this.yaw - old) / Math.max(dt, .001), flat = me.state === 'dive' || me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' || me.state === 'swim' && me.speed > 1;
     this.lean += (clamp(rate * .035, -.22, .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);
@@ -101,7 +102,10 @@ export class Hero {
       for (let i = 1; i < n; i++) { const p = T.p[i], v = p.clone().sub(T.o[i]).multiplyScalar(Math.pow(.05, st)); T.o[i].copy(p); p.add(v); p.y -= 9 * st * st; p.x += (Math.sin(t * 5.1 + i * .9 + T.side) * .9 + .5) * st * st * i * .5; p.z += Math.cos(t * 4.3 + i * .8 + T.side * 2) * .8 * st * st * i * .5; }
       T.p[0].copy(a); const c = base.clone().addScaledVector(up, -.10).addScaledVector(out, .06);
       for (let k = 0; k < 5; k++) for (let i = 1; i < n; i++) { const p = T.p[i], q2 = T.p[i - 1], d = p.clone().sub(q2), l = d.length() || 1; d.multiplyScalar((l - L) / l); i === 1 ? p.sub(d) : (p.addScaledVector(d, -.5), q2.addScaledVector(d, .5)); const e = p.clone().sub(c), el = e.length(); if (el < .29) p.addScaledVector(e, (.29 - el) / (el || 1)); T.p[0].copy(a); }
-      const P = T.mesh.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < n; i++) { const w = .036 + .02 * i / n, tw = Math.sin(t * 3 + i * .7) * .25, r = right.clone().addScaledVector(back, tw).normalize(); P.setXYZ(i * 2, T.p[i].x - r.x * w, T.p[i].y - r.y * w, T.p[i].z - r.z * w); P.setXYZ(i * 2 + 1, T.p[i].x + r.x * w, T.p[i].y + r.y * w, T.p[i].z + r.z * w); } P.needsUpdate = true; T.mesh.geometry.computeVertexNormals();
+      const P = T.mesh.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < n; i++) {   // five points across: soft folds that travel down the cloth, and an end cut at a slant
+        const f = i / (n - 1), w = .030 + .036 * Math.sin(Math.min(1, f * 1.25) * 1.57), tw = Math.sin(t * 3 + i * .7) * .25, r = right.clone().addScaledVector(back, tw).normalize(), d = T.p[Math.min(n - 1, i + 1)].clone().sub(T.p[Math.max(0, i - 1)]).normalize(), nn = V().crossVectors(d, r).normalize();
+        for (let k = 0; k < 5; k++) { const u = k / 2 - 1, fold = Math.cos(u * 4.2 + i * .55 + t * 2.1) * .013 * (.5 + f), slant = f === 1 ? (T.side ? u : -u) * .045 - Math.abs(Math.sin(k * 2.2)) * .012 : 0; P.setXYZ(i * 5 + k, T.p[i].x + r.x * w * u + nn.x * fold + d.x * slant, T.p[i].y + r.y * w * u + nn.y * fold + d.y * slant, T.p[i].z + r.z * w * u + nn.z * fold + d.z * slant); }
+      } P.needsUpdate = true; T.mesh.geometry.computeVertexNormals();
     }
   }
 }

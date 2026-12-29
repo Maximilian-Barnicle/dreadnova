@@ -15,6 +15,19 @@ npm test           # automatic tests of movement and boss fights
 
 Add `?webgl` to the address to use WebGL 2 instead of WebGPU.
 
+## The first fight
+
+Colossus Nine never relies on one big hit. He sends 96 missiles that each think for themselves, a ring of scrap, burning saw wheels, a bloom of plasma and a net of light. Every attack has several answers:
+
+| Answer | How |
+|---|---|
+| Nuvok shield | Hold `Q` (right mouse or left trigger in third person, the Nuvok button on touch). What sticks in it flies back when you let go |
+| Throw back | Raise the shield at the last moment |
+| Perfect dodge | Roll or dash when the missiles are close |
+| White bar | Empty it and he falls, then his core lies open |
+
+His final blow, The Eight Before Me, kills at once unless you stand in the light of Number Four, shoot out the three golden suns, or throw it back.
+
 ## Where things are
 
 | Folder | What it holds |

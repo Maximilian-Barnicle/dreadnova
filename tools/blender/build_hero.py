@@ -76,7 +76,7 @@ parts.append(region(jac,'Jacket','suit',jac_in,9,.012))
 parts.append(region(lambda co,b:b in('thigh_l','thigh_r','calf_l','calf_r','pelvis') and .27<co.z<1.02,'Pants','suit',
     lambda co:.009,7,.01))
 parts.append(region(lambda co,b:(b.startswith(('foot','ball','calf'))) and co.z<.335,'Boots','suit',lambda co:.010,26,0))
-parts.append(region(lambda co,b:abs(co.x)>.585 and not b.startswith('upper'),'Gloves','suit',lambda co:.0045+.009*max(0,min(1,(.72-abs(co.x))/.06)),1,.004))
+parts.append(region(lambda co,b:abs(co.x)>.585 and not b.startswith('upper'),'Gloves','suit',lambda co:.0012+.009*max(0,min(1,(.72-abs(co.x))/.06)),1,.004))
 # trim bands: cuffs and jacket hem
 0 and parts.append(region(lambda co,b:.628<abs(co.x)<.676 and b.startswith(('lower','hand')),'Cuffs','dark',.026,3,.008))
 
@@ -144,7 +144,7 @@ def plate(name,m,bones,cuts,off,thick=.012,smooth=10,keep=None,src=None,flare=No
             near=[e.other_vert(v) for e in v.link_edges if e.other_vert(v) in cen]
             if near: v.co-=cen[near[0]]*thick
         bm.normal_update()
-        for e in bm.edges: e.smooth=not(len(e.link_faces)==2 and e.calc_face_angle(0)>.45)
+        for e in bm.edges: e.smooth=not(len(e.link_faces)==2 and e.calc_face_angle(0)>(1.0 if name.startswith('Forearm') else .45))
     bm.to_mesh(o.data); bm.free()
     for p in o.data.polygons: p.use_smooth=True
     parts.append(o); return o
@@ -193,6 +193,42 @@ for i,(zt,zb) in enumerate(((1.232,1.178),(1.170,1.116),(1.108,1.054))):
 plate('Cod','armor',('pelvis','thigh'),[X(.058),Xi(-.058),Zt(1.010),Zb(.860),Yb(-.01)],.024,.014,14)
 plate('Seat','armor',('pelvis','thigh'),[X(.13),Xi(-.13),Zt(1.000),Zb(.880),Yf(.085)],.028,.014,14)
 plate('Back','armor',SP,[X(.165),Xi(-.165),Yf(.075),Zt(1.480),Zb(1.150)],.036,.020,14)
+# gauntlets: a shell over every finger joint, knuckle guard, plate on the back of the hand, wrist collar
+def joint(n): return arm.matrix_world@arm.data.bones[n].head_local
+def shell(bm,a,b,up,r0,r1,th,span=1.75,ridge=0.0,ext=0.0,n=9):
+    d=(b-a); L=d.length; d.normalize(); up=(up-d*up.dot(d)).normalized(); sd=d.cross(up); a=a-d*ext; L+=ext; rows=[]
+    prof=[(0,0,1),(.0,1,1),(.22,1.0+ridge,1),(.40,1,1),(.82,1,1),(1.0,.72,1),(1.0,0,1)]
+    for t,k,_ in prof:
+        r=r0+(r1-r0)*t; row=[]
+        for i in range(n):
+            q=(i/(n-1)-.5)*2*span; f=1-.0*abs(q); flat=1/max(abs(math.cos(q)),abs(math.sin(q)),.80); rr=(r+th*k)*min(1.10,flat); row.append(bm.verts.new(a+d*(L*t)+(up*math.cos(q)+sd*math.sin(q))*rr))
+        rows.append(row)
+    for i in range(len(rows)-1):
+        for j in range(n-1): bm.faces.new((rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j]))
+    for e in(0,n-1): bm.faces.new([r[e] for r in rows])
+for s in(-1,1):
+    sd='_l' if s>0 else '_r'; Z_=Vector((0,0,1)); X_=Vector((s,0,0))
+    for fi,(f,r) in enumerate((('index',.0128),('middle',.0130),('ring',.0124),('pinky',.0112),('thumb',.0142))):
+        J=[joint(f'{f}_0{k}{sd}') for k in(1,2,3)]; J.append(J[2]+(J[2]-J[1]).normalized()*(.024 if f!='pinky' else .020)); up=Z_ if f!='thumb' else (Z_*.75+Vector((0,-.65,0))).normalized()
+        for k in range(3 if f!='thumb' else 3):
+            if f=='thumb' and k==0: continue
+            a,b=J[k],J[k+1]; g=.10*(b-a); q=r*(1-.07*k); prim(f'Fin{f}{k}{sd}','armor' if k!=0 else 'armor2',f'{f}_0{k+1}{sd}',lambda bm,a=a,b=b,g=g,q=q,up=up,k=k:shell(bm,a+g*.4,b-g*1.1,up,q,q*.93,.0032,1.80 if k<2 else 1.95,.45 if k<2 else .1),0)
+        if f!='thumb': c=J[0]+(J[1]-J[0])*.50+Z_*(r+.0040); prim(f'FinLight{f}{sd}','glow',f'{f}_01{sd}',box(c,(.010,.0030,.0022)),.0006,1)
+    W=joint('hand'+sd); K=[joint(f'{f}_01{sd}') for f in('index','middle','ring','pinky')]; mid=sum(K,Vector())/4; ys=[k.y for k in K]; y0,y1=min(ys)-.014,max(ys)+.014; top=max(k.z for k in K)
+    def back(bm,W=W,mid=mid,y0=y0,y1=y1,s=s,h0=.019,h1=.0275,inset=0.0,x0=.22,x1=.93):
+        xs=[W.x+(mid.x-W.x)*t for t in(x0,x0+.06,.55,x1-.05,x1)]; hh=[h0*.4,h0,h1,h1*.95,h1*.45]; rows=[]
+        for x,h in zip(xs,hh):
+            t=(x-W.x)/(mid.x-W.x); cy=W.y+((y0+y1)/2-W.y)*t; hw=(.030+((y1-y0)/2-.030)*t)*(1-inset); z=W.z+(mid.z-W.z)*t; row=[]
+            for u,v in((-1,-.55),(-1,.35),(-.72,.86),(-.25,1),(.25,1),(.72,.86),(1,.35),(1,-.55)): row.append(bm.verts.new((x,cy+u*hw,z+v*h)))
+            rows.append(row)
+        for i in range(4):
+            for j in range(7): bm.faces.new((rows[i][j],rows[i][j+1],rows[i+1][j+1],rows[i+1][j]))
+        bm.faces.new(rows[0]); bm.faces.new(rows[-1]); 
+    prim('HandPlate'+sd,'armor','hand'+sd,back,.0022,2); prim('HandTop'+sd,'armor2','hand'+sd,lambda bm,b=back:b(bm,h0=.025,h1=.0325,inset=.36,x0=.34,x1=.80),.002,2)
+    hx=lambda t:W.x+(mid.x-W.x)*t
+    prim('HandGlow'+sd,'glow','hand'+sd,box((hx(.57),W.y+((y0+y1)/2-W.y)*.57,W.z+(mid.z-W.z)*.57+.0330),(.030,.0055,.0024)),.0008,1)
+    for f,k in zip('abcd',K): prim('Knuckle'+f+sd,'armor2','hand'+sd,box((k.x-s*.004,k.y,k.z+.0165),(.023,.0185,.012),(0,s*.25,0)),.0035,2)
+    prim('Wrist'+sd,'armor2','lowerarm'+sd,lambda bm,W=W,s=s:(ring(.0335,.0285,0,.0075,.044,0,0,0,32)(bm),bmesh.ops.transform(bm,matrix=Matrix.Translation(W+Vector((s*-.012,0,0)))@Matrix.Rotation(math.pi/2,4,'Y')@Matrix.Rotation(math.pi/2,4,'Z'),verts=bm.verts)),.0025,2)
 prim('Belt','armor2','pelvis',ring(.166,.124,1.030,.022,.044,.022),.005)
 prim('Collar','armor','spine_03',ring(.112,.118,1.482,.018,.045,.040,0,0,40,.022),.006,2)
 # the buddy's core sits in a deep ring in the middle of the chest

@@ -1,0 +1,17 @@
+// the boss film: one directed fight; F(t) is called before every step of the game
+(() => {
+  const g = G, b = g.boss, me = g.me, K = g.inp.stick, H = g.inp.touchHeld, O = g.inp.once, X = 451, Z = -42; let cur = '', t0 = 0, yaw = Math.PI, pit = 0, sh = 0; window.LOG = g.film(); b.reset(1); g.settle();
+  const go = (x, z, v = null) => { me.teleport(x, g.surface(x, z) + .1, z); if (v) { me.v.x = v[0]; me.v.z = v[1]; } }, look = (p, k = .12, up = 0) => { const e = { x: me.p.x, y: me.p.y + 1.6, z: me.p.z }, dx = p.x - e.x, dy = p.y + up - e.y, dz = p.z - e.z, a = Math.atan2(-dx, -dz), c = Math.atan2(dy, Math.hypot(dx, dz)); let d = a - yaw; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; yaw += d * k; pit += (c - pit) * k; };
+  const fight = (id, ph = 0) => { b.state = 'fight'; b.phase = ph; b.wait = 99; b.knee.R = b.knee.L = b.kneeMax; b.p.x = X; b.p.z = Z - 4; b.pose = { ...b.want }; b.begin(b.constructor.ATT.find(a => a.id === id)); }, face = (x, z) => { yaw = Math.atan2(-(b.p.x - x), -(b.p.z - z)); };
+  const S = [
+    ['walk', 4.6, () => { go(X + 2, Z - 50); yaw = Math.PI + .10; pit = .09; }, s => { K.y = s < 3.4 ? .85 : 0; yaw -= .0003; }],
+    ['wake', 5.2, () => { b.wake(); }, s => { K.y = 0; look(b.parts.torso.p, .02, 1); if (s > 4) K.y = -.6; }],
+    ['cut', 5.2, () => { go(X - 5, Z - 33); me.fp && me.setFp(false); fight('cut'); face(X - 5, Z - 33); pit = .06; }, s => { look({ x: b.p.x + 2, y: 9, z: b.p.z }, .08); K.y = s > .3 && s < 3.4 ? 1 : 0; if (Math.abs(s - 1.35) < .009) O.add('crouch'); if (s > 1.35 && s < 2.6) H.add('crouch'); }],
+    ['stomp', 3.4, () => { go(X + 9, Z - 20); fight('stomp'); face(X + 9, Z - 20); pit = .08; }, s => { look(b.parts.torso.p, .1); K.x = .8; K.y = -.3; if ([1.15, 1.6, 2.35].some(q => Math.abs(s - q) < .009)) O.add('jump'); }],
+    ['fp', 8.4, () => { go(X + 3, Z - 22); b.state = 'fight'; b.wait = 99; b.knee.R = b.kneeMax * .55; b.knee.L = b.kneeMax * .42; b.hp = b.max * .72; me.setFp(true); face(X + 3, Z - 22); pit = -.02; }, s => { const st = b.state === 'stagger', p = st ? b.parts.core.p : b.knee.L > 0 ? b.parts.kneeL.p : b.knee.R > 0 ? b.parts.kneeR.p : b.parts.core.p; look(p, .16); K.x = Math.sin(s * 1.4) * .7; K.y = .1; if (st && s > 4.2) { if (s < 7.0) H.add('charge'); } else if ((sh += 1) % 7 === 0) O.add('fire'); }],
+    ['rain', 4.9, () => { go(X - 6, Z - 26); me.setFp(false); b.hp = b.max * .5; fight('rain', 1); face(X - 6, Z - 26); pit = .16; }, s => { look({ x: b.p.x, y: 11, z: b.p.z }, .05); K.x = 1; K.y = -.1; H.add('sprint'); if (Math.abs(s - 2.5) < .009 || Math.abs(s - 3.5) < .009) O.add('jump'); }],
+    ['slam', 4.3, () => { go(X + 1, Z - 13); b.hp = b.max * .22; fight('slam', 1); face(X + 1, Z - 13); pit = .25; }, s => { look(b.parts.torso.p, .08); if (s > .9) { K.y = -1; H.add('sprint'); } if (Math.abs(s - 1.5) < .009) O.add('jump'); }],
+    ['end', 9, () => { go(X + 2, Z - 24); b.state = 'fight'; b.hp = 1; b.p.x = X; b.p.z = Z - 4; face(X + 2, Z - 24); pit = .16; }, s => { look(b.parts.torso.p, .04, -1); if (s < 3) K.y = -.5; if (Math.abs(s - .5) < .009) { g.fx.fire(b.parts.core.p, 2.6, false); b.die(); } if (s < .5 && (sh += 1) % 9 === 0) O.add('fire'); if (s > 4.4) { K.y = .5; } }],
+  ];
+  window.LEN = S.reduce((a, s) => a + s[1], 0); window.F = t => { let a = 0, i = 0; while (i < S.length - 1 && t >= a + S[i][1] - 1e-6) a += S[i++][1]; const s = S[i]; H.clear(); K.x = K.y = 0; me.safe = 1; if (cur !== s[0]) { cur = s[0]; me.stance = 'stand'; s[2](); g.settle(); } s[3](t - a); g.cam(yaw, pit); };
+})();

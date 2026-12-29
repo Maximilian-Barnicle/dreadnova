@@ -2,13 +2,13 @@
 export const TITLE = 'DREADNOVA';
 
 export const MOVE = {
-  gravity: 26, fallMul: 1.35, cutMul: 2.3, maxFall: 42,
+  gravity: 22, fallMul: 1.18, cutMul: 2.3, maxFall: 42, float: .55,
   walk: 3.2, run: 7.6, sprint: 10.8, crouch: 3.0, prone: 1.5, swim: 5,
-  fpWalk: 3.4, fpRun: 6.4, fpCrouch: 2.8, fpJump: 8.2,
+  fpWalk: 3.4, fpRun: 6.4, fpCrouch: 2.8, fpJump: 8.8,
   accel: 62, decel: 48, airAccel: 24, turn: 14,
-  jumps: [9.6, 11.2, 13.4],           // first, second and third jump of a chain
+  jumps: [10.2, 12, 14.2],           // first, second and third jump of a chain
   chainWindow: 0.3, coyote: 0.13, buffer: 0.15,
-  flipUp: 13.8, flipRunUp: 11.2, longUp: 8.2, longSpeed: 14.5,
+  flipUp: 14.6, flipRunUp: 12, longUp: 8.6, longSpeed: 14.5,
   diveSpeed: 13, diveUp: 4.6, rollSpeed: 10.5, rollTime: 0.55,
   slideBoost: 3, slideFriction: 5.2, slideMax: 25, slideMin: 2.8,
   wallFall: 2.8, wallOut: 8.8, wallUp: 11, hardLand: 21,
@@ -27,12 +27,12 @@ export const GUN = {
 export const SWITCH_TIME = 0.22;
 
 export type QualityName = 'phone' | 'low' | 'medium' | 'high' | 'ultra' | 'melt';
-export interface Quality { scale: number; shadow: number; shadowRange: number; grass: number; grassRange: number; trees: number; bloom: boolean; ao: boolean; detail: number; drops: number }
+export interface Quality { scale: number; shadow: number; shadowRange: number; cascades: number; grass: number; grassRange: number; trees: number; bloom: boolean; ao: boolean; detail: number; drops: number; reach: number; most: number; cells: number; near: number }
 export const QUALITY: Record<QualityName, Quality> = {
-  phone:  { scale: 1.0,  shadow: 1024, shadowRange: 34, grass: 13000,  grassRange: 21, trees: 0.6, bloom: false, ao: false, detail: 0, drops: 90 },
-  low:    { scale: 1.0,  shadow: 1024, shadowRange: 38, grass: 20000,  grassRange: 26, trees: 0.8, bloom: false, ao: false, detail: 0, drops: 120 },
-  medium: { scale: 1.25, shadow: 2048, shadowRange: 46, grass: 42000,  grassRange: 34, trees: 1,   bloom: true,  ao: false, detail: 1, drops: 200 },
-  high:   { scale: 1.5,  shadow: 2048, shadowRange: 60, grass: 90000,  grassRange: 48, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 320 },
-  ultra:  { scale: 2.0,  shadow: 4096, shadowRange: 80, grass: 200000, grassRange: 70, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 500 },
-  melt:   { scale: 3.0,  shadow: 8192, shadowRange: 110, grass: 600000, grassRange: 120, trees: 1, bloom: true,  ao: true,  detail: 1, drops: 900 },
+  phone:  { scale: 1.0,  shadow: 1024, shadowRange: 110, cascades: 2, grass: 13000,  grassRange: 21, trees: 0.6, bloom: false, ao: false, detail: 0, drops: 90, reach: 420, most: 3600, cells: 24, near: 1.0 },
+  low:    { scale: 1.0,  shadow: 1024, shadowRange: 130, cascades: 2, grass: 20000,  grassRange: 26, trees: 0.8, bloom: false, ao: false, detail: 0, drops: 120, reach: 520, most: 5000, cells: 32, near: 1.1 },
+  medium: { scale: 1.25, shadow: 1536, shadowRange: 160, cascades: 3, grass: 42000,  grassRange: 34, trees: 1,   bloom: true,  ao: false, detail: 1, drops: 200, reach: 850, most: 12000, cells: 48, near: 1.25 },
+  high:   { scale: 1.5,  shadow: 2048, shadowRange: 200, cascades: 3, grass: 90000,  grassRange: 48, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 320, reach: 1150, most: 20000, cells: 48, near: 1.6 },
+  ultra:  { scale: 2.0,  shadow: 3072, shadowRange: 260, cascades: 3, grass: 200000, grassRange: 70, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 500, reach: 1500, most: 34000, cells: 64, near: 2.0 },
+  melt:   { scale: 3.0,  shadow: 4096, shadowRange: 340, cascades: 3, grass: 600000, grassRange: 120, trees: 1, bloom: true,  ao: true,  detail: 1, drops: 900, reach: 2200, most: 70000, cells: 64, near: 3.0 },
 };

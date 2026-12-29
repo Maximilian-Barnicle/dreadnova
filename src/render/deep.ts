@@ -32,7 +32,7 @@ export function drown(air: any) {
 
 const R = Math.random;
 /** one small fish, looking along +z, about one unit long; colour: x = back to belly, y = fin */
-function fishShape() {
+export function fishShape() {
   const P: number[] = [], C: number[] = [], I: number[] = [], n = 9, m = 8, prof = [[.50, .010, .012, 0], [.44, .050, .045, 0], [.32, .098, .066, .004], [.16, .130, .078, .006], [-.02, .122, .070, .004], [-.18, .084, .046, 0], [-.30, .046, .024, 0], [-.37, .030, .014, 0], [-.40, .034, .008, 0]];
   prof.forEach(([z, h, w, y]) => { for (let k = 0; k < m; k++) { const a = k / m * Math.PI * 2; P.push(Math.sin(a) * w, Math.cos(a) * h + y, z); C.push(Math.cos(a) * .5 + .5, 0); } }); for (let r = 0; r < n - 1; r++) for (let k = 0; k < m; k++) { const a = r * m + k, b = r * m + (k + 1) % m; I.push(a, b, a + m, b, b + m, a + m); }
   const fin = (q: number[][]) => { const o = P.length / 3; for (const [x, y, z] of q) { P.push(x, y, z); C.push(.5, 1); } for (let k = 1; k < q.length - 1; k++) I.push(o, o + k, o + k + 1); };

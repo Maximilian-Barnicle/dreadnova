@@ -32,7 +32,7 @@ export class Sound {
     if (this.buf.has(n) || this.busy.has(n) || !this.raw?.[n]) return; this.busy.add(n); const L: AudioBuffer[] = [];
     for (const d of this.raw[n].d) { const s = atob(d), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); L.push(await this.c!.decodeAudioData(a.buffer)); } this.buf.set(n, L); this.busy.delete(n);
   }
-  async bossReady() { if (this.raw) for (const n in this.raw) if (BOSS.test(n) && !this.buf.has(n)) await this.get(n); }
+  async bossReady(_who = 'colossus') { if (this.raw) for (const n in this.raw) if (BOSS.test(n) && !this.buf.has(n)) await this.get(n); }
   volume() { if (this.c) this.out.gain.value = settings.volume; }
   listen(p: P3, yaw: number) { Object.assign(this.ear, { x: p.x, y: p.y, z: p.z, rx: Math.cos(yaw), rz: -Math.sin(yaw) }); }
   play(name: string, o: Opt = {}) {
@@ -78,7 +78,7 @@ export class Sound {
   /** the buddy speaks only in sounds */
   buddy(mood: string, d = 0, p?: P3) { if (mood === 'note' || mood === 'deep') this.play(mood, { bus: 'ui', wet: .5, r: 2 ** (TUNE[d % 8] / 12), duck: mood === 'deep' ? 6 : 3 }); else if (mood === 'suit') this.play('suitup', { bus: 'ui', wet: .2 }); else if (mood === 'drop') this.play('b_drop', { r: 2 ** ([0, 2, 4, 7, 9][d % 5] / 12) * (d % 10 > 4 ? 2 : 1), wet: .4 }); else this.play('b_' + mood, { g: 1 / (1 + d * .02), lp: d > 20 ? 9000 / (1 + d * .02) : 0, p, wet: .3 + Math.min(.6, d * .01), bus: 'ui' }); }
   /** every frame: wind, water, birds, slide, charge */
-  update(w: { speed: number; high: number; fall: number; sea: number; river: number; forest: number; slide: number; charge: number; boss: number; swarm?: number; saw?: number; dt: number }) {
+  update(w: { speed: number; high: number; fall: number; sea: number; river: number; forest: number; slide: number; charge: number; boss: number; swarm?: number; saw?: number; wet?: boolean; dt: number }) {
     if (!this.c || !this.raw) return; const wetNow = this.sink > 0; if (wetNow !== this.down) { this.down = wetNow; const t = this.now; this.lid.frequency.setTargetAtTime(wetNow ? 620 : 21000, t, wetNow ? .03 : .06); this.lidM.frequency.setTargetAtTime(wetNow ? 1500 : 21000, t, .05); }
     this.bed('sunk', wetNow ? .9 + Math.min(.5, this.sink / 60) : 0, 1 - Math.min(.25, this.sink / 200), 0, 0, true); this.bed('vent', wetNow ? Math.max(0, 1 - this.ventAt / 22) ** 2 : 0, 1, 0, 0, true); const q = (1 - w.boss * .75) * (wetNow ? .25 : 1); this.bed('wind', (.35 + w.high * .5) * q, .95 + w.high * .2, 900 + w.high * 3000 + w.speed * 120); this.bed('gust', Math.min(1.1, Math.max(0, w.speed - 8) * .065), .85 + w.speed * .018, 700 + w.speed * 260); this.bed('waterfall', w.fall * 1.1, 1, 1200 + w.fall * 9000); this.bed('river', w.river * q * .9, 1, 9000); this.bed('sea', w.sea * q, 1, 1500 + w.sea * 9000, .1); this.bed('forest', w.forest * q * .7, 1, 0, .15);
     this.bed('slide', w.slide * 1.2, .8 + w.slide * .5); this.bed('chargeloop', w.charge > 0 ? .5 + w.charge : 0, .7 + w.charge * .9); this.bed('swarm', (w.swarm ?? 0) * 1.5, .85 + (w.swarm ?? 0) * .35, 0, .15); this.bed('sawloop', (w.saw ?? 0) ** 2 * 1.3, .9 + (w.saw ?? 0) * .3, 0, .15); this.bed('machine', w.boss * .9, .9 + w.boss * .15, 0, .2);

@@ -33,14 +33,17 @@ const UA = 2.75, FA = 2.85, TH = 3.1, SH = 3.1;
 interface Pose { h: number; lean: number; twist: number; roll: number; hx: number; hy: number; handR: V3; handL: V3; open: number }
 const REST = (): Pose => ({ h: 6.35, lean: -.20, twist: 0, roll: 0, hx: 0, hy: 0, handR: v3(3.7, 3.7, -1.7), handL: v3(-3.7, 3.7, -1.7), open: 0 });
 
+/** what makes one guardian different from the others */
+export interface Kit { name: string; names: readonly string[]; box: Record<string, [number, number, number, number, number, number]>; arena: { x: number; y: number; z: number; r: number }; roar(): Attack; doom(): Attack; attacks(): Attack[] }
+const NINE: Kit = { name: 'COLOSSUS NINE', names: PARTS, box: BOX as Kit['box'], arena: ARENA, roar: () => ROAR, doom: () => DOOM, attacks: () => ATTACKS };
 export class Colossus {
-  static ATT: Attack[] = []; name = 'COLOSSUS NINE'; state: 'sleep' | 'wake' | 'fight' | 'stagger' | 'dead' | 'gone' = 'sleep'; t = 0; rank = 1; phase = 0; hp = 1; max = 1; knee = { R: 1, L: 1 }; kneeMax = 1; best = 0;
+  static ATT: Attack[] = []; name: string; arena: Kit['arena']; foes: { p: V3; r: number; hp: number; hit: number }[] = []; state: 'sleep' | 'wake' | 'fight' | 'stagger' | 'dead' | 'gone' = 'sleep'; t = 0; rank = 1; phase = 0; hp = 1; max = 1; knee = { R: 1, L: 1 }; kneeMax = 1; best = 0;
   p = v3(ARENA.x, 0, ARENA.z - 8); yaw = Math.PI; sway = { h: 0, lean: 0, twist: 0, roll: 0, hx: 0, hy: 0 }; pose = REST(); want = REST(); beams: Beam[] = []; rings: Ring[] = []; marks: Mark[] = []; dome: { p: V3; R: number; warn: number } | null = null;
-  parts = {} as Record<PartName, { p: V3; q: Q; hit: number }>; bodies = {} as Record<string, { b: RAPIER.RigidBody; c: RAPIER.Collider }>; atk: Attack | null = null; at = 0; private wait = 1; private last = ''; private cools: Record<string, number> = {};
-  foot = { R: { p: v3(), from: v3(), to: v3(), t: 1 }, L: { p: v3(), from: v3(), to: v3(), t: 1 } }; private rate = 6; walk = v3(); aim = v3(); mem: Record<string, any> = {}; hurtT = 0; private away = 0; stats: Record<string, number> = {};
-  /** what flies on its own; the white bar: empty = he falls and lies open; the final blow */ swarm: Swarm; poise = 1; suns: Sun[] = []; ghosts: Ghost[] = []; final: { t: number; T: number; x: number; z: number; fire: number; gap: number } | null = null; private next: Attack | null = null; private recent: [number, number][] = [];
-  constructor(public w: World, public me: Player) {
-    for (const n of PARTS) { this.parts[n] = { p: v3(), q: { x: 0, y: 0, z: 0, w: 1 }, hit: 0 }; const s = BOX[n]; if (!s) continue; const b = w.w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()), c = w.w.createCollider(RAPIER.ColliderDesc.cuboid(s[0], s[1], s[2]).setTranslation(s[3], s[4], s[5]).setCollisionGroups(G_BOSS), b); this.bodies[n] = { b, c }; w.own(c, { boss: this, part: n }); }
+  parts = {} as Record<string, { p: V3; q: Q; hit: number }>; bodies = {} as Record<string, { b: RAPIER.RigidBody; c: RAPIER.Collider }>; atk: Attack | null = null; at = 0; protected wait = 1; protected last = ''; protected cools: Record<string, number> = {};
+  foot = { R: { p: v3(), from: v3(), to: v3(), t: 1 }, L: { p: v3(), from: v3(), to: v3(), t: 1 } }; private rate = 6; walk = v3(); aim = v3(); mem: Record<string, any> = {}; hurtT = 0; protected away = 0; stats: Record<string, number> = {};
+  /** what flies on its own; the white bar: empty = he falls and lies open; the final blow */ swarm: Swarm; poise = 1; suns: Sun[] = []; ghosts: Ghost[] = []; final: { t: number; T: number; x: number; z: number; fire: number; gap: number } | null = null; protected next: Attack | null = null; protected recent: [number, number][] = [];
+  constructor(public w: World, public me: Player, public kit: Kit = NINE) {
+    this.name = kit.name; this.arena = kit.arena; for (const n of kit.names) { this.parts[n] = { p: v3(), q: { x: 0, y: 0, z: 0, w: 1 }, hit: 0 }; const s = kit.box[n]; if (!s) continue; const b = w.w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()), c = w.w.createCollider(RAPIER.ColliderDesc.cuboid(s[0], s[1], s[2]).setTranslation(s[3], s[4], s[5]).setCollisionGroups(G_BOSS), b); this.bodies[n] = { b, c }; w.own(c, { boss: this, part: n as PartName }); }
     this.swarm = new Swarm(w, me, this); w.boss = this; this.reset(1);
   }
   get active() { return this.state !== 'sleep' && this.state !== 'gone'; }
@@ -70,19 +73,19 @@ export class Colossus {
     if (kn && this.knee[kn] > 0) { this.knee[kn] -= dmg; if (this.knee[kn] <= 0) { this.w.emit({ t: 'bossbreak', p: { ...this.parts[part].p } }); this.stagger(kn); } }
     if (level) this.shake(d / 8200); this.phases(); return level;
   }
-  private phases() {
+  protected phases() {
     const ph = this.hp <= 0 ? 3 : this.hp < this.max * .34 ? 2 : this.hp < this.max * .67 ? 1 : 0; if (this.state === 'dead' || this.state === 'gone') return;
-    if (ph === 3) this.die(); else if (ph > this.phase) { this.phase = ph; if (ph === 2) this.next = DOOM; this.w.emit({ t: 'bossphase', n: ph }); if (this.state === 'fight' && !this.final) this.begin(ROAR); }
+    if (ph === 3) this.die(); else if (ph > this.phase) { this.phase = ph; if (ph === 2) this.next = this.kit.doom(); this.w.emit({ t: 'bossphase', n: ph }); if (this.state === 'fight' && !this.final) this.begin(this.kit.roar()); }
   }
   /** his own weapons thrown back at him: always count, wherever they land */
   wound(d: number, at: V3) { if (this.state !== 'fight' && this.state !== 'stagger') return; this.hp -= d; this.hurtT = .12; this.w.emit({ t: 'armor', p: { ...at }, level: 1 }); this.shake(d / 1500); this.phases(); }
   /** takes from the white bar; when it is empty he falls */
   shake(k: number) { if (this.state !== 'fight' || this.final || this.hp <= 0) return; this.poise -= k; if (this.poise <= 0) { this.poise = 1; this.w.emit({ t: 'bossfall' }); this.stagger(Math.random() < .5 ? 'R' : 'L'); } }
   wake() { if (this.state !== 'sleep') return; this.state = 'wake'; this.t = 0; this.w.emit({ t: 'bosswake' }); }
-  private stagger(s: 'R' | 'L') { this.state = 'stagger'; this.t = 0; this.mem = { s }; this.clear(); this.swarm.scatter(); }
-  private clear() { this.atk = null; this.beams = []; this.marks = this.marks.filter(m => m.kind === 'rocket'); this.dome = null; }
-  private endFinal() { this.final = null; this.suns = []; this.ghosts = []; }
-  private die() { this.endFinal(); this.swarm.scatter(); this.hp = 0; this.state = 'dead'; this.t = 0; this.clear(); this.marks = []; this.rings = []; this.best = Math.max(this.best, this.rank); this.w.emit({ t: 'bossdead', rank: this.rank }); }
+  protected stagger(s: 'R' | 'L') { this.state = 'stagger'; this.t = 0; this.mem = { s }; this.clear(); this.swarm.scatter(); }
+  protected clear() { this.atk = null; this.beams = []; this.marks = this.marks.filter(m => m.kind === 'rocket'); this.dome = null; }
+  protected endFinal() { this.final = null; this.suns = []; this.ghosts = []; }
+  protected die() { this.endFinal(); this.swarm.scatter(); this.hp = 0; this.state = 'dead'; this.t = 0; this.clear(); this.marks = []; this.rings = []; this.best = Math.max(this.best, this.rank); this.w.emit({ t: 'bossdead', rank: this.rank }); }
 
   // ---- damage out
   private hurt(d: number, from: V3, why: string) { this.strike(d, from, why); }
@@ -92,7 +95,7 @@ export class Colossus {
     if (this.me.hurt(d, from)) { if (d < 30) this.recent.push([now, d]); this.stats[why] = (this.stats[why] ?? 0) + 1; this.w.emit({ t: 'hurt', d, why }); return 'hurt'; }
     if (this.me.last === 'parry') { this.swarm.turn(6.5); this.shake(d < 10 ? .05 : .16); } return this.me.last;
   }
-  private hazards() {
+  protected hazards() {
     const me = this.me, a = v3(me.p.x, me.p.y + .22, me.p.z), b = v3(me.p.x, me.p.y + Math.max(.3, me.h - .22), me.p.z), up = me.p.y - surface(me.p.x, me.p.z);
     for (const m of this.beams) if (m.hot && !(m.id !== undefined && this.mem['h' + m.id]) && segDist(a, b, m.a, m.b) < m.r + .24) { if (m.id !== undefined) this.mem['h' + m.id] = 1; this.hurt(m.dmg ?? 10, v3(me.p.x + (this.p.x - me.p.x) * .1, me.p.y, me.p.z + (this.p.z - me.p.z) * .1), 'beam'); }
     for (const r of this.rings) { r.R += r.v * DT; const d = Math.hypot(me.p.x - r.x, me.p.z - r.z); if (!r.hit && Math.abs(d - r.R) < .65 && up < .8 && Math.abs(me.p.y - r.y) < 3) { r.hit = true; this.hurt(r.dmg, v3(r.x, r.y, r.z), 'ring'); } } this.rings = this.rings.filter(r => r.R < r.max);
@@ -106,7 +109,7 @@ export class Colossus {
   hand(s: 'R' | 'L', o: V3) { this.want[s === 'R' ? 'handR' : 'handL'] = o; }
   face(k = 1) { const a = Math.atan2(-(this.me.p.x - this.p.x), -(this.me.p.z - this.p.z)), d = wrap(a - this.yaw); this.yaw = wrap(this.yaw + clamp(d, -1.25 * k * DT * this.speedUp, 1.25 * k * DT * this.speedUp)); return d; }
   begin(a: Attack) { this.clear(); this.atk = a; this.at = 0; this.mem = {}; this.last = a.id; this.cools[a.id] = a.cool; this.w.emit({ t: 'bossatk', id: a.id }); }
-  list() { return ATTACKS.filter(a => a.rank <= this.rank && a.phase <= this.phase); }
+  list() { return this.kit.attacks().filter(a => a.rank <= this.rank && a.phase <= this.phase); }
 
   step() {
     this.t += DT; this.beams = []; this.hurtT -= DT; const me = this.me, P = this.want; for (const n of PARTS) this.parts[n].hit = Math.max(0, this.parts[n].hit - DT * 5);
@@ -153,7 +156,7 @@ export class Colossus {
     }
   }
   private ik(S: V3, T: V3, a: number, b: number, pole: V3) { const d = sub(T, S), l = clamp(len(d), .8, (a + b) * .995), n = nrm(d), ca = clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1), o = nrm(add(pole, n, -dot(pole, n))); return { E: add(add(S, n, a * ca), o, a * Math.sqrt(1 - ca * ca)), W: add(S, n, l) }; }
-  private solve() {
+  protected solve() {
     const A = this.pose, Y = yq(this.yaw), S = this.parts, set = (n: PartName, p: V3, q: Q) => { S[n].p = p; S[n].q = q; }, f = this.fwd;
     const mid = v3((this.foot.R.p.x + this.foot.L.p.x) / 2, 0, (this.foot.R.p.z + this.foot.L.p.z) / 2), bob = (this.foot.R.t < 1 ? Math.sin(Math.PI * this.foot.R.t) : 0) - (this.foot.L.t < 1 ? Math.sin(Math.PI * this.foot.L.t) : 0), breathe = Math.sin(this.w.time * 1.3) * .05;
     const pp = v3(this.p.x * .6 + mid.x * .4 - f.x * (A.lean * .9 + .3), this.gy + A.h + Math.abs(bob) * .14 + breathe, this.p.z * .6 + mid.z * .4 - f.z * (A.lean * .9 + .3)), pq = qmul(qmul(Y, qz(A.roll * .6 - bob * .05)), qx(A.lean * .35)); set('pelvis', pp, pq);
@@ -165,6 +168,8 @@ export class Colossus {
       const hip = add(pp, rot(pq, v3(k * 1.35, -.3, 0))), ft = this.foot[s].p, L = this.ik(hip, ft, TH, SH, add(f, rot(Y, v3(k * .25, 0, 0)))), hu = nrm(sub(L.E, hip)), hl = nrm(sub(L.W, L.E)); set(`thigh${s}`, hip, limb(hu, f)); set(`shin${s}`, L.E, limb(hl, f)); set(`knee${s}`, L.E, limb(nrm(add(hu, hl)), f)); set(`foot${s}`, L.W, qmul(Y, qx(this.foot[s].t < 1 ? -Math.sin(this.foot[s].t * 6.28) * .3 : 0)));
     }
   }
+  /** places worth aiming at, for the aim help */
+  targets(): V3[] { const o: V3[] = []; if (this.pose.open > .5) o.push(this.parts.core.p); for (const s of ['R', 'L'] as const) if (this.knee[s] > 0) o.push(this.parts['knee' + s].p); o.push(this.parts.head.p); return o; }
   eye() { return add(this.parts.head.p, rot(this.parts.head.q, v3(0, .42, -1.3))); }
 }
 

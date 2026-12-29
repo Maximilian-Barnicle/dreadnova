@@ -5,9 +5,11 @@ export const MOVE = {
   gravity: 22, fallMul: 1.18, cutMul: 2.3, maxFall: 42, float: .55,
   walk: 3.2, run: 7.6, sprint: 10.8, crouch: 3.0, prone: 1.5, swim: 5,
   fpWalk: 3.4, fpRun: 6.4, fpCrouch: 2.8, fpJump: 8.8,
-  accel: 62, decel: 48, airAccel: 24, turn: 14,
-  jumps: [10.2, 12, 14.2],           // first, second and third jump of a chain
-  chainWindow: 0.3, coyote: 0.13, buffer: 0.15,
+  accel: 42, steer: 60, decel: 34, skid: 30, stopTurn: 56, airAccel: 24, turn: 14,   // speeding up, changing direction, braking from a run and from a sprint, the first half of a half turn
+  jumps: [12.3, 14, 16.5],           // first, second and third jump of a chain
+  /** the arc of a jump: strong up, a clear hang at the top while the button is held, quick down again */ rise: 31, hang: 10.5, soft: 18, drop: 36, cut: 66, hangFrom: 2, hangTo: 5.5,
+  squat: 3,                          // steps he gathers strength before a jump on the spot
+  chainWindow: 0.3, coyote: 0.14, buffer: 0.16,
   flipUp: 14.6, flipRunUp: 12, longUp: 8.6, longSpeed: 14.5,
   diveSpeed: 13, diveUp: 4.6, rollSpeed: 10.5, rollTime: 0.55,
   slideBoost: 3, slideFriction: 5.2, slideMax: 25, slideMin: 2.8,

@@ -14,7 +14,7 @@ const lenH = (v: V3) => Math.hypot(v.x, v.z);
 const approach = (a: number, b: number, d: number) => a < b ? Math.min(b, a + d) : Math.max(b, a - d);
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** metres of one full step cycle (left and right) at a speed. The picture uses the same number, so feet and ground agree. */
-export const stride = (v: number, stance = 'stand') => stance === 'prone' ? .95 : stance === 'crouch' ? .6 + v * .32 : v < 3 ? .8 + v * .5 : Math.min(5.2, 2.3 + (v - 3) * .39);
+export const stride = (v: number, stance = 'stand') => stance === 'prone' ? .95 : stance === 'crouch' ? .6 + v * .32 : v < 2 ? .9 + v * .58 : Math.min(5.2, 2.06 + (v - 2) * .36);
 
 export class Player {
   p: V3; v = v3(); yaw = START.yaw; state: State = 'ground'; stance: 'stand' | 'crouch' | 'prone' = 'stand';

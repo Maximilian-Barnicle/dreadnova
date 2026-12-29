@@ -56,7 +56,7 @@ export function standing(c: Clip, t: number, o: number[], mirror = false) { let 
 /** The skeleton: lengths of the bones, where every bone is in the model's space, and limbs that reach for a point. */
 export class Rig {
   off = new Float32Array(N * 3); rest = pose(); /** rotation and place of every bone in the model's space */ q = new Float32Array(N * 4); p = new Float32Array(N * 3); /** height of the ankle over the sole, and of the pelvis over the floor */ ankle = .09; hip = .949; arm = .495; leg = .888;
-  constructor(model: Object3D) { NAMES.forEach((n, i) => { const b = model.getObjectByName(n) as Bone; this.off.set([b.position.x, b.position.y, b.position.z], i * 3); this.rest.set([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], i * 4); }); this.rest.set(this.off.subarray(0, 3), PP); this.fk(this.rest); this.ankle = this.p[B.footL * 3 + 1]; const l = (i: number) => Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); this.arm = l(B.foreL) + l(B.handL); this.leg = l(B.calfL) + l(B.footL); this.hip = this.rest[PP + 2]; }
+  constructor(model: Object3D) { NAMES.forEach((n, i) => { const b = model.getObjectByName(n) as Bone; this.off.set([b.position.x, b.position.y, b.position.z], i * 3); this.rest.set([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], i * 4); }); this.rest.set(this.off.subarray(0, 3), PP); this.fk(this.rest); this.ankle = this.p[B.footL * 3 + 1]; const l = (i: number) => Math.hypot(this.off[i * 3], this.off[i * 3 + 1], this.off[i * 3 + 2]); this.arm = l(B.foreL) + l(B.handL); this.leg = l(B.calfL) + l(B.footL); this.hip = this.rest[PP + 2]; this.soles(); }
   fk(a: Pose) {
     const q = this.q, p = this.p, f = this.off; qmul(R0, 0, a, 0, q, 0); rot(R0, 0, a[PP], a[PP + 1], a[PP + 2], p, 0);
     for (let i = 1; i < N; i++) { const j = PARENT[i]; qmul(q, j * 4, a, i * 4, q, i * 4); rot(q, j * 4, f[i * 3], f[i * 3 + 1], f[i * 3 + 2], t3, 0); p[i * 3] = p[j * 3] + t3[0]; p[i * 3 + 1] = p[j * 3 + 1] + t3[1]; p[i * 3 + 2] = p[j * 3 + 2] + t3[2]; }
@@ -76,10 +76,14 @@ export class Rig {
     const wx = p[A] + dx * l - p[E], wy = p[A + 1] + dy * l - p[E + 1], wz = p[A + 2] + dz * l - p[E + 2], wl = Math.hypot(wx, wy, wz) || 1, cx = p[W] - p[E], cy = p[W + 1] - p[E + 1], cz = p[W + 2] - p[E + 2], cl = Math.hypot(cx, cy, cz) || 1;
     between(cx / cl, cy / cl, cz / cl, wx / wl, wy / wl, wz / wl, t4b); this.turn(a, i + 1, t4b); this.fkFrom(a, i + 2);
   }
+  /** Points of the shoe in the frame of the foot bone: under the heel, under the ball; [left, right] */ heel: number[][] = []; pad: number[][] = []; /** sole under ankle and under the ball joint, in the rest pose */ low = .122;
+  soles() { this.fk(this.rest); const p = this.p, SOLE = -.036; for (const i of [B.footL, B.footR]) { const y = SOLE - p[i * 3 + 1], h = [0, 0, 0], b = [0, 0, 0]; unrot(this.q, i * 4, 0, y, -.048, h); unrot(this.q, i * 4, 0, y, p[i * 3 + 5] - p[i * 3 + 2] + .015, b); this.heel.push(h); this.pad.push(b); } this.low = p[B.footL * 3 + 1] - SOLE; }
+  /** how high the lowest point of a sole is when the ankle is at this height and the foot is turned like that */
+  tread(s: number, y: number, q: ArrayLike<number>, i: number) { const h = this.heel[s], b = this.pad[s]; rot(q, i, h[0], h[1], h[2], t5); const a = t5[1]; rot(q, i, b[0], b[1], b[2], t5); return y + Math.min(a, t5[1]); }
   /** a chain below a bone again: elbow, hand or knee, foot, toes */
   fkFrom(a: Pose, i: number) { const q = this.q, p = this.p, f = this.off, end = i >= B.thighL ? (i >= B.thighR ? B.ballR : B.ballL) : i >= B.claR ? B.handR : i >= B.claL ? B.handL : B.head; for (; i <= end; i++) { const j = PARENT[i]; rot(q, j * 4, f[i * 3], f[i * 3 + 1], f[i * 3 + 2], t3, 0); p[i * 3] = p[j * 3] + t3[0]; p[i * 3 + 1] = p[j * 3 + 1] + t3[1]; p[i * 3 + 2] = p[j * 3 + 2] + t3[2]; qmul(q, j * 4, a, i * 4, q, i * 4); } }
 }
-const t3 = [0, 0, 0], t4 = [0, 0, 0, 1], t4b = [0, 0, 0, 1];
+const t3 = [0, 0, 0], t4 = [0, 0, 0, 1], t4b = [0, 0, 0, 1], t5 = [0, 0, 0];
 
 /** Soft transitions: when another move takes over, the difference to it dies out like a damped spring instead of mixing two running moves. Limbs keep their speed. */
 export class Soft {
@@ -106,10 +110,10 @@ function expq(w: number[], o: number[]) { const a = Math.hypot(w[0], w[1], w[2])
 
 // ---- where moves come from
 /** a hand-made animation out of the model file */
-export function fromGltf(rig: Rig, anims: AnimationClip[], from: string, name: string, loop: boolean, a = 0, b = 1e9): Clip {
+export function fromGltf(rig: Rig, anims: AnimationClip[], from: string, name: string, loop: boolean, a = 0, b = 1e9, floor = 0): Clip {
   const g = anims.find(x => x.name === from); if (!g) throw Error('no clip ' + from); const fps = 30, t1 = Math.min(b, g.duration), n = Math.max(2, Math.round((t1 - a) * fps) + (loop ? 0 : 1)), data = new Float32Array(n * LEN), it = NAMES.map(x => { const t = g.tracks.find(t => t.name === x + '.quaternion'); return t && (t as any).createInterpolant(new Float32Array(4)); }), pt = g.tracks.find(t => t.name === 'pelvis.position'), pi = pt && (pt as any).createInterpolant(new Float32Array(3));
   for (let f = 0; f < n; f++) { const t = Math.min(t1, a + (loop ? f / n * (t1 - a) : f / fps)); data.set(rig.rest, f * LEN); it.forEach((q, i) => { if (q) data.set(q.evaluate(t), f * LEN + i * 4); }); if (pi) data.set(pi.evaluate(t), f * LEN + PP); }
-  return finish(rig, { name, n, fps: loop ? n / (t1 - a) : fps, dur: t1 - a, loop, speed: 0, stride: 0, marks: {}, foot: new Float32Array(n * 2), data });
+  return finish(rig, { name, n, fps: loop ? n / (t1 - a) : fps, dur: t1 - a, loop, speed: 0, stride: 0, marks: {}, foot: new Float32Array(n * 2), data }, floor);
 }
 /** the file with the recordings of real people */
 export function readClips(rig: Rig, j: any): Record<string, Clip> {
@@ -120,16 +124,25 @@ export function readClips(rig: Rig, j: any): Record<string, Clip> {
 }
 /** a piece of a clip, times in seconds, played so many times as fast */
 export function part(c: Clip, name: string, a: number, b: number, rate = 1): Clip { const f0 = Math.round(a * c.fps), n = Math.min(c.n - f0, Math.round((b - a) * c.fps) + 1), fps = c.fps * rate; return { ...c, name, n, fps, dur: (n - 1) / fps, loop: false, marks: {}, data: c.data.slice(f0 * LEN, (f0 + n) * LEN), foot: c.foot.slice(f0 * 2, (f0 + n) * 2) }; }
-/** same sign for neighbouring rotations, and which foot stands when */
-export function finish(rig: Rig, c: Clip) {
-  const D = c.data, h = new Float32Array(c.n * 2); for (let f = 0; f < c.n; f++) { const o = f * LEN; for (let i = 0; i < PP; i += 4) { const l = Math.hypot(D[o + i], D[o + i + 1], D[o + i + 2], D[o + i + 3]) || 1, s = (f && D[o + i] * D[o + i - LEN] + D[o + i + 1] * D[o + i + 1 - LEN] + D[o + i + 2] * D[o + i + 2 - LEN] + D[o + i + 3] * D[o + i + 3 - LEN] < 0 ? -1 : 1) / l; for (let k = 0; k < 4; k++) D[o + i + k] *= s; } rig.fk(D.subarray(o, o + LEN) as Pose); h[f * 2] = Math.min(rig.p[B.footL * 3 + 1] - rig.ankle, rig.p[B.ballL * 3 + 1] - .02); h[f * 2 + 1] = Math.min(rig.p[B.footR * 3 + 1] - rig.ankle, rig.p[B.ballR * 3 + 1] - .02); }
-  for (const s of [0, 1]) { let lo = 1e9; for (let f = 0; f < c.n; f++) lo = Math.min(lo, h[f * 2 + s]); for (let f = 0; f < c.n; f++) c.foot[f * 2 + s] = 1 - sm(.02, .075, h[f * 2 + s] - Math.max(-.05, lo)); } return c;
+/** Same sign for neighbouring rotations, and which foot stands when. floor = where the ground is in this clip; afterwards it is at 0 */
+export function finish(rig: Rig, c: Clip, floor = 0) {
+  const D = c.data; for (let f = 0; f < c.n; f++) { const o = f * LEN; D[o + PP + 2] -= floor; for (let i = 0; i < PP; i += 4) { const l = Math.hypot(D[o + i], D[o + i + 1], D[o + i + 2], D[o + i + 3]) || 1, s = (f && D[o + i] * D[o + i - LEN] + D[o + i + 1] * D[o + i + 1 - LEN] + D[o + i + 2] * D[o + i + 2 - LEN] + D[o + i + 3] * D[o + i + 3 - LEN] < 0 ? -1 : 1) / l; for (let k = 0; k < 4; k++) D[o + i + k] *= s; } rig.fk(D.subarray(o, o + LEN) as Pose); for (const s of [0, 1]) { const i = s ? B.footR : B.footL; c.foot[f * 2 + s] = 1 - sm(.012, .045, rig.tread(s, rig.p[i * 3 + 1], rig.q, i * 4)); } }
+  return c;
 }
 /** Bends time so that the left foot comes down at phase 0 and the right one at phase 0.5. Returns the speed at which the standing foot does not slide. */
 export function rephase(rig: Rig, c: Clip) {
-  const n = c.n, z = (f: number, b: number) => { rig.fk(c.data.subarray(f * LEN, f * LEN + LEN) as Pose); return rig.p[b * 3 + 2]; }, down = (s: number) => { /* the moment the foot becomes firm, after its longest time in the air */ let best = 0, len = -1; for (let f = 0; f < n; f++) if (c.foot[f * 2 + s] >= .5 && c.foot[((f + n - 1) % n) * 2 + s] < .5) { let k = 1; while (k < n && c.foot[((f - 1 - k + n * 2) % n) * 2 + s] < .5) k++; if (k > len) { len = k; const a = c.foot[((f + n - 1) % n) * 2 + s], b = c.foot[f * 2 + s]; best = f - 1 + (.5 - a) / (b - a); } } return (best + n) % n; }, l = down(0), r = down(1);
+  walks(rig, c); const n = c.n, z = (f: number, b: number) => { rig.fk(c.data.subarray(f * LEN, f * LEN + LEN) as Pose); return rig.p[b * 3 + 2]; }, down = (s: number) => { /* the moment the foot becomes firm, after its longest time in the air */ let best = 0, len = -1; for (let f = 0; f < n; f++) if (c.foot[f * 2 + s] >= .5 && c.foot[((f + n - 1) % n) * 2 + s] < .5) { let k = 1; while (k < n && c.foot[((f - 1 - k + n * 2) % n) * 2 + s] < .5) k++; if (k > len) { len = k; const a = c.foot[((f + n - 1) % n) * 2 + s], b = c.foot[f * 2 + s]; best = f - 1 + (.5 - a) / (b - a); } } return (best + n) % n; }, l = down(0), r = down(1);
   let sum = 0, cnt = 0; for (const [s, b] of [[0, B.ballL], [1, B.ballR]] as const) for (let f = 0; f < n; f++) { const g = (f + 1) % n; if (c.foot[f * 2 + s] > .9 && c.foot[g * 2 + s] > .9) { sum += (z(f, b) - z(g, b)) * c.fps; cnt++; } } c.speed = cnt ? sum / cnt : 0; c.stride = c.speed * c.dur;
-  const half = (r - l + n) % n, src = new Float32Array(c.data), old: Clip = { ...c, data: src }, tmp = pose(); for (let f = 0; f < n; f++) { const u = f / n, t = u < .5 ? l + half * u * 2 : l + half + (n - half) * (u - .5) * 2; sample(old, t / c.fps, tmp); c.data.set(tmp, f * LEN); } finish(rig, c); return c;
+  const half = (r - l + n) % n, src = new Float32Array(c.data), old: Clip = { ...c, data: src }, tmp = pose(); for (let f = 0; f < n; f++) { const u = f / n, t = u < .5 ? l + half * u * 2 : l + half + (n - half) * (u - .5) * 2; sample(old, t / c.fps, tmp); c.data.set(tmp, f * LEN); } finish(rig, c); walks(rig, c); return c;
 }
+/** in a walk or run a foot stands only while it also goes back with the ground, not when it swings ahead close above it */
+function walks(rig: Rig, c: Clip) {
+  const n = c.n, z = [0, 1].map(() => new Float32Array(n)); for (let f = 0; f < n; f++) { rig.fk(c.data.subarray(f * LEN, f * LEN + LEN) as Pose); z[0][f] = rig.p[B.ballL * 3 + 2]; z[1][f] = rig.p[B.ballR * 3 + 2]; }
+  const v = z.map(a => a.map((_, f) => (a[(f + 1) % n] - a[(f + n - 1) % n]) * .5 * c.fps)), back: number[] = []; for (const s of [0, 1]) for (let f = 0; f < n; f++) if (c.foot[f * 2 + s] > .9 && v[s][f] < 0) back.push(-v[s][f]); back.sort((a, b) => a - b); const S = back[Math.floor(back.length * .6)] || 1; for (const s of [0, 1]) for (let f = 0; f < n; f++) c.foot[f * 2 + s] *= sm(.2, .6, -v[s][f] / S);
+}
+/** how long each foot stands in a cycle that starts with the left one coming down (parts of the cycle) */
+export function duty(c: Clip) { return [0, 1].map(s => { const at = s ? c.n >> 1 : 0; let k = 1; while (k < c.n && c.foot[((at + k) % c.n) * 2 + s] >= .5) k++; const a = c.foot[((at + k - 1) % c.n) * 2 + s], b = c.foot[((at + k) % c.n) * 2 + s]; return clamp((k - 1 + (a - .5) / Math.max(.01, a - b)) / c.n, .08, .9); }); }
+/** only some bones of a clip */
+export function bones(c: Clip, t: number, i0: number, i1: number, o: Pose) { let f = t * c.fps; f %= c.n; if (f < 0) f += c.n; const a = Math.floor(f) % c.n, b = (a + 1) % c.n, k = f - Math.floor(f); for (let i = i0 * 4; i < i1 * 4; i += 4) nl(c.data, a * LEN + i, c.data, b * LEN + i, k, o, i); }
 /** the pose goes into the skeleton of the model */
 export function wear(p: Pose, bones: Bone[]) { for (let i = 0; i < N; i++) bones[i].quaternion.set(p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3]); bones[0].position.set(p[PP], p[PP + 1], p[PP + 2]); }

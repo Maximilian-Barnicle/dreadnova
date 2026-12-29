@@ -8,6 +8,7 @@ export interface Key {
   /** hand seen from the shoulder in the frame of the chest, 1 = a whole arm away: [out, up, ahead, elbow swings out, wrist bends in, forearm twist] */ al?: number[]; ar?: number[];
   /** foot: [out from the middle, sole over the floor, ahead, toes down, toes out, knee out] */ ll?: number[]; lr?: number[];
 }
+/** the thick soles of the suit reach under the floor these poses are built on */ export const SOLE = -.036;
 export const K = 40; export type Vec = Float64Array;
 const STAND: Required<Key> = { y: .935, x: 0, z: 0, hip: [.02, 0, 0], back: [.03, 0, 0], head: [.02, 0, 0], sl: [0, 0], sr: [0, 0], al: [.20, -.93, .05, 0, 0, 0], ar: [.20, -.93, .05, 0, 0, 0], ll: [.11, 0, .03, 0, .14, .05], lr: [.11, 0, -.02, 0, .14, .05] };
 export function key(k: Key, base: ArrayLike<number> | null = null): Vec {
@@ -49,7 +50,7 @@ export class Builder {
   /** keys at times become a clip; the way between them is a smooth curve through all of them */
   bake(name: string, keys: [number, Vec][], o: { loop?: boolean; dur?: number; n?: number; marks?: Record<string, number> } = {}): Clip {
     const T = keys[keys.length - 1][0], n = o.n ?? 48, data = new Float32Array(n * LEN), v = new Float64Array(K), ps = pose(), dur = o.dur ?? T; for (let f = 0; f < n; f++) { curve(keys, f / (o.loop ? n : n - 1) * T, v, !!o.loop); data.set(this.solve(v, ps), f * LEN); }
-    return finish(this.rig, { name, n, fps: (o.loop ? n : n - 1) / dur, dur, loop: !!o.loop, speed: 0, stride: 0, marks: o.marks ?? {}, foot: new Float32Array(n * 2), data });
+    return finish(this.rig, { name, n, fps: (o.loop ? n : n - 1) / dur, dur, loop: !!o.loop, speed: 0, stride: 0, marks: o.marks ?? {}, foot: new Float32Array(n * 2), data }, SOLE);
   }
 }
 /** the value of the curve through the keys at time t (a loop's last key equals its first) */

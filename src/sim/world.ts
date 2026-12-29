@@ -76,6 +76,8 @@ export class World {
   ray(o: V3, d: V3, max: number, g = G_PLAYER, skip?: RAPIER.RigidBody) {
     const h = this.w.castRayAndGetNormal(new RAPIER.Ray(o, d), max, true, undefined, g, undefined, skip); return h && { t: h.timeOfImpact, n: h.normal as V3, col: h.collider };
   }
+  /** a ball that flies from o along d: how far it gets, for the camera */
+  ball(o: V3, d: V3, max: number, r: number, g = G_WORLD, skip?: RAPIER.RigidBody) { const h = this.w.castShape(o, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(r), 0, max, true, undefined, g, undefined, skip); return h ? h.time_of_impact : max; }
   owner(c: RAPIER.Collider) { return this.byCol.get(c.handle); }
   /** hurts whatever owns the collider; true when it was a target */
   damage(c: RAPIER.Collider, dmg: number, dir: V3, at: V3) {

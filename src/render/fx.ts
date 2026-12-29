@@ -1,3 +1,4 @@
+import { surface } from '../sim/terrain';
 import * as THREE from 'three/webgpu';
 import { positionView, Fn, vec3, vec4, attribute, positionLocal, smoothstep, length, uv, varying, sin, uniform, normalLocal, abs, max, texture, vec2, float, cameraViewMatrix, cameraProjectionMatrix } from './tsl';
 import { Weight } from './weight'; import { Smoke, Chunks, Scars } from './smoke';
@@ -7,18 +8,18 @@ import type { V3 } from '../sim/world';
 const dyn = (n: number, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
 /** soft round billboards; one pool glows, one pool is dust and mist */
 class Puffs {
-  pos: THREE.InstancedBufferAttribute; col: THREE.InstancedBufferAttribute; list: { p: V3; v: V3; life: number; max: number; s0: number; s1: number; c: number[]; g: number; drag: number }[] = []; mesh: THREE.Mesh;
+  pos: THREE.InstancedBufferAttribute; gnd: THREE.InstancedBufferAttribute; col: THREE.InstancedBufferAttribute; list: { p: V3; v: V3; life: number; max: number; s0: number; s1: number; c: number[]; g: number; drag: number; gy: number }[] = []; mesh: THREE.Mesh;
   constructor(scene: THREE.Scene, public n: number, glow: boolean) {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('pp', this.pos = dyn(n, 4)); g.setAttribute('pc', this.col = dyn(n, 4)); g.instanceCount = 0;
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending }); const q = varying(positionLocal.xy, 'vQuad' + (glow ? 1 : 0)), c = varying(attribute('pc', 'vec4'), 'vPuff' + (glow ? 1 : 0));
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('pp', this.pos = dyn(n, 4)); g.setAttribute('pc', this.col = dyn(n, 4)); g.setAttribute('pg', this.gnd = dyn(n, 1)); g.instanceCount = 0;
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending }); const q = varying(positionLocal.xy, 'vQuad' + (glow ? 1 : 0)), c = varying(attribute('pc', 'vec4'), 'vPuff' + (glow ? 1 : 0)), lift = varying(attribute('pp', 'vec4').y.add(positionLocal.y.mul(attribute('pp', 'vec4').w)).sub(attribute('pg', 'float')).div(attribute('pp', 'vec4').w.mul(.42).max(.05)), 'vLift' + (glow ? 1 : 0));
     m.vertexNode = Fn(() => { const a = attribute('pp', 'vec4'), v = cameraViewMatrix.mul(vec4(a.xyz, 1)); return cameraProjectionMatrix.mul(vec4(v.xy.add(positionLocal.xy.mul(a.w)), v.z, 1)); })();
-    m.colorNode = Fn(() => { const d = length(q), s = smoothstep(1, glow ? 0 : .15, d); const near = smoothstep(.9, 3.2, positionView.z.negate()); return vec4(c.rgb.mul(glow ? s.mul(s).mul(s) : float(1)), glow ? c.a : s.mul(c.a).mul(near)); })();
+    m.colorNode = Fn(() => { const d = length(q), s = smoothstep(1, glow ? 0 : .15, d); const near = smoothstep(.9, 3.2, positionView.z.negate()); return vec4(c.rgb.mul(glow ? s.mul(s).mul(s).mul(smoothstep(0, 1, lift)) : float(1)), glow ? c.a : s.mul(c.a).mul(near)); })();
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh);
   }
-  add(p: V3, v: V3, life: number, s0: number, s1: number, c: number[], g = 0, drag = 2) { if (this.list.length >= this.n) this.list.shift(); this.list.push({ p: { ...p }, v: { ...v }, life, max: life, s0, s1, c, g, drag }); }
+  add(p: V3, v: V3, life: number, s0: number, s1: number, c: number[], g = 0, drag = 2) { if (this.list.length >= this.n) this.list.shift(); this.list.push({ p: { ...p }, v: { ...v }, life, max: life, s0, s1, c, g, drag, gy: s1 > 1.2 ? surface(p.x, p.z) : -1e4 }); }
   update(dt: number) {
-    let k = 0; for (const x of this.list) { x.life -= dt; if (x.life <= 0) continue; const f = Math.exp(-x.drag * dt); x.v.x *= f; x.v.y = x.v.y * f - x.g * dt; x.v.z *= f; x.p.x += x.v.x * dt; x.p.y += x.v.y * dt; x.p.z += x.v.z * dt; const t = 1 - x.life / x.max, a = x.c[3] * (1 - t) * Math.min(1, t * 9 + .25); this.pos.setXYZW(k, x.p.x, x.p.y, x.p.z, x.s0 + (x.s1 - x.s0) * (1 - (1 - t) * (1 - t))); this.col.setXYZW(k, x.c[0], x.c[1], x.c[2], a); k++; }
-    this.list = this.list.filter(x => x.life > 0); (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = k; this.mesh.visible = k > 0; this.pos.needsUpdate = this.col.needsUpdate = true;
+    let k = 0; for (const x of this.list) { x.life -= dt; if (x.life <= 0) continue; const f = Math.exp(-x.drag * dt); x.v.x *= f; x.v.y = x.v.y * f - x.g * dt; x.v.z *= f; x.p.x += x.v.x * dt; x.p.y += x.v.y * dt; x.p.z += x.v.z * dt; const t = 1 - x.life / x.max, a = x.c[3] * (1 - t) * Math.min(1, t * 9 + .25); this.pos.setXYZW(k, x.p.x, x.p.y, x.p.z, x.s0 + (x.s1 - x.s0) * (1 - (1 - t) * (1 - t))); this.col.setXYZW(k, x.c[0], x.c[1], x.c[2], a); this.gnd.setX(k, x.gy); k++; }
+    this.list = this.list.filter(x => x.life > 0); (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = k; this.mesh.visible = k > 0; this.pos.needsUpdate = this.gnd.needsUpdate = this.col.needsUpdate = true;
   }
 }
 /** stretched streaks: plasma bolts and sparks */
@@ -32,7 +33,7 @@ const HOT = [5.5, 3.2, 1.5], CORAL = [4.6, 1.35, .42], R = Math.random, r = () =
 export const PLASMA = { third: [3.4, 1.5, .55], first: HOT, charge: [7, 5, 3], bounce: [1.0, 4.2, 3.4], fan: CORAL } as Record<string, number[]>;
 
 export class Fx {
-  glow: Puffs; dust: Smoke; flame: Smoke; water: Smoke; chunks: Chunks; scars: Scars; streaks: Streaks; sparks: { p: V3; v: V3; life: number; c: number[] }[] = []; light: THREE.PointLight; wave: THREE.Mesh; waveT = uniform(1); shock: THREE.Mesh; shockT = uniform(1); weight = new Weight(); private mist = 0; /** colour of the daylight on spray */ tint = [1, 1, 1];
+  glow: Puffs; dust: Smoke; flame: Smoke; water: Smoke; chunks: Chunks; scars: Scars; streaks: Streaks; sparks: { p: V3; v: V3; life: number; c: number[] }[] = []; light: THREE.PointLight; wave: THREE.Mesh; waveT = uniform(1); shock: THREE.Mesh; shockT = uniform(1); weight = new Weight(); /** 1 normal, less with "Reduce flashes" */ soft = 1; private mist = 0; /** colour of the daylight on spray */ tint = [1, 1, 1];
   constructor(public scene: THREE.Scene, n: number, noise: THREE.Texture, puffT: THREE.Texture, fireT: THREE.Texture, waterT: THREE.Texture) {
     this.glow = new Puffs(scene, n, true); this.dust = new Smoke(scene, n, puffT, false); this.flame = new Smoke(scene, 48, fireT, true); this.water = new Smoke(scene, 40, waterT, false, true); this.chunks = new Chunks(scene, 90, noise); this.scars = new Scars(scene, 26, noise); this.streaks = new Streaks(scene, 420);
     this.light = new THREE.PointLight(new THREE.Color(1, .62, .32), 0, 14, 1.8); scene.add(this.light);
@@ -51,7 +52,7 @@ export class Fx {
   boom(p: V3) { this.spark(p, { x: 0, y: .5, z: 0 }, 34, 11, [1.0, 4.0, 3.2], .7); this.glow.add(p, { x: 0, y: 0, z: 0 }, .3, .4, 2.6, [1, 2.8, 2.4, 1]); this.puff(p, 8, [.25, .27, .3, .6], 1.3, 1.5, 3, 1.2); this.flash(p, [1, 4, 3.2], 120); }
   /** a fiery explosion with radius r */
   fire(p: V3, r: number, ground = true) {
-    const big = r > 3; this.spark(p, { x: 0, y: .8, z: 0 }, Math.min(60, 18 + r * 9), 9 + r * 2.6, [7, 2.6, .6], .9); this.glow.add(p, { x: 0, y: 0, z: 0 }, .09, r * 1.1, r * 2.4, [9, 6.5, 4, 1]); this.glow.add(p, { x: 0, y: 1, z: 0 }, .5, r * 1.2, r * 2.2, [1.5, .5, .12, 1]);
+    const big = r > 3; this.spark(p, { x: 0, y: .8, z: 0 }, Math.min(60, 18 + r * 9), 9 + r * 2.6, [7, 2.6, .6], .9); this.glow.add(p, { x: 0, y: 0, z: 0 }, .07, r * .9, r * 1.7, [6 * this.soft, 3.6 * this.soft, 1.7 * this.soft, 1]); this.glow.add(p, { x: 0, y: 1, z: 0 }, .5, r * 1.2, r * 2.2, [1.1, .34, .07, 1]);
     this.flame.add({ x: p.x, y: p.y + r * .55, z: p.z }, { x: 0, y: .6 + r * .16, z: 0 }, 1.7 + r * .22, r * 1.25, r * 2.1, [.17, .155, .145, .97]); for (let i = 0; i < (big ? 4 : 2); i++) { const a = R() * 6.28, d = r * (.45 + R() * .4); this.flame.add({ x: p.x + Math.cos(a) * d, y: p.y + r * (.3 + R() * .4), z: p.z + Math.sin(a) * d }, { x: Math.cos(a) * r * .9, y: .5 + R() * r * .4, z: Math.sin(a) * r * .9 }, 1.1 + R() * .8, r * .6, r * 1.25, [.21, .19, .175, .9]); }
     if (ground) { this.ring(p, r * .55, r * 2.6, big ? 16 : 9, [.62, .55, .45, .55]); this.chunks.burst(p, big ? 20 : 9, 6 + r * 1.3, Math.min(1.3, .4 + r * .16)); this.scars.put(p.x, p.z, r * .95); }
     this.flash({ x: p.x, y: p.y + 1.2, z: p.z }, [5, 2, .6], 160 * r);

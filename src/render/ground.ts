@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot } from './tsl';
-import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth } from '../sim/terrain';
+import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth, scar } from '../sim/terrain';
 import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
 import { blocks } from '../sim/level';
 import { RANGE, Trample } from './trample';
+import { CAST } from './shadows';
 
 export type Tex = Record<string, THREE.Texture>;
 const toView = (n: any) => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
@@ -32,7 +33,7 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null, 
     // near stone and far stone use the same photo at two sizes, so mountains keep their grain at any distance
     const r = rock(t, detail, .17, n), R = rock(t, 0, .0135, n), R2 = rock(t, 0, .0031, n); R.c.mulAssign(R2.c.g.mul(2.6).add(.12)); R.b.addAssign(R2.b.mul(1.3)); r.c.assign(mix(r.c, R.c, wide)); r.b.assign(mix(r.b, R.b.mul(1.5), wide));
     const wob = mix(texture(t.rock_c, xz.mul(.043)).g.sub(.35), texture(t.rock_c, xz.mul(.0031)).g.add(texture(t.rock_c, positionWorld.zy.mul(.006)).g).mul(1.15).sub(.80), wide).toVar(), wob2 = texture(t.grass_c, xz.mul(.011)).g;
-    const g = clamp(smoothstep(.28, .62, mask.x.add(wob.mul(.7))), 0, 1), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
+    const g = clamp(smoothstep(.28, .62, mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away))))), 0, 1), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
     const gc = texture(t.grass_c, xz.mul(.31)).rgb.mul(texture(t.grass_c, xz.mul(.047)).g.mul(2.2).add(.45)).mul(mix(vec3(1.02, 1.16, .62), vec3(1.42, 1.22, .55), smoothstep(.2, .5, wob2))).mul(1.15).toVar();
     gc.assign(mix(gc, mix(gc.mul(vec3(.62, .60, .55)), vec3(.050, .085, .040).mul(wob.add(1)), wide), land.z.mul(.85)));
     const pc = texture(t.pebble_c, xz.mul(.34)).rgb.mul(mix(vec3(1.15), vec3(.52, .58, .6), land.w));
@@ -69,7 +70,8 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null, 
 }
 
 /** The land and its water as a tree of squares: small and fine near the player, large and coarse far away. */
-interface Node { l: number; i: number; j: number; g: THREE.Mesh | null; w: THREE.Mesh | null; used: number; busy: boolean }
+interface Node { l: number; i: number; j: number; g: THREE.Mesh | null; w: THREE.Mesh | null; s: THREE.Mesh | null; used: number; busy: boolean }
+const dull = new THREE.MeshBasicMaterial();
 const TOP = 6, ORIGIN = [X0, Z0];
 export class Ground {
   group = new THREE.Group(); private nodes = new Map<number, Node>(); private queue: Node[] = []; private job: Generator | null = null; private frame = 0; private shown = new Set<Node>(); private mat: THREE.Material; private ymat: THREE.Material; private wmat: THREE.Material; pending = 0; private fine = true;
@@ -78,7 +80,7 @@ export class Ground {
     const o: number[] = [], d: number[] = [], ix: number[] = [], cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2, S = WORLD / 2 - 1, q = [[-S, -S], [S, -S], [S, S], [-S, S]]; for (const k of [1, 9]) for (const [x, z] of q) { o.push(cx + x * k, SEA, cz + z * k); d.push(SEA - 80); } for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; ix.push(k, n, k + 4, n, n + 4, k + 4); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); g.setAttribute('bed', new THREE.Float32BufferAttribute(d, 1)); g.setIndex(ix); const m = new THREE.Mesh(g, this.wmat); m.renderOrder = 1; m.frustumCulled = false; scene.add(m);
   }
-  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) this.nodes.set(k, n = { l, i, j, g: null, w: null, used: 0, busy: false }); return n; }
+  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) this.nodes.set(k, n = { l, i, j, g: null, w: null, s: null, used: 0, busy: false }); return n; }
   private *make(n: Node): Generator {
     const size = TILE * 2 ** n.l, c = n.l ? this.cells : TC, s = size / c, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, k = c + 3, h = new Float32Array(k * k), T = n.l ? null : tile(n.i, n.j); if (T) yield;
     for (let b = 0; b < k; b++) { for (let a = 0; a < k; a++) { const p = a - 1, q = b - 1; h[b * k + a] = T && p >= 0 && q >= 0 && p <= c && q <= c ? T[q * (TC + 1) + p] : height(x0 + p * s, z0 + q * s); } if ((b & 3) === 3) yield; }
@@ -88,13 +90,20 @@ export class Ground {
       pos[o * 3] = x - x0; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z - z0; nor[o * 3] = nx * r; nor[o * 3 + 1] = ny; nor[o * 3 + 2] = nz * r;
       const flat = Math.min(1, ny + n.l * .035), round = (H(a - 1, b) + H(a + 1, b) + H(a, b - 1) + H(a, b + 1)) / 4 - y, shade = Math.min(1.18, Math.max(.6, 1 - round * .55 / s)), under = smooth(W + .7, W - .1, y);
       msk[o * 4] = Math.max(grassAt(x, z, y, flat, L), n.l > 1 ? L.forest * .9 * smooth(.6, .8, flat) * (y > W + 1 ? 1 : 0) : 0); msk[o * 4 + 1] = snowAt(x, z, y, flat, L); msk[o * 4 + 2] = smooth(W + 2.2, W + .9, y); msk[o * 4 + 3] = shade;
-      lnd[o * 4] = Math.max(L.sand * smooth(W + 5, W + 2.2, y), W === SEA ? smooth(W + 5, W + 2, y) : 0); lnd[o * 4 + 1] = L.rust - Math.min(1, L.ash + L.lava); lnd[o * 4 + 2] = L.forest; lnd[o * 4 + 3] = under; lev[o] = W; if (y < W + .5) { wet[o] = 1; any = true; }
+      lnd[o * 4] = Math.max(L.sand * smooth(W + 5, W + 2.2, y), W === SEA ? smooth(W + 5, W + 2, y) : 0); lnd[o * 4 + 1] = L.rust - Math.min(1, L.ash + L.lava + scar(x, z) * .8); lnd[o * 4 + 2] = L.forest; lnd[o * 4 + 3] = under; lev[o] = W; if (y < W + .5) { wet[o] = 1; any = true; }
     } if ((b & 3) === 3) yield; }
     // skirts hide the seams between fine and coarse squares
     const ix: number[] = []; for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; ix.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
     let v = e * e; const drop = s * 2.2; for (let q = 0; q < 4; q++) for (let a = 0; a < e; a++, v++) { const o = q === 0 ? a : q === 1 ? c * e + a : q === 2 ? a * e : a * e + c; for (let d = 0; d < 3; d++) { pos[v * 3 + d] = pos[o * 3 + d]; nor[v * 3 + d] = nor[o * 3 + d]; } pos[v * 3 + 1] -= drop; for (let d = 0; d < 4; d++) { msk[v * 4 + d] = msk[o * 4 + d]; lnd[v * 4 + d] = lnd[o * 4 + d]; } if (a < c) { const o2 = q < 2 ? o + 1 : o + e; q === 0 || q === 3 ? ix.push(o, o2, v, o2, v + 1, v) : ix.push(o, v, o2, o2, v, v + 1); } }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('mask', new THREE.BufferAttribute(msk, 4)); geo.setAttribute('land', new THREE.BufferAttribute(lnd, 4)); geo.setIndex(ix); geo.computeBoundingSphere();
-    const Y = YARD + 14, w1 = s * c, m = new THREE.Mesh(geo, x0 < ARENA.x + Y && x0 + w1 > ARENA.x - Y && z0 < ARENA.z + Y && z0 + w1 > ARENA.z - Y ? this.ymat : this.mat); m.position.set(x0, 0, z0); m.receiveShadow = true; m.castShadow = n.l < (this.fine ? 2 : 1); m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
+    // weak devices draw the finest squares with half the points once they are some way off; the skirts stay
+    const full = ix.length; if (!this.fine && !n.l) { for (let b = 0; b < c; b += 2) for (let a = 0; a < c; a += 2) { const o = b * e + a; ix.push(o, o + 2 * e, o + 2, o + 2, o + 2 * e, o + 2 * e + 2); } for (let i = c * c * 6; i < full; i++) ix.push(ix[i]); }
+    const geo = new THREE.BufferGeometry(); geo.setDrawRange(0, full); geo.userData = { full, half: ix.length - full }; geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('mask', new THREE.BufferAttribute(msk, 4)); geo.setAttribute('land', new THREE.BufferAttribute(lnd, 4)); geo.setIndex(ix); geo.computeBoundingSphere();
+    const Y = YARD + 14, w1 = s * c, m = new THREE.Mesh(geo, x0 < ARENA.x + Y && x0 + w1 > ARENA.x - Y && z0 < ARENA.z + Y && z0 + w1 > ARENA.z - Y ? this.ymat : this.mat); m.position.set(x0, 0, z0); m.receiveShadow = true; m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
+    // its shadow comes from a coarser copy that only the shadow maps see; every corner takes the lowest ground around it, so it never shades itself
+    if (n.l < (this.fine ? 2 : 1)) {
+      const st = n.l ? 2 : this.fine ? 2 : 4, C = c / st, E = C + 1, sp = new Float32Array(E * E * 3), si: number[] = []; for (let b = 0; b < E; b++) for (let a = 0; a < E; a++) { let y = 1e9; for (let v = -st + 1; v < st; v++) for (let u = -st + 1; u < st; u++) { const i = a * st + u, j = b * st + v; if (i >= 0 && j >= 0 && i <= c && j <= c) y = Math.min(y, H(i, j)); } sp.set([a * st * s, y - .04, b * st * s], (b * E + a) * 3); if (a < C && b < C) { const o = b * E + a; si.push(o, o + E, o + 1, o + 1, o + E, o + E + 1); } }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setIndex(si); sg.computeBoundingSphere(); const sm = new THREE.Mesh(sg, dull); sm.position.copy(m.position); sm.castShadow = true; sm.layers.set(CAST); sm.visible = false; sm.matrixAutoUpdate = false; sm.updateMatrix(); this.group.add(sm); n.s = sm;
+    }
     if (any) {
       const wi: number[] = [], P = new Float32Array(e * e * 3), B = new Float32Array(e * e); for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; if ((wet[o] || wet[o + 1] || wet[o + e] || wet[o + e + 1]) && lev[o] === lev[o + e + 1] && lev[o + 1] === lev[o + e] && lev[o] === lev[o + 1]) wi.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
       for (let o = 0; o < e * e; o++) { P[o * 3] = pos[o * 3]; P[o * 3 + 1] = lev[o]; P[o * 3 + 2] = pos[o * 3 + 2]; B[o] = pos[o * 3 + 1]; }
@@ -105,16 +114,16 @@ export class Ground {
   private pick(n: Node, x: number, z: number, y: number) {
     const size = TILE * 2 ** n.l, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, d = Math.hypot(Math.max(x0 - x, 0, x - x0 - size), Math.max(z0 - z, 0, z - z0 - size), Math.max(0, y) * .6); this.want(n);
     if (n.l && d < size * this.near) { const kids = [0, 1, 2, 3].map(q => this.node(n.l - 1, n.i * 2 + (q & 1), n.j * 2 + (q >> 1))); let all = true; for (const q of kids) if (!this.want(q)) all = false; if (all || !n.g) { for (const q of kids) this.pick(q, x, z, y); return; } }
-    if (n.g) this.shown.add(n);
+    if (n.g) { this.shown.add(n); const g = n.g.geometry, u = g.userData; if (u.half) d < 34 ? g.setDrawRange(0, u.full) : g.setDrawRange(u.full, u.half); }
   }
   /** picks what to show around a place and works a few milliseconds on missing squares */
   update(p: { x: number; y: number; z: number }, over: number, ms: number) {
-    this.frame++; for (const n of this.shown) { n.g!.visible = false; if (n.w) n.w.visible = false; } this.shown.clear(); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) this.pick(this.node(TOP, i, j), p.x, p.z, over);
-    for (const n of this.shown) { n.g!.visible = true; if (n.w) n.w.visible = true; }
+    this.frame++; for (const n of this.shown) { n.g!.visible = false; if (n.w) n.w.visible = false; if (n.s) n.s.visible = false; } this.shown.clear(); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) this.pick(this.node(TOP, i, j), p.x, p.z, over);
+    for (const n of this.shown) { n.g!.visible = true; if (n.w) n.w.visible = true; if (n.s) n.s.visible = true; }
     const end = performance.now() + ms; this.pending = this.queue.length + (this.job ? 1 : 0);
     if (this.queue.length > 1) this.queue.sort((a, b) => this.rank(a, p) - this.rank(b, p));
     while (performance.now() < end) { if (!this.job) { let n = this.queue.shift(); while (n && n.used < this.frame - 30) { n.busy = false; n = this.queue.shift(); } if (!n) break; this.job = this.make(n); } if (this.job.next().done) this.job = null; }
-    if (this.frame % 240 === 0) for (const [k, n] of this.nodes) if (n.used < this.frame - 900 && !n.busy || n.g && n.used < this.frame - 900) { for (const m of [n.g, n.w]) if (m) { this.group.remove(m); m.geometry.dispose(); } this.nodes.delete(k); }
+    if (this.frame % 240 === 0) for (const [k, n] of this.nodes) if (n.used < this.frame - 900 && !n.busy || n.g && n.used < this.frame - 900) { for (const m of [n.g, n.w, n.s]) if (m) { this.group.remove(m); m.geometry.dispose(); } this.nodes.delete(k); }
   }
   private rank(n: Node, p: { x: number; z: number }) { const s = TILE * 2 ** n.l; return Math.hypot(ORIGIN[0] + (n.i + .5) * s - p.x, ORIGIN[1] + (n.j + .5) * s - p.z) / s - n.l * .8; }
 }

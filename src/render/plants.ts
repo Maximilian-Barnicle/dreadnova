@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { positionGeometry, Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, instanceIndex, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
+import { positionGeometry, Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
+import * as TT from 'three/tsl';
+const mx_noise_float = (TT as any).mx_noise_float;
 import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
 import { blocks, patch, patchKey, PATCH, Tree, Rock } from '../sim/level';
 import { RANGE, Trample } from './trample';
@@ -7,6 +9,7 @@ import type { Tex } from './ground';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../config';
 
+const FL = [-.12, .14];
 export const center = uniform(new THREE.Vector3());
 export const pushers = uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, -99, 0, 1)));   // things that push grass aside right now
 /** height and grass density around the player for the vertex shader; the picture wraps around, so only new rows are filled in.
@@ -20,29 +23,45 @@ export class Field {
     if (a > 0 && Math.abs(x - 14) < 60 && Math.abs(z) < 60) for (const b of blocks) if (Math.abs(x - b.x) < b.w / 2 + .9 && Math.abs(z - b.z) < b.d / 2 + .9 && b.y - b.h / 2 < h) { a = 0; break; }
     this.d[o] = H(h - c); this.d[o + 1] = H(c); this.d[o + 2] = H(a); this.d[o + 3] = H(1);
   }
+  /** lowest and highest ground of a square, or null where no grass grows */
+  span(x: number, z: number, s: number): [number, number] | null {
+    const i0 = Math.floor((x - X0) / CELL), j0 = Math.floor((z - Z0) / CELL), n = Math.ceil(s / CELL) + 1, F = THREE.DataUtils.fromHalfFloat; let lo = 1e9, hi = -1e9, any = false;
+    for (let j = j0; j <= j0 + n; j++) for (let i = i0; i <= i0 + n; i++) { const o = ((j % FN + FN) % FN * FN + (i % FN + FN) % FN) * 4, h = F(this.d[o]) + F(this.d[o + 1]); if (this.d[o + 2]) any = true; if (h < lo) lo = h; if (h > hi) hi = h; } return any ? [lo, hi] : null;
+  }
   update(x: number, z: number) {
     const i = Math.round((x - X0) / CELL), j = Math.round((z - Z0) / CELL), h = FN / 2; if (Math.abs(i - this.cx) > 24 || Math.abs(j - this.cz) > 24) { for (let b = -h; b < h; b++) for (let a = -h; a < h; a++) this.put(i + a, j + b); this.cx = i; this.cz = j; this.tex.needsUpdate = true; return; }
     let n = 0; while (this.cx !== i && n < 3) { const s = Math.sign(i - this.cx), a = s > 0 ? this.cx + h : this.cx - h - 1; this.cx += s; for (let b = -h; b < h; b++) this.put(a, this.cz + b); n++; } while (this.cz !== j && n < 6) { const s = Math.sign(j - this.cz), b = s > 0 ? this.cz + h : this.cz - h - 1; this.cz += s; for (let a = -h; a < h; a++) this.put(this.cx + a, b); n++; } if (n) this.tex.needsUpdate = true;
   }
 }
 export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
-  // one tuft: seven curved blades
-  const P: number[] = [], C: number[] = [], I: number[] = [], blades = q.detail ? 7 : 5, S = q.detail ? 3 : 2;
-  for (let b = 0; b < blades; b++) {
-    const a = b * 2.4, r = .05 + .16 * ((b * .618) % 1), x0 = Math.cos(a) * r, z0 = Math.sin(a) * r, H = .30 + .30 * ((b * .37 + .2) % 1), lean = .10 + .18 * ((b * .73) % 1), w = .017 + .008 * (b % 3), dx = Math.cos(a + 1.3), dz = Math.sin(a + 1.3), base = P.length / 3;
-    for (let k = 0; k <= S; k++) { const f = k / S, W = w * (1 - f * f * .96); for (const s of [-1, 1]) { P.push(x0 + dx * lean * f * f - dz * W * s, H * f, z0 + dz * lean * f * f + dx * W * s); C.push(f, (b * .37) % 1); } }
-    for (let k = 0; k < S; k++) { const o = base + k * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-  }
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('blade', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); g.instanceCount = q.grass;
-  const side = q.grassRange * 2, cells = Math.ceil(Math.sqrt(q.grass)), cell = side / cells, m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .78, metalness: 0 });
+  // one tuft of curved blades; further away it has fewer and wider ones
+  const tuft = (blades: number, S: number, wide: number) => {
+    const P: number[] = [], C: number[] = [], I: number[] = [];
+    for (let b = 0; b < blades; b++) {
+      const a = b * 2.4, r = .05 + .16 * ((b * .618) % 1), x0 = Math.cos(a) * r, z0 = Math.sin(a) * r, H = .30 + .30 * ((b * .37 + .2) % 1), lean = .10 + .18 * ((b * .73) % 1), w = (.017 + .008 * (b % 3)) * wide, dx = Math.cos(a + 1.3), dz = Math.sin(a + 1.3), base = P.length / 3;
+      for (let k = 0; k <= S; k++) { const f = k / S, W = w * (1 - f * f * .96); for (const s of [-1, 1]) { P.push(x0 + dx * lean * f * f - dz * W * s, H * f, z0 + dz * lean * f * f + dx * W * s); C.push(f, (b * .37) % 1); } }
+      for (let k = 0; k < S; k++) { const o = base + k * 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('blade', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('pet', new THREE.Float32BufferAttribute(new Array(P.length / 3).fill(0), 1)); g.setIndex(I); return g;
+  };
+  // wild flowers: three thin stems, each with a small open blossom that leans to the light
+  const bloom = () => {
+    const P: number[] = [], C: number[] = [], K: number[] = [], I: number[] = [], add = (x: number, y: number, z: number, f: number, k: number) => { P.push(x, y, z); C.push(f, .3); K.push(k); return P.length / 3 - 1; };
+    for (let b = 0; b < 3; b++) {
+      const a = b * 2.2 + .4, r = .10 + .05 * b, x = Math.cos(a) * r, z = Math.sin(a) * r, H = .58 + .13 * ((b * 2) % 3), lx = Math.cos(a) * .10, lz = Math.sin(a) * .10, w = .006; const q = [0, .5, 1].flatMap(f => [-1, 1].map(s => add(x + lx * f * f + s * w, H * f, z + lz * f * f, f, .5))); for (const o of [0, 2]) I.push(q[o], q[o + 1], q[o + 2], q[o + 1], q[o + 3], q[o + 2]);
+      const cx = x + lx, cz = z + lz, c = add(cx, H + .012, cz, 1, 2), R = .078 - .008 * b; for (let k = 0; k < 6; k++) { const u = k / 6 * 6.283 + b, L = (t: number, rr: number, y: number) => add(cx + Math.cos(t) * rr, H + y - Math.cos(t) * rr * .35, cz + Math.sin(t) * rr, 1, 1), p1 = L(u - .36, R * .8, .010), p2 = L(u, R * 1.12, .016), p3 = L(u + .36, R * .8, .010), h = L(u, R * .2, .004); I.push(h, p1, p2, h, p2, p3); if (k % 2) I.push(c, L(u - .7, R * .36, .012), L(u + .7, R * .36, .012)); }
+    }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('blade', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('pet', new THREE.Float32BufferAttribute(K, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g;
+  };
+  const side = q.grassRange * 2, K = 10, per = Math.ceil(Math.sqrt(q.grass) / K), cells = per * K, cell = side / cells, m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .78, metalness: 0 });
   const tint = varying(vec4(0), 'vTint') as any;
   m.positionNode = Fn(() => {
-    const id = float(instanceIndex), ix = id.mod(cells), iz = floor(id.div(cells)), hsh = (k: number) => fract(sin(ix.mul(12.9898).add(iz.mul(78.233)).add(k)).mul(43758.5453));
+    const id = attribute('slot', 'float') as any, ix = id.mod(cells), iz = floor(id.div(cells)), hsh = (k: number) => fract(sin(ix.mul(12.9898).add(iz.mul(78.233)).add(k)).mul(43758.5453));
     const px = ix.add(hsh(1)).mul(cell), pz = iz.add(hsh(2)).mul(cell);
     // the field of tufts wraps around the player, each tuft keeps its place in the world
     const wx = px.sub(center.x).add(side / 2).mod(side).sub(side / 2).add(center.x), wz = pz.sub(center.z).add(side / 2).mod(side).sub(side / 2).add(center.z);
     const f0 = texture(field.tex, vec2(wx.sub(X0), wz.sub(Z0)).div(CELL).add(.5).div(FN)).level(0), f = vec2(f0.r.add(f0.g), f0.b), press = texture(trample.tex, vec2(wx, wz).div(RANGE)).level(0).r;
-    const dist = length(vec2(wx.sub(center.x), wz.sub(center.z))), edge = smoothstep(side * .5, side * .36, dist), on = step(hsh(3).mul(.85).add(.08), f.g).mul(edge);
+    const dist = length(vec2(wx.sub(center.x), wz.sub(center.z))), edge = smoothstep(side * .5, side * .36, dist), pet = varying(attribute('pet', 'float'), 'vPet') as any, field2 = mx_noise_float(vec2(wx, wz).mul(.031)).add(mx_noise_float(vec2(wx, wz).mul(.17)).mul(.4)), on = step(hsh(3).mul(.85).add(.08), f.g).mul(edge).mul(mix(float(1), smoothstep(FL[0], FL[1], field2.add(hsh(11).mul(.25))), step(.1, pet)));
     const s = on.mul(hsh(4).mul(.75).add(.65)).mul(f.g.mul(.5).add(.5)), a = hsh(5).mul(6.283), c = cos(a), sn = sin(a), L = positionLocal, top = attribute('blade', 'vec2') as any;
     const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
     const gust = sin(wx.mul(.11).add(wz.mul(.07)).sub(time.mul(1.5))).mul(.5).add(.5), w = gust.mul(gust).mul(.24).add(sin(time.mul(4.3).add(hsh(6).mul(6.3)).add(wx)).mul(.035));
@@ -51,9 +70,25 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
     tint.assign(vec4(top.x, hsh(7), gust, press));
     return vec3(wx, f.r.sub(.03), wz).add(q0);
   })();
-  m.colorNode = Fn(() => { const f = tint.x, dry = smoothstep(.45, 1, tint.y), lo = vec3(.040, .062, .014), hi = mix(vec3(.23, .30, .055), vec3(.46, .38, .11), dry); return mix(lo, hi, f.mul(f).mul(.65).add(f.mul(.35))).mul(tint.z.mul(.22).add(.95)).mul(tint.w.mul(-.3).add(1)); })();
+  m.colorNode = Fn(() => { const vp = varying(attribute('pet', 'float'), 'vPet') as any, kind = tint.y; const f = tint.x, dry = smoothstep(.45, 1, tint.y), lo = vec3(.040, .062, .014), hi = mix(vec3(.23, .30, .055), vec3(.46, .38, .11), dry); return mix(lo, hi, f.mul(f).mul(.65).add(f.mul(.35))).mul(tint.z.mul(.22).add(.95)).mul(tint.w.mul(-.3).add(1)).mul(step(.1, vp).oneMinus()).add(mix(mix(vec3(.05, .09, .02), mix(mix(vec3(.86, .84, .78), vec3(.92, .60, .05), step(.45, kind)), vec3(.34, .16, .66), step(.72, kind)), step(.8, vp)), vec3(.80, .42, .03), step(1.6, vp)).mul(step(.1, vp))); })();
   m.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
-  const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; scene.add(me); return me;
+  // the field is cut into 10 x 10 squares: only those in the picture that really have grass are drawn, far ones with the simple tuft
+  const near = tuft(q.detail ? 7 : 5, q.detail ? 3 : 2, 1), far = tuft(q.detail ? 4 : 3, q.detail ? 2 : 1, q.detail ? 1.5 : 1.8), slots = [near, far, bloom()].map(g => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cells * cells), 1); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('slot', a); g.instanceCount = 0; const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; me.visible = false; scene.add(me); return { a, g, me }; });
+  const cs = side / K, sorted: Float32Array[] = []; for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const l = new Float32Array(per * per); for (let b = 0; b < per; b++) for (let a = 0; a < per; a++) l[b * per + a] = (j * per + b) * cells + i * per + a; sorted.push(l); }
+  const buds = sorted.map(l => l.filter((_, i) => (i * 7) % 6 === 0));
+  const fr = new THREE.Frustum(), M = new THREE.Matrix4(), box = new THREE.Box3(), close = q.detail ? 13 : 8, was = new Int8Array(K * K).fill(-1), now = new Int8Array(K * K), wrap = (v: number) => ((v % side) + side) % side - side / 2;
+  return (cam: THREE.Camera) => {
+    const c = center.value; fr.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let same = true;
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) {
+      const u = wrap(i * cs - c.x + side / 2), v = wrap(j * cs - c.z + side / 2); let l = 0;
+      for (const x of u + cs > side / 2 ? [u, u - side] : [u]) for (const z of v + cs > side / 2 ? [v, v - side] : [v]) {
+        const d = Math.hypot(Math.max(x, -x - cs, 0), Math.max(z, -z - cs, 0)); if (d > side / 2) continue; const h = field.span(c.x + x, c.z + z, cs); if (!h) continue;
+        box.min.set(c.x + x - .5, h[0] - .3, c.z + z - .5); box.max.set(c.x + x + cs + .5, h[1] + 1, c.z + z + cs + .5); if (fr.intersectsBox(box)) l = Math.max(l, d < close ? 2 : 1);
+      }
+      const o = j * K + i; now[o] = l; if (was[o] !== l) same = false;
+    }
+    if (same) return; was.set(now); slots.forEach(({ a, g, me }, w) => { let n = 0; for (let o = 0; o < K * K; o++) if (now[o] === (w === 2 ? 2 : 2 - w) || w === 2 && now[o] === 1 && q.detail) { const l = w === 2 ? buds[o] : sorted[o]; (a.array as Float32Array).set(l, n); n += l.length; } g.instanceCount = n; me.visible = n > 0; a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; });
+  };
 }
 
 export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: number, most: number) {

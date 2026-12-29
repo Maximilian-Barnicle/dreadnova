@@ -9,13 +9,11 @@ const V = () => new THREE.Vector3(), PATH: [number, number][] = [[START.x + 8, S
 /** The first minutes: a lost human follows drops of living metal along the shore to a broken shell, and what waits there becomes the suit. */
 export class Opening {
   /** seconds into the meeting, or -1 */ t = -1; on = false; private drops: { m: THREE.Mesh; v: THREE.Vector3; home: THREE.Vector3; mine: number }[] = []; private shell = new THREE.Group(); private n = 0; at = new THREE.Vector3(BUDDY.x, 0, BUDDY.z); private light = new THREE.PointLight(0x4db8ff, 0, 16, 1.6); private said = 0; private clock = 0;
-  constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void) {
+  constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void, pod: THREE.Object3D) {
     this.at.y = surface(BUDDY.x, BUDDY.z); const g = new THREE.IcosahedronGeometry(1, 4);
     let left = 6; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1], l = Math.hypot(bx - ax, bz - az); for (; left < l; left += 17) { const x = ax + (bx - ax) * left / l, z = az + (bz - az) * left / l, m = new THREE.Mesh(g, buddy.metal), h = V().set(x, surface(x, z) + .75, z); m.position.copy(h); m.scale.setScalar(.12); m.frustumCulled = false; m.renderOrder = 4; this.drops.push({ m, v: V(), home: h, mine: -1 }); this.shell.add(m); } left -= l; }
-    // the shell he fell from the sky in: five dark petals, burst open, still glowing at the edges
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1b2026, metalness: .85, roughness: .5, side: THREE.DoubleSide }), glow = new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x39c4ff, emissiveIntensity: 2.4 });
-    for (let i = 0; i < 5; i++) { const p = new THREE.Group(), w = 1.02, s = new THREE.SphereGeometry(1.9, 14, 12, -w / 2, w, .25, 1.45), rim = new THREE.TorusGeometry(1.9, .035, 6, 22, 1.45); rim.rotateZ(Math.PI / 2 - .25 - 1.45); for (const k of [-1, 1]) { const e = new THREE.Mesh(rim, glow); e.rotation.y = -Math.PI + k * w / 2 + Math.PI; p.add(e); }
-      const o = new THREE.Mesh(s, dark), inn = new THREE.Mesh(s, dark); inn.scale.setScalar(.95); o.castShadow = o.receiveShadow = true; p.add(o, inn); p.rotation.set(0, 0, -(.75 + .22 * Math.sin(i * 2.3))); const h = new THREE.Group(); h.add(p); p.position.set(.35, -.15, 0); h.rotation.y = i / 5 * Math.PI * 2; h.position.copy(this.at).add(V().set(0, .35, 0)); this.shell.add(h); }
+    // the shell he fell from the sky in: armoured petals burst open around an empty cradle
+    pod.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; }); pod.position.copy(this.at).y -= .06; this.shell.add(pod);
     this.light.position.copy(this.at).add(V().set(0, 1.6, 0)); scene.add(this.shell, this.light); this.shell.visible = true;
   }
   begin() { this.on = true; this.t = -1; worn.value = 0; for (const d of this.drops) { d.m.visible = true; d.m.position.copy(d.home); d.mine = -1; } }

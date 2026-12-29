@@ -31,7 +31,7 @@ const REST = (): Pose => ({ h: 6.35, lean: -.20, twist: 0, roll: 0, hx: 0, hy: 0
 
 export class Colossus {
   static ATT: Attack[] = []; name = 'COLOSSUS NINE'; state: 'sleep' | 'wake' | 'fight' | 'stagger' | 'dead' | 'gone' = 'sleep'; t = 0; rank = 1; phase = 0; hp = 1; max = 1; knee = { R: 1, L: 1 }; kneeMax = 1; best = 0;
-  p = v3(ARENA.x, 0, ARENA.z - 8); yaw = Math.PI; pose = REST(); want = REST(); beams: Beam[] = []; rings: Ring[] = []; marks: Mark[] = []; dome: { p: V3; R: number; warn: number } | null = null;
+  p = v3(ARENA.x, 0, ARENA.z - 8); yaw = Math.PI; sway = { h: 0, lean: 0, twist: 0, roll: 0, hx: 0, hy: 0 }; pose = REST(); want = REST(); beams: Beam[] = []; rings: Ring[] = []; marks: Mark[] = []; dome: { p: V3; R: number; warn: number } | null = null;
   parts = {} as Record<PartName, { p: V3; q: Q; hit: number }>; bodies = {} as Record<string, { b: RAPIER.RigidBody; c: RAPIER.Collider }>; atk: Attack | null = null; at = 0; private wait = 1; private last = ''; private cools: Record<string, number> = {};
   foot = { R: { p: v3(), from: v3(), to: v3(), t: 1 }, L: { p: v3(), from: v3(), to: v3(), t: 1 } }; private rate = 6; walk = v3(); aim = v3(); mem: Record<string, any> = {}; hurtT = 0; private away = 0; stats: Record<string, number> = {};
   constructor(public w: World, public me: Player) {
@@ -44,7 +44,7 @@ export class Colossus {
   get fwd() { return v3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   reset(rank = this.rank) {
     this.rank = clamp(rank, 1, 5); this.state = 'sleep'; this.t = 0; this.phase = 0; this.max = this.hp = 5200 * (1 + .32 * (this.rank - 1)); this.kneeMax = 620 * (1 + .25 * (this.rank - 1)); this.knee = { R: this.kneeMax, L: this.kneeMax }; this.p = v3(ARENA.x, 0, ARENA.z - 10); this.yaw = Math.PI; this.beams = []; this.rings = []; this.marks = []; this.dome = null; this.atk = null; this.cools = {}; this.last = ''; this.away = 0;
-    this.pose = REST(); Object.assign(this.pose, { h: 3.4, lean: -.75, hx: -.5 }); this.pose.handR = v3(2.9, 1.7, -3.0); this.pose.handL = v3(-2.9, 1.7, -3.0); this.want = { ...this.pose };
+    this.sway = { h: 0, lean: 0, twist: 0, roll: 0, hx: 0, hy: 0 }; this.pose = REST(); Object.assign(this.pose, { h: 3.4, lean: -.75, hx: -.5 }); this.pose.handR = v3(2.9, 1.7, -3.0); this.pose.handL = v3(-2.9, 1.7, -3.0); this.want = { ...this.pose };
     for (const s of ['R', 'L'] as const) { const f = this.foot[s]; f.p = this.stance(s); f.t = 1; } this.solve(); for (const n in this.bodies) { const x = this.bodies[n]; x.c.setEnabled(true); x.b.setTranslation(this.parts[n as PartName].p, true); x.b.setRotation(this.parts[n as PartName].q, true); }
   }
   private stance(s: 'R' | 'L') { const k = s === 'R' ? 1 : -1, r = rot(yq(this.yaw), v3(k * 1.55, 0, k * .25)), x = this.p.x + r.x, z = this.p.z + r.z; return v3(x, surface(x, z) + .72, z); }
@@ -78,7 +78,7 @@ export class Colossus {
     const me = this.me, a = v3(me.p.x, me.p.y + .22, me.p.z), b = v3(me.p.x, me.p.y + Math.max(.3, me.h - .22), me.p.z), up = me.p.y - surface(me.p.x, me.p.z);
     for (const m of this.beams) if (m.hot && segDist(a, b, m.a, m.b) < m.r + .24) this.hurt(90, m.a, 'beam');
     for (const r of this.rings) { r.R += r.v * DT; const d = Math.hypot(me.p.x - r.x, me.p.z - r.z); if (!r.hit && Math.abs(d - r.R) < .65 && up < .8 && Math.abs(me.p.y - r.y) < 3) { r.hit = true; this.hurt(r.dmg, v3(r.x, r.y, r.z), 'ring'); } } this.rings = this.rings.filter(r => r.R < r.max);
-    for (const m of this.marks) { m.t += DT; if (m.t >= m.T && m.kind !== 'rush') { const d = Math.hypot(me.p.x - m.x, me.p.z - m.z); if (d < m.r && me.p.y - m.y < 3.4) this.hurt(m.dmg, v3(m.x, m.y, m.z), m.kind); this.w.emit({ t: 'boom', p: v3(m.x, m.y, m.z), r: m.r, big: m.kind === 'fist' }); this.w.quake(v3(m.x, m.y, m.z), m.r + 2, 9); } } this.marks = this.marks.filter(m => m.t < m.T);
+    for (const m of this.marks) { m.t += DT; if (m.t >= m.T && m.kind !== 'rush') { const d = Math.hypot(me.p.x - m.x, me.p.z - m.z); if (d < m.r && me.p.y - m.y < 3.4) this.hurt(m.dmg, v3(m.x, m.y, m.z), m.kind); this.w.emit({ t: 'boom', p: v3(m.x, m.y, m.z), r: m.r, big: m.kind === 'fist' }); if (m.kind === 'fist') this.jolt(5); this.w.quake(v3(m.x, m.y, m.z), m.r + 2, 9); } } this.marks = this.marks.filter(m => m.t < m.T);
     // nobody stands inside his legs
     for (const s of ['R', 'L'] as const) { const f = this.foot[s].p, d = Math.hypot(me.p.x - f.x, me.p.z - f.z); if (d < 1.35 && me.p.y < f.y + 3 && this.state !== 'gone') { const k = (1.35 - d) / (d || 1) * .5; me.shove((me.p.x - f.x) * k, (me.p.z - f.z) * k); } }
   }
@@ -98,7 +98,7 @@ export class Colossus {
     Object.assign(P, REST()); this.rate = 5; this.walk = v3();
     if (this.state === 'wake') {
       const t = this.t; P.h = 3.4 + span(t, .5, 2.2) * 2.95; P.lean = -.75 + span(t, .7, 2.3) * .55 + span(t, 2.4, 2.9) * .5 - span(t, 3.9, 4.4) * .5; P.hx = -.5 + span(t, 1.8, 2.6) * .9 - span(t, 3.9, 4.4) * .4; const o = span(t, 2.4, 2.9) * (1 - span(t, 3.9, 4.4)); P.handR = v3(2.9 + 2.6 * o, 1.7 + span(t, .6, 2.2) * 2 + 2.6 * o, -3 + span(t, .6, 2.2) * 1.5); P.handL = v3(-P.handR.x, P.handR.y, P.handR.z);
-      if (Math.abs(t - 2.7) < DT / 2 + 1e-6) { this.w.emit({ t: 'roar', big: true }); this.w.quake(this.p, 30, 4); } if (t > 4.5) { this.state = 'fight'; this.t = 0; this.wait = .5; }
+      if (Math.abs(t - 2.7) < DT / 2 + 1e-6) { this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); this.w.quake(this.p, 30, 4); } if (t > 4.5) { this.state = 'fight'; this.t = 0; this.wait = .5; }
     } else if (this.state === 'fight') {
       this.wait -= DT * this.speedUp; for (const k in this.cools) this.cools[k] -= DT;
       if (this.atk) { this.at += DT * this.speedUp; this.atk.run(this, this.at, this.at <= DT * this.speedUp + 1e-6); if (this.atk && this.at > this.atk.dur) { this.clear(); this.wait = .85 - this.phase * .2; } }
@@ -115,17 +115,19 @@ export class Colossus {
       if (t > 14) { this.state = 'gone'; for (const n in this.bodies) this.bodies[n].c.setEnabled(false); this.w.emit({ t: 'bossgone' }); return; }
     }
     // the body follows its goals like something very heavy
-    const c = 1 - Math.exp(-this.rate * DT), A = this.pose; for (const k of ['h', 'lean', 'twist', 'roll', 'hx', 'hy'] as const) A[k] += (P[k] - A[k]) * c; A.open += (P.open - A.open) * (1 - Math.exp(-9 * DT)); for (const k of ['handR', 'handL'] as const) A[k] = add(A[k], sub(P[k], A[k]), c);
+    const c = 1 - Math.exp(-this.rate * DT), A = this.pose; for (const k of ['h', 'lean', 'twist', 'roll', 'hx', 'hy'] as const) { const w = this.rate * SWAY[k], V = this.sway; V[k] += ((P[k] - A[k]) * w * w - V[k] * 2 * .62 * w) * DT; A[k] += V[k] * DT; } A.open += (P.open - A.open) * (1 - Math.exp(-9 * DT)); for (const k of ['handR', 'handL'] as const) A[k] = add(A[k], sub(P[k], A[k]), c);
     if (this.state === 'sleep') { A.h = 3.4 + Math.sin(this.w.time * .8) * .03; A.lean = -.75; A.hx = -.5; A.handR = v3(2.9, 1.7, -3); A.handL = v3(-2.9, 1.7, -3); }
     const lim = ARENA.r - 5, nx = this.p.x + this.walk.x * DT, nz = this.p.z + this.walk.z * DT, e = Math.hypot(nx - ARENA.x, nz - ARENA.z); if (e < lim) { this.p.x = nx; this.p.z = nz; } else { this.p.x = ARENA.x + (nx - ARENA.x) / e * lim; this.p.z = ARENA.z + (nz - ARENA.z) / e * lim; }
     this.gait(); this.solve(); if (this.active) this.hazards();
     for (const n in this.bodies) { const q = this.parts[n as PartName], b = this.bodies[n].b; b.setNextKinematicTranslation(q.p); b.setNextKinematicRotation(q.q); }
   }
+  /** a hit runs through the whole body */
+  jolt(v: number, lean = .25) { this.sway.h -= v; this.sway.lean -= v * lean; this.sway.hx -= v * .3; this.sway.roll += (Math.random() - .5) * v * .3; }
   private gait() {
     const sp = Math.hypot(this.walk.x, this.walk.z), T = clamp(.62 - sp * .02, .26, .6); if (this.mem.hold) return;
     for (const s of ['R', 'L'] as const) {
       const f = this.foot[s], o = this.foot[s === 'R' ? 'L' : 'R'], goal = this.stance(s); goal.x += this.walk.x * T * .8; goal.z += this.walk.z * T * .8;
-      if (f.t < 1) { f.t += DT / T; const k = ease(f.t); f.p = add(f.from, sub(f.to, f.from), k); f.p.y += Math.sin(Math.PI * Math.min(1, f.t)) * (.8 + Math.min(1, sp * .1)); if (f.t >= 1) { f.p = { ...f.to }; this.w.emit({ t: 'thud', p: { ...f.p }, v: .5 + sp * .05 }); if (!this.me.dead && this.state === 'fight' && Math.hypot(this.me.p.x - f.p.x, this.me.p.z - f.p.z) < 1.7 && this.me.p.y < f.p.y + 1) this.hurt(70, f.p, 'foot'); } }
+      if (f.t < 1) { f.t += DT / T; const k = ease(f.t); f.p = add(f.from, sub(f.to, f.from), k); f.p.y += Math.sin(Math.PI * Math.min(1, f.t)) * (.8 + Math.min(1, sp * .1)); if (f.t >= 1) { f.p = { ...f.to }; this.w.emit({ t: 'thud', p: { ...f.p }, v: .5 + sp * .05 }); this.jolt(1.1 + sp * .06); if (!this.me.dead && this.state === 'fight' && Math.hypot(this.me.p.x - f.p.x, this.me.p.z - f.p.z) < 1.7 && this.me.p.y < f.p.y + 1) this.hurt(70, f.p, 'foot'); } }
       else if (o.t >= 1 && Math.hypot(goal.x - f.p.x, goal.z - f.p.z) > 1.15) { goal.y = surface(goal.x, goal.z) + .72; f.from = { ...f.p }; f.to = goal; f.t = 0; }
     }
   }
@@ -147,8 +149,9 @@ export class Colossus {
 
 // ---------------------------------------------------------------- attacks
 const once = (b: Colossus, k: string, t: number, at: number) => { if (t >= at && !b.mem[k]) { b.mem[k] = 1; return true; } return false; };
-const say = (b: Colossus, id: string, s = 1) => b.w.emit({ t: 'bosscue', id, s });
-const ROAR: Attack = { id: 'roar', rank: 1, phase: 0, min: 0, max: 0, cool: 0, dur: 3.1, run(b, t) { const o = span(t, .2, .8) * (1 - span(t, 2.4, 3)); b.want.lean = -.2 + .5 * o; b.want.hx = .45 * o; b.want.open = o; b.want.handR = v3(3.7 + 1.9 * o, 3.7 + 2.2 * o, -1.7); b.want.handL = v3(-3.7 - 1.9 * o, 3.7 + 2.2 * o, -1.7); if (once(b, 'r', t, .7)) { b.w.emit({ t: 'roar', big: true }); b.ring(b.p, 17, 40, 55); } } };
+/** heavy parts follow later: hips first, then chest, then head */ const SWAY = { h: 1.9, twist: 1.75, roll: 1.6, lean: 1.55, hy: 1.35, hx: 1.25 };
+const say = (b: Colossus, id: string, s = 1) => b.w.emit({ t: 'bosscue', id, s, p: { ...b.parts[id === 'rocket' ? 'pod' : id === 'nova' ? 'core' : 'head'].p } });
+const ROAR: Attack = { id: 'roar', rank: 1, phase: 0, min: 0, max: 0, cool: 0, dur: 3.1, run(b, t) { const o = span(t, .2, .8) * (1 - span(t, 2.4, 3)); b.want.lean = -.2 + .5 * o; b.want.hx = .45 * o; b.want.open = o; b.want.handR = v3(3.7 + 1.9 * o, 3.7 + 2.2 * o, -1.7); b.want.handL = v3(-3.7 - 1.9 * o, 3.7 + 2.2 * o, -1.7); if (once(b, 'r', t, .7)) { b.w.emit({ t: 'roar', big: true, p: { ...b.parts.head.p } }); b.ring(b.p, 17, 40, 55); } } };
 export const ATTACKS: Attack[] = [
   // signature: a thin red line shows the path, then a beam cuts through the arena at hip height. Slide under it or jump over it.
   { id: 'cut', rank: 1, phase: 0, min: 7, max: 60, cool: 9, dur: 5.2, run(b, t, first) {
@@ -164,7 +167,7 @@ export const ATTACKS: Attack[] = [
   { id: 'stomp', rank: 1, phase: 0, min: 0, max: 24, cool: 6, dur: 3.3, run(b, t, first) {
     if (first) { b.mem.hold = 1; b.mem.k = Math.random() < .5 ? 'R' : 'L'; b.mem.p = { ...b.foot[b.mem.k as 'R'].p }; b.mem.n = 0; say(b, 'servo'); }
     const f = b.foot[b.mem.k as 'R' | 'L'], waves = b.rank >= 3 || b.phase > 1 ? 2 : 1, cyc = t < 1.45 || waves < 2 ? t : t - .95, up = span(cyc, .1, .8) * (1 - clamp((cyc - .95) / .12, 0, 1)); f.t = 1; f.p = add(b.mem.p, v3(0, up * 3.0, 0)); f.p = add(f.p, b.fwd, up * 1.2); b.want.roll = (b.mem.k === 'R' ? 1 : -1) * .16 * up; b.want.lean = -.2 + .15 * up;
-    if (cyc > 1.07 && b.mem.n < (t < 1.45 ? 1 : waves)) { b.mem.n++; b.w.emit({ t: 'thud', p: { ...f.p }, v: 2.2 }); b.ring(b.mem.p, 15 + b.phase * 2, 40, 60); b.w.quake(f.p, 16, 7); if (Math.hypot(b.me.p.x - f.p.x, b.me.p.z - f.p.z) < 2.6 && b.me.p.y < f.p.y + 1.5) (b as any).hurt(100, f.p, 'foot'); }
+    if (cyc > 1.07 && b.mem.n < (t < 1.45 ? 1 : waves)) { b.mem.n++; b.w.emit({ t: 'thud', p: { ...f.p }, v: 2.2 }); b.jolt(3.4); b.ring(b.mem.p, 15 + b.phase * 2, 40, 60); b.w.quake(f.p, 16, 7); if (Math.hypot(b.me.p.x - f.p.x, b.me.p.z - f.p.z) < 2.6 && b.me.p.y < f.p.y + 1.5) (b as any).hurt(100, f.p, 'foot'); }
   } },
   // both fists on one spot: get out of the red circle, then his arms are stuck and the core lies open
   { id: 'slam', rank: 1, phase: 0, min: 0, max: 13, cool: 7, dur: 4.4, run(b, t, first) {

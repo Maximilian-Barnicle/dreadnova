@@ -1,7 +1,7 @@
 import yard from './yard.json';
-import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0, SEA } from './terrain';
+import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, MIRROR, chute, noise, smooth, X0, Z0, SEA } from './terrain';
 
-export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' | 'hull' }
+export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' | 'hull' | 'temple' }
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
 export interface Tree { x: number; y: number; z: number; s: number; r: number; /** 0 fir, 1 jacaranda, 2 island tree, 3 palm */ k: number }
 
@@ -33,6 +33,16 @@ B(9.3, -31, -1, 9, 15.6, 9, .0); B(5.4, -34.9, 14.6, 1.2, 3.4, 1.2); B(13.2, -34
 B(-4.6, 2, 2.4, .5, .4, 12, .5, 'wood'); B(-1.8, 7.0, -1, 1.4, 3.8, 1.4, .3); B(-7.5, -3.2, -1, 1.4, 3.8, 1.4, .1);
 // arena of the first boss: walls, columns and wreckage of the factory; the pictures for them are in models/yard.glb
 for (const [x, y, z, w, h, d, r] of yard.blocks) blocks.push({ x: ARENA.x + x, y: ARENA.y + y + h / 2, z: ARENA.z + z, w, h, d, r, kind: 'hull' });
+// the drowned temple in the lake: a stepped altar whose top stands just above the water, inside a ring of columns. Undertow lives here.
+export const TEMPLE = { x: -94, z: -341, r: 27, bed: MIRROR - 28.4 };
+{ const M = (a: number, r: number, y0: number, y1: number, w: number, d: number, turn = 0) => blocks.push({ x: TEMPLE.x + Math.cos(a) * r, z: TEMPLE.z + Math.sin(a) * r, y: MIRROR + (y0 + y1) / 2, w, h: y1 - y0, d, r: turn - a, kind: 'temple' });
+  for (const [w, y0, y1] of [[34, -32, -24], [29, -26, -20], [24, -21, -15.6], [19.5, -16, -10.8], [15, -11, -5.6], [11.4, -6, -1.6], [8.6, -2, 1.3]]) M(0, 0, y0, y1, w, w, .3);
+  const tops = [4.2, 1.6, 7.4, -9, 2.4, 5.6, -3.5, 3.2, 1.2, 9.6]; tops.forEach((t, k) => { const a = k / 10 * Math.PI * 2 + .2; M(a, 27, -32, -26, 6.4, 6.4); M(a, 27, -27, t - 1, 3.7, 3.7); if (t > -5) M(a, 27, t - 1.1, t, 5.2, 5.2, .02 * k); });
+  // lintels that still hold, one ring under water and bridges above
+  for (const [k, y] of [[0, -8], [1, -8.6], [4, -7.4], [5, -8], [8, -8.4], [9, -8]]) { const a = (k + .5) / 10 * Math.PI * 2 + .2; M(a, 25.7, y, y + 1.5, 2.2, 13.4); } M((7.5) / 10 * Math.PI * 2 + .2, 25.7, .2, 1.3, 1.7, 13.2, .015);
+  // fallen pieces on the bed, a gate, and stumps further out
+  M(3.0, 38, -30, -25.6, 3.7, 13, .5); M(2.5, 47, -30, -26, 4.2, 8, -.4); M(4.4, 40, -30, -25.8, 3.8, 11, 1.1); M(.7, 41, -30.5, -26.3, 3.8, 9, .8);
+  for (const s of [-1, 1]) M(5.35 + s * .13, 47, -32, -12, 4, 4); M(5.35, 46.6, -12.4, -9.4, 5, 17); for (const [a, r, y] of [[1.2, 45, -21], [1.75, 52, -24], [3.6, 50, -18], [4.0, 58, -25], [.2, 50, -16], [5.95, 56, -23], [2.1, 60, -20]]) { M(a, r, -32, -27, 5.4, 5.4); M(a, r, -28, y, 3.4, 3.4); } }
 export { blocks };
 
 function rng(seed: number) { let s = seed; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; let t = s ^ (s >>> 13); t = Math.imul(t, 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }; }
@@ -64,14 +74,14 @@ export const patchKey = (i: number, j: number) => i * 512 + j;
 export function patch(i: number, j: number): Patch {
   const k = patchKey(i, j); let p = patches.get(k); if (p) return p; p = { trees: [], rocks: [] }; const x0 = X0 + i * PATCH, z0 = Z0 + j * PATCH, R = rng(k * 7 + 13); for (let q = 0; q < 3; q++) R();
   const cx = x0 + PATCH / 2, cz = z0 + PATCH / 2, W = waterAt(cx, cz), mid = base(cx, cz);
-  if (mid > W - 25) {
+  if (mid > W - 60) {
     const n = 8, c = PATCH / n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
       const x = x0 + (a + .15 + R() * .7) * c, z = z0 + (b + .15 + R() * .7) * c, r1 = R(), r2 = R(), r3 = R(), r4 = R(), l = landAt(x, z), w = l.forest * .95 + l.meadow * .10 * smooth(-.1, .4, noise(x * .012, z * .012)) + l.rust * .05 + l.sand * .20, s = steep(x, z);
       if (r1 < w * smooth(.95, .55, s) * smooth(-.75, -.15, noise(x * .03 + 40, z * .03)) && free(x, z, 1)) { const h = height(x, z); if (h > waterAt(x, z) + 1.5 && h < 520) { const e = Math.max(Math.abs(height(x + 1.2, z) - h), Math.abs(height(x, z + 1.2) - h)); if (e < 1.1) {
         // palms by the sea, broad trees in the warm lowland, firs up in the mountains and the deep forest
         const W = waterAt(x, z), beach = smooth(17, 4, h - W) * (W === SEA ? 1 : .35), warm = smooth(170, 60, h) * (.35 + .75 * smooth(-.25, .25, noise(x * .005 + 11, z * .005))) * (1 - .35 * l.forest), q = (r1 * 977 + r2 * 31) % 1, kind = q < beach * .85 ? 3 : (r2 * 57 + r3 * 13) % 1 < warm ? (r3 * 91) % 1 < .42 - .2 * l.forest ? 1 : 2 : 0;
         if (kind !== 1 || !p.trees.some(o => o.k === 1 && Math.hypot(o.x - x, o.z - z) < 9)) p.trees.push({ x, z, y: h - .25, s: kind ? .75 + r2 * .5 : (.7 + r2 * .85) * (1 - .45 * smooth(330, 520, h)), r: r3 * 6.28, k: kind }); } } }
-      else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 5) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
+      else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 60) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
     }
   }
   patches.set(k, p); return p;

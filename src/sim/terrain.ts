@@ -93,6 +93,7 @@ export function height(x: number, z: number) {
   // factory yard of the first boss: a flat floor with heaps of rubble
   const ax = x - ARENA.x, az = z - ARENA.z, ad = Math.max(Math.abs(ax), Math.abs(az)); if (ad < YARD + 24) { let y = ARENA.y + .05 * noise(x * .15, z * .15); for (const [mx, mz, r, k] of yard.mounds) { const d = (ax - mx) ** 2 + (az - mz) ** 2; if (d < r * r * 2.2) y += k * Math.exp(-d / (r * .52) ** 2) * (1 + .22 * noise(x * .8, z * .8)); } h = lerp(y, h, smooth(YARD, YARD + 22, ad)); }
   const c = chute(x, z); if (c.d < 14) h = lerp(h, c.y + c.d * c.d * .028 + .25 * noise(x * .12, z * .12), 1 - smooth(5.5, 13, c.d));
+  const sc = scar(x, z); if (sc > 0) h += -.75 * sc + .9 * sc * (1 - sc);     // dug out in the middle, thrown up at the rim
   return h;
 }
 
@@ -111,13 +112,19 @@ export function surface(x: number, z: number) {
   return g[o] * (1 - u) * (1 - v) + g[o + 1] * u * (1 - v) + g[o + n] * (1 - u) * v + g[o + n + 1] * u * v;
 }
 export function normalAt(x: number, z: number, e = 1) { const nx = surface(x - e, z) - surface(x + e, z), nz = surface(x, z - e) - surface(x, z + e), l = Math.hypot(nx, 2 * e, nz); return [nx / l, 2 * e / l, nz / l] as const; }
+/** where the buddy's pod came down: a burnt furrow ending in a shallow crater. 0..1, and how deep */
+export const POD = { x: -129, z: -48 };
+export function scar(x: number, z: number) {
+  const dx = x - POD.x, dz = z - POD.z; if (dx * dx + dz * dz > 1100) return 0; const u = Math.max(0, Math.min(1, (dx * -.77 + dz * .64) / 27)), d = Math.hypot(dx + .77 * 27 * u, dz - .64 * 27 * u) + .5 * noise(x * .7, z * .7), w = u > 0 ? 2.6 - 1.5 * u : 3.4;
+  return smooth(w, w * .45, d) * (1 - u * u * .8);
+}
 /** 0..1 how much snow lies here */
 export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
   const line = 560 + 90 * noise(x * .006, z * .006) + 14 * noise(x * .04, z * .04); return h < 330 ? 0 : Math.max(smooth(line, line + 60, h), smooth(.3, .7, l.snow) * smooth(330, 420, h)) * smooth(.46, .68, ny);
 }
 export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
   const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;
-  return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.6, -.15, noise(x * .045 + 5, z * .045) + .15) * smooth(YARD - 5, YARD + 2, Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) + 4 * noise(x * .1, z * .1));
+  return smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.95, -.35, noise(x * .045 + 5, z * .045) + .5 * noise(x * .19, z * .19) + .15) * (1 - smooth(0, .3, scar(x, z))) * smooth(YARD - 5, YARD + 2, Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) + 4 * noise(x * .1, z * .1));
 }
 
 /** metres to the nearest point of the river */

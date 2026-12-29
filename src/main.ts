@@ -99,13 +99,13 @@ async function boot() {
 
   const told2: Record<string, number> = {}, W = fx.weight;
   function events() {
-    for (const e of world.events) switch (e.t) {
+    for (const e of world.events) { hero.on(e, me); switch (e.t) {
       case 'shot': fx.shot(e.p, e.d, e.kind); snd.shot(e.kind, e.hand); break;
       case 'hit': fx.hit(e.p, e.n, e.kind, e.target); snd.hit(e.target, e.p); if (e.target) hitT = .13; if (boss === nine && boss.active && Math.hypot(e.p.x - boss.p.x, e.p.z - boss.p.z) < 9 && e.p.y - boss.p.y > .5) bossV.scorch(e.p, e.kind === 'charge' ? 1.3 : e.kind === 'third' ? .3 : .55); if (e.p.y < waterAt(e.p.x, e.p.z) + .2) ring(e.p.x, e.p.z, clock.value, .5); break;
       case 'break': fx.splinter(e.p); snd.break(e.p); break; case 'dronedown': fx.boom(e.p); snd.drone(e.p); break;
       case 'blast': fx.blast(e.p, e.d, e.power); snd.blast(e.power); break; case 'kick': snd.kick(e.hit); if (e.hit) { W.add(.3); W.stop(50); } break;
       case 'jump': snd.jump(e.n); if (e.n) fx.puff(me.p, 4, dustC(), .5, .5, 2, .5); break;
-      case 'land': hero.onLand(e.v); snd.land(e.v); if (e.v > 7) { fx.puff(me.p, Math.min(12, e.v * .6), dustC(), .65, .7, 3, .7); trample.stamp(me.p.x, me.p.z, .42, .9); if (!me.fp) W.add(Math.min(.55, (e.v - 6) * .035)); } break;
+      case 'land': snd.land(e.v); if (e.v > 7) { fx.puff(me.p, Math.min(12, e.v * .6), dustC(), .65, .7, 3, .7); trample.stamp(me.p.x, me.p.z, .42, .9); if (!me.fp) W.add(Math.min(.55, (e.v - 6) * .035)); } break;
       case 'move': snd.whoosh(true); { const k = has('m_' + e.name) ? 'm_' + e.name : e.name; if (['triple', 'frontflip', 'backflip', 'sideflip', 'long', 'walljump', 'spring', 'm_dive', 'm_glide', 'm_board', 'm_hop', 'm_bigwave', 'm_boardspin', 'vault', 'm_roll', 'm_slide'].includes(k) && (told2[k] = (told2[k] ?? 0) + 1) < 4) trick(k as Key); if (e.name === 'glide') { snd.wings(true); if (!prog.wing) { prog.wing = 1; keep(); hint('tipGlide', 9); } } else if (e.name === 'fold') snd.wings(false); else if (e.name === 'offboard') snd.wings(false); else if (e.name === 'board') { snd.wings(true); if (prog.board < 2) { prog.board = 2; keep(); hint(isTouch ? 'tipBoardTouch' : 'tipBoard', 10); } } } break;
       case 'step': { const sn = snowAt(me.p.x, me.p.z) > .4, a = me.yaw, sx = Math.cos(a) * .11 * e.side, sz = -Math.sin(a) * .11 * e.side; trample.stamp(me.p.x + sx, me.p.z + sz, sn ? .19 : .24, sn ? 1 : .6); snd.step(me.p.y < waterAt(me.p.x, me.p.z) + .1 ? 'wet' : sn ? 'snow' : grassAt(me.p.x, me.p.z) > .35 && me.p.y < surface(me.p.x, me.p.z) + .15 ? 'grass' : 'rock', me.speed); if (me.speed > 9 || sn) fx.puff(me.p, 1, dustC(), .3, .4, .8, .5); if (me.p.y < waterAt(me.p.x, me.p.z)) ring(me.p.x, me.p.z, clock.value, .5); break; }
       case 'overheat': snd.overheat(); hint('overheat', 1.4); break; case 'dry': snd.dry(); break; case 'splash': snd.splash(e.v, e.p); ring(e.p.x, e.p.z, clock.value, 1); fx.plume({ x: e.p.x, y: waterAt(e.p.x, e.p.z), z: e.p.z }, Math.min(3.8, .9 + e.v * .16)); break;
@@ -131,7 +131,7 @@ async function boot() {
       case 'under': snd.sink = e.on ? .5 : 0; snd.dive(e.on ? 'plunge' : 'emerge', Math.min(1, .5 + Math.abs(me.v.y) * .06)); if (e.on) { deepV.burst({ x: me.p.x, y: me.p.y + 1, z: me.p.z }, 46, { x: 0, y: -1.5, z: 0 }, 1.5); hint(me.fp || !isTouch ? 'tipDeep' : 'tipDeepTouch', 7); } break; case 'breath': snd.dive('breathe'); break; case 'airlow': hint('tipAir', 6); break;
       case 'dash': if (me.under) { deepV.burst({ x: me.p.x, y: me.p.y + 1, z: me.p.z }, 26, { x: -me.v.x * .12, y: -me.v.y * .12, z: -me.v.z * .12 }, 1.3); snd.dive('jetburst'); break; } snd.dash(); fx.spark(me.p, { x: -me.v.x / 24, y: .1, z: -me.v.z / 24 }, 16, 9, [1.2, 3.6, 6], .4); fx.puff(me.p, 5, dustC(), .8, .5, 3, .6); break;
       case 'bossdead': { if (boss === nine) snd.boom(6, boss.parts.core.p); else snd.cue('towdie', 1, boss.parts.head.p); fallen = false; W.add(1); W.stop(140); W.slow(.25, 1.5); const first = boss === tow ? !prog.tow : !prog.rank; if (boss === tow) { prog.tow = Math.max(prog.tow, e.rank); me.airMax = 330; } else { prog.rank = Math.max(prog.rank, e.rank); me.canDash = true; } told = !first; keep(); bowT = first ? 1 : 0; break; } case 'bossgone': later[boss === tow ? 'tow' : 'nine'] = 150 + Math.random() * 120; break; case 'respawn': camAt.set(me.p.x, me.p.y + 1.5, me.p.z); Object.assign(prev, me.p); break;
-    } world.events.length = 0;
+    } } world.events.length = 0;
   }
   /** what the wild ones do, seen and heard */
   const foe = (e: { who: string; id: string; s: number; p: { x: number; y: number; z: number } }) => { const d = far(e.p), n = 1 / (1 + d * .06), low = { x: e.p.x, y: e.p.y - 1.4, z: e.p.z }; snd.foe(e.id, e.s, e.p);

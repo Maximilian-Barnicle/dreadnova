@@ -19,6 +19,8 @@ const S = {
   armdbg: `G.me.teleport(8,3,41);G.cam(-.2,.0);G.me.setFp(true);G.run(1.0);console.warn(JSON.stringify(G.hero.arms.map(a=>[a.up,a.lo,a.hand].map(b=>{const v=b.getWorldPosition(b.position.clone());G.camera.worldToLocal(v);return v.toArray().map(x=>+x.toFixed(2))}))))`,
   post: `G.me.teleport(-9,3.2,34);G.cam(-.32,.03);G.inp.stick.y=1;G.run(1.05,t=>{if(t>.8&&t<.82)G.inp.once.add('jump')})`,
   settings: `G.menu();document.querySelectorAll('#body button')[1].click()`,
+  helmet: `G.me.teleport(6,3,44);G.run(.4);G.me.setFp(true);G.run(.3);{const c=G.camera,p=G.me.p;G.hero.model.traverse(o=>{if(o.name==='neck_01')o.scale.setScalar(1)});c.position.set(p.x+.55,p.y+1.75,p.z-1.35);c.lookAt(p.x,p.y+1.5,p.z);c.fov=42;c.updateProjectionMatrix()}`,
+  suitback: `G.me.teleport(6,3,44);G.run(.4);{const c=G.camera,p=G.me.p;c.position.set(p.x-.9,p.y+1.5,p.z+2.3);c.lookAt(p.x,p.y+1,p.z);c.fov=45;c.updateProjectionMatrix()}`,
   switch: `G.me.teleport(8,3,41);G.cam(-.32,-.10);G.run(.4);G.me.setFp(true);G.run(.12)`,
   falls: `G.me.teleport(-60,4,8);G.cam(.62,.12);G.run(1.5)`, lake: `G.me.teleport(-30,4,40);G.cam(1.3,-.1);G.run(1)`, swim: `G.me.teleport(-72,0,20);G.cam(.4,-.12);G.inp.stick.y=1;G.run(2.2)`,
   snow: `G.me.teleport(84,64,-112);G.cam(2.6,-.12);G.inp.stick.y=1;G.run(2.2,t=>{if(t>1&&t<1.02)G.inp.once.add('crouch')})`, view: `G.me.teleport(9,20,-30);G.cam(2.7,-.1);G.run(1.2)`, peak: `G.me.teleport(30,150,-160);G.cam(3.0,-.2);G.run(2.5)`, course: `G.me.teleport(20,10,4);G.cam(.1,-.12);G.run(1)`, hero: `G.me.teleport(6,3,44);G.run(.4);G.hold=1;G.camera.position.set(G.me.p.x+1.1,G.me.p.y+1.35,G.me.p.z-2.1);G.camera.lookAt(G.me.p.x,G.me.p.y+1,G.me.p.z);G.camera.fov=45;G.camera.updateProjectionMatrix()`,

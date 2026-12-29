@@ -36,7 +36,7 @@ import { BUDDY } from './sim/level';
 const $ = (id: string) => document.getElementById(id)!, canvas = $('c') as HTMLCanvasElement, q = QUALITY[settings.quality] ?? QUALITY.phone;
 setLang(settings.lang); $('title').textContent = TITLE; document.body.classList.toggle('touch', isTouch); document.body.classList.add('third');
 const body = $('body'); body.innerHTML = `<p class="note"></p><div id="bar"><i></i></div>`; body.querySelector('.note')!.textContent = t('loading');
-let done = 0; const total = 18, tick = <T,>(p: Promise<T>) => p.then(v => { done++; const b = document.querySelector('#bar i') as HTMLElement; if (b) b.style.width = done / total * 100 + '%'; return v; });
+let done = 0; const total = 24, tick = <T,>(p: Promise<T>) => p.then(v => { done++; const b = document.querySelector('#bar i') as HTMLElement; if (b) b.style.width = done / total * 100 + '%'; return v; });
 const wait = () => new Promise(r => setTimeout(r));
 
 async function boot() {
@@ -48,13 +48,13 @@ async function boot() {
   const model = async (n: string) => { if (!import.meta.env.PROD) return GL.loadAsync(`models/${n}.glb`); const s = atob((await (await fetch(`models/${n}.json`)).json()).b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return GL.parseAsync(a.buffer, ''); };
   const T: Record<string, THREE.Texture> = {}, models: Record<string, any> = {}, C = ['rock_c', 'grass_c', 'pebble_c', 'wood_c', 'floor_c', 'debris_c'], N = ['boss_d', 'boss_n', 'rock_n', 'grass_n', 'pebble_n', 'wood_n', 'floor_n'];
   const wP = tick(fetch('world/map.json').then(r => r.text()).then(readMap).then(() => World.create()));
-  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), tick(tex('tex/fir.webp', true, false)).then(x => { T.fir = x; }), tick(tex('tex/puff.webp', false, false)).then(x => { T.puff = x; }), tick(tex('tex/fire.webp', false, false)).then(x => { T.fire = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05', 'colossus', 'yard', 'pod'].map(async n => { models[n] = await tick(model(n)); })]);
+  await Promise.all([...C.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true)); }), ...N.map(async n => { T[n] = await tick(tex(`tex/${n}.webp`)); }), ...['fir', 'jaca', 'island', 'palm'].map(async n => { T[n] = await tick(tex(`tex/${n}.webp`, true, false)); T[n].flipY = n === 'fir'; }), tick(tex('tex/puff.webp', false, false)).then(x => { T.puff = x; }), tick(tex('tex/fire.webp', false, false)).then(x => { T.fire = x; }), tick(loadSky(u => TL.loadAsync(u))), ...['hero', 'pistol', 'boulder_01', 'coast_rocks_05', 'colossus', 'yard', 'pod', 'flora'].map(async n => { models[n] = await tick(model(n)); })]);
   if (!q.detail) { await slim(models.hero.scene, .42, .004); await slim(models.colossus.scene, .6, .003); await slim(models.pod.scene, .4, .004); }
   const world = await wP; await wait();
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .06, 24000), clock = uniform(0), trample = new Trample();
   const { sun, light } = buildSky(scene, renderer); const land = new Ground(scene, T, q.detail, trample, clock, q.cells, q.near), field = new Field(); buildBlocks(scene, T); buildYard(scene, models.yard.scene, T); tick(wait()); await wait();
-  const meadow = buildGrass(scene, T, q, trample, field), forest = buildTrees(scene, T, q.trees, q.reach, q.most), stones = buildRocks(scene, { boulder_01: models.boulder_01.scene, coast_rocks_05: models.coast_rocks_05.scene }, q.detail ? 210 : 130), falls = buildFalls(scene, T); tick(wait()); await wait();
+  const meadow = buildGrass(scene, T, q, trample, field), forest = buildTrees(scene, T, q.trees, q.reach, q.most, models.flora.scene), stones = buildRocks(scene, { boulder_01: models.boulder_01.scene, coast_rocks_05: models.coast_rocks_05.scene }, q.detail ? 210 : 130), falls = buildFalls(scene, T); tick(wait()); await wait();
   sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.camera.near = 1; sun.shadow.camera.far = 420; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 2.5; maskMap(sun.shadow.camera.layers, 0);
   // two or three shadow maps, sharp near the player and wide around the yard, blended into each other
   const csm = new CSMShadowNode(sun, { cascades: q.cascades, maxFar: q.shadowRange, mode: 'custom', lightMargin: 120, customSplitsCallback: (_n: number, _a: number, _f: number, t: number[]) => { t.push(...(q.cascades === 2 ? [.2, 1] : [.09, .32, 1])); } } as any) as any; csm.fade = true; (sun.shadow as any).shadowNode = csm; let csmFov = 0;

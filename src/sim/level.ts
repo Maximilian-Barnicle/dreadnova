@@ -1,9 +1,9 @@
 import yard from './yard.json';
-import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0 } from './terrain';
+import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, chute, noise, smooth, X0, Z0, SEA } from './terrain';
 
 export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' | 'hull' }
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
-export interface Tree { x: number; y: number; z: number; s: number; r: number }
+export interface Tree { x: number; y: number; z: number; s: number; r: number; /** 0 fir, 1 jacaranda, 2 island tree, 3 palm */ k: number }
 
 export const START = { x: -458, z: -352, yaw: -2.0 }, BUDDY = { x: -129, z: -48 };
 export const BASE = 2.1;
@@ -66,8 +66,11 @@ export function patch(i: number, j: number): Patch {
   const cx = x0 + PATCH / 2, cz = z0 + PATCH / 2, W = waterAt(cx, cz), mid = base(cx, cz);
   if (mid > W - 25) {
     const n = 8, c = PATCH / n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
-      const x = x0 + (a + .15 + R() * .7) * c, z = z0 + (b + .15 + R() * .7) * c, r1 = R(), r2 = R(), r3 = R(), r4 = R(), l = landAt(x, z), w = l.forest * .95 + l.meadow * .10 * smooth(-.1, .4, noise(x * .012, z * .012)) + l.rust * .05, s = steep(x, z);
-      if (r1 < w * smooth(.95, .55, s) * smooth(-.75, -.15, noise(x * .03 + 40, z * .03)) && free(x, z, 1)) { const h = height(x, z); if (h > waterAt(x, z) + 1.5 && h < 520) { const e = Math.max(Math.abs(height(x + 1.2, z) - h), Math.abs(height(x, z + 1.2) - h)); if (e < 1.1) p.trees.push({ x, z, y: h - .25, s: (.7 + r2 * .85) * (1 - .45 * smooth(330, 520, h)), r: r3 * 6.28 }); } }
+      const x = x0 + (a + .15 + R() * .7) * c, z = z0 + (b + .15 + R() * .7) * c, r1 = R(), r2 = R(), r3 = R(), r4 = R(), l = landAt(x, z), w = l.forest * .95 + l.meadow * .10 * smooth(-.1, .4, noise(x * .012, z * .012)) + l.rust * .05 + l.sand * .20, s = steep(x, z);
+      if (r1 < w * smooth(.95, .55, s) * smooth(-.75, -.15, noise(x * .03 + 40, z * .03)) && free(x, z, 1)) { const h = height(x, z); if (h > waterAt(x, z) + 1.5 && h < 520) { const e = Math.max(Math.abs(height(x + 1.2, z) - h), Math.abs(height(x, z + 1.2) - h)); if (e < 1.1) {
+        // palms by the sea, broad trees in the warm lowland, firs up in the mountains and the deep forest
+        const W = waterAt(x, z), beach = smooth(17, 4, h - W) * (W === SEA ? 1 : .35), warm = smooth(170, 60, h) * (.35 + .75 * smooth(-.25, .25, noise(x * .005 + 11, z * .005))) * (1 - .35 * l.forest), q = (r1 * 977 + r2 * 31) % 1, kind = q < beach * .85 ? 3 : (r2 * 57 + r3 * 13) % 1 < warm ? (r3 * 91) % 1 < .42 - .2 * l.forest ? 1 : 2 : 0;
+        if (kind !== 1 || !p.trees.some(o => o.k === 1 && Math.hypot(o.x - x, o.z - z) < 9)) p.trees.push({ x, z, y: h - .25, s: kind ? .75 + r2 * .5 : (.7 + r2 * .85) * (1 - .45 * smooth(330, 520, h)), r: r3 * 6.28, k: kind }); } } }
       else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 5) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
     }
   }

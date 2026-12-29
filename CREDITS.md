@@ -12,7 +12,69 @@ Everything below is CC0 1.0 (public domain). Files were read through public GitH
 | Barrels, planks | Brown Planks 09 | Poly Haven | github.com/zuujis-cc0/polyhaven-textures-wood |
 | Rocks | Boulder 01, Coast Rocks 05, Coastal Cliff 02 | Poly Haven | github.com/zuujis-cc0/polyhaven-models-nature |
 | Fir branches | Fir Sapling Medium | Poly Haven | same |
-| Sky | Kloofendal 48d Partly Cloudy (Pure Sky) | Poly Haven | github.com/zuujis-cc0/polyhaven-hdris-pure-skies |
+| Sky | Kloofendal 48d Partly Cloudy (Pure Sky), 4k | Poly Haven | api.polyhaven.com |
+| Factory yard | Modular Factory Facade, Overhead Crane, Modular Industrial Pipes 01, Barrel 01, Barrel 02, Concrete Road Barrier 02, Old Tyre, Old Military Compressor | Poly Haven | api.polyhaven.com |
+| Yard floor, rubble, steel | Concrete Floor Damaged 01, Cracked Concrete 02, Concrete Debris, Rusty Metal 04 | Poly Haven | api.polyhaven.com |
 
-Made for this game: hero clothing and gear, plasma pistols, barrels, terrain, water, all effects and all sounds.
+Made for this game: hero clothing and gear, plasma pistols, wooden barrels, Colossus Nine and his armour texture, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
 Libraries: three.js (MIT), Rapier (Apache-2.0).
+
+## Sounds and music
+
+Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussion: Versilian Studios (VSCO 2 Community Edition, VCSL). Effects: packs published as CC0 on opengameart.org and by Kenney (kenney.nl).
+
+| Source folder (github.com/zuujis-cc0 or github.com/sgossner) | Files used |
+|---|---|
+| opengameart-kenney-sound-effect/sci-fi-sounds | 15 |
+| opengameart-sound-effect-10/50-cc0-sci-fi-sfx | 2 |
+| opengameart-sound-effect-10/50-free-scifi-soundfx-192khz-64-bit-24576kbps-wav | 12 |
+| opengameart-sound-effect-10/75-cc0-breaking-falling-hit-sfx | 31 |
+| opengameart-sound-effect-10/gunshots | 3 |
+| opengameart-sound-effect-10/machine-shutting-down | 1 |
+| opengameart-sound-effect-10/robotic-transformations | 1 |
+| opengameart-sound-effect-10/ufo-beam | 1 |
+| opengameart-sound-effect-10/wind-whoosh-loop | 1 |
+| opengameart-sound-effect-11/33-metal-clang-sounds-cast-iron-pans | 13 |
+| opengameart-sound-effect-11/beach-ocean-waves | 4 |
+| opengameart-sound-effect-11/chunky-explosion | 1 |
+| opengameart-sound-effect-11/different-steps-on-wood-stone-leaves-gravel-and-mud | 4 |
+| opengameart-sound-effect-11/explosion-somewhere-far | 1 |
+| opengameart-sound-effect-11/fantozzis-footsteps-grasssand-stone | 11 |
+| opengameart-sound-effect-11/footsteps-leather-cloth-armor | 7 |
+| opengameart-sound-effect-11/forest-bird-sounds | 6 |
+| opengameart-sound-effect-11/impact | 4 |
+| opengameart-sound-effect-11/mech-stomp-step-sound | 1 |
+| opengameart-sound-effect-11/metal-clang-explosions-zing | 1 |
+| opengameart-sound-effect-11/metal-interactions | 3 |
+| opengameart-sound-effect-11/muffled-distant-explosion | 1 |
+| opengameart-sound-effect-12/42-snow-and-gravel-footsteps | 5 |
+| opengameart-sound-effect-12/5-break-crunch-impacts | 4 |
+| opengameart-sound-effect-12/6-short-water-splashes | 3 |
+| opengameart-sound-effect-12/defect-motor-loop | 1 |
+| opengameart-sound-effect-12/rocket-launch | 1 |
+| opengameart-sound-effect-12/sci-fi-rts-war-unit-sounds | 1 |
+| opengameart-sound-effect-12/space-laser | 1 |
+| opengameart-sound-effect-12/swish-bamboo-stick-weapon-swhoshes | 14 |
+| opengameart-sound-effect-12/swishes-sound-pack | 8 |
+| opengameart-sound-effect-12/warp-engine-engage-sound | 1 |
+| opengameart-sound-effect-12/water-waves | 2 |
+| opengameart-sound-effect-12/wind1 | 2 |
+| opengameart-sound-effect-8/electricity-game-sound-pack | 8 |
+| opengameart-sound-effect-8/laser-beam | 1 |
+| opengameart-sound-effect-8/mechanical-explosion | 1 |
+| opengameart-sound-effect-8/metal-footsteps-on-concrete | 4 |
+| opengameart-sound-effect-8/park-ambiences | 2 |
+| opengameart-sound-effect-8/steamboat-engine-sound | 1 |
+| opengameart-sound-effect-9/25-cc0-bang-firework-sfx | 17 |
+| opengameart-sound-effect-9/27-metal-audio-samples-sfx | 15 |
+| opengameart-sound-effect-9/amb-morning-sounds-perfect-loop | 1 |
+| opengameart-sound-effect-9/cannon-fire | 1 |
+| opengameart-sound-effect-9/cannon-hit | 1 |
+| opengameart-sound-effect-9/cannon-hit-cannon | 1 |
+| opengameart-sound-effect-9/cannon-hit-wall | 1 |
+| opengameart-sound-effect-9/cc0-deep-monster-roar | 1 |
+| opengameart-sound-effect-9/doomsday-laser-cannon-sound-effect | 1 |
+| opengameart-sound-effect-9/electricity-sound-effects-0 | 1 |
+| opengameart-sound-effect-9/explosions-4 | 1 |
+| opengameart-sound-effect-9/footsteps-0 | 4 |
+| opengameart-sound-effect-9/metal-impact-sounds | 3 |

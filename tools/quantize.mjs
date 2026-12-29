@@ -1,0 +1,2 @@
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { quantize, dedup, prune } from '@gltf-transform/functions';
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(process.argv[2]); await d.transform(dedup(), prune(), quantize({ quantizePosition: 16, quantizeNormal: 8, quantizeTexcoord: 14 })); await io.write(process.argv[3], d);

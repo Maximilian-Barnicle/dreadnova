@@ -71,7 +71,7 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
+AIR = {'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
@@ -193,6 +193,12 @@ def _(i): return M((0, S(f'swosh-{[5, 14, 22, 31][i]:02d}.flac', .7, gain=.8, fa
 def _(i): return M((0, S('qubodupImpactMeat02.flac', .9 + .07 * i, gain=.8)), (0, S('qubodupImpactMetal.flac', .8, gain=.5)), (0, S(f'swish-{i+1}.wav', .9, gain=.3)), (0, T(160, 55, .15, .6)))
 @snd('dash', -10, 2, True)
 def _(i): return M((0, S('launch.wav', 1.9, at=1.3, dur=.7, gain=.7, fade=.6, trim=False)), (0, S('blg_alien_starship_flyby_08.wav', 1.5, dur=.7, gain=.7, fade=.4)), (0, S('cannon_04.ogg', 1.1, dur=.35, gain=.7, fade=.25)), (.02, S('swosh-19.flac', .5, gain=.6)), (0, T(80, 240, .25, .4, 3)))
+@snd('wingsout', -11, 2, True)
+def _(i):
+    p = [1, 1.07][i]; ticks = [(.05 + k * .045, S(f'metal_button_press{k % 2 + 1}.wav', 1.25 + .09 * k, gain=.34)) for k in range(6)]
+    return room(M((0, S('swosh-19.flac', .55 * p, gain=.7)), (0, drop((240 * p, 520 * p, 1150 * p), .45, .55)), (.03, S('step_cloth2.ogg', .5, gain=.9)), (.14, S('wind woosh loop.ogg', 1.3 * p, dur=.9, gain=.8, atk=.12, fade=.6, trim=False)), (.24, S('step_cloth4.ogg', .42, gain=1.1)), (.24, T(150, 62, .3, .7)), (.2, gl(76 + 2 * i, 1.2, .18)), *ticks), .9, .22, 6500, 60)
+@snd('wingsin', -16, 2, True)
+def _(i): return room(M((0, S('step_cloth3.ogg', .6 + .08 * i, gain=.9)), (0, S(f'swosh-{[14, 22][i]}.flac', .8, gain=.6)), (.05, drop((900, 420, 210), .3, .5)), (.12, S('metal_button_press1.wav', .9, gain=.4))), .7, .2, 6000, 90)
 @snd('slide', -20, 1, False, 'loop', 1.6)
 def _(i):
     p = [(k * .16, S(f'Fantozzi-{["SandL1", "SandR1", "SandL2", "SandR3", "SandL3", "StoneR2"][k % 6]}.flac', .7 + .05 * (k % 3), dur=.4, gain=.7, atk=.1, fade=.2, lp=6000)) for k in range(16)]; return loop(M(*p)[int(.2 * SR):], 1.6, .4)

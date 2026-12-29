@@ -35,7 +35,7 @@ export class Buddy {
   }
   /** fp: 0 third person … 1 first person. He pours into the suit for first person and comes back out. */
   update(dt: number, me: Player, p: THREE.Vector3, yaw: number, fp: number, clock: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'roll' || !!me.spinRate, R = this.root.position;
+    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'glide' || me.state === 'roll' || !!me.spinRate, R = this.root.position;
     this.k += ((inside ? 0 : 1) - this.k) * Math.min(1, (inside ? 16 : 6) * dt); this.root.visible = this.k > .03 && fp < .7; if (!this.root.visible) { R.set(p.x, p.y + 1.2, p.z); this.v.set(0, 0, 0); return; }
     // floats beside the left shoulder, away from the crosshair, and wanders a little when nothing happens
     const calm = Math.max(0, 1 - me.speed / 4), sx = -.98 - this.shy * 1.35 - .16 * Math.sin(clock * .7) * calm, sz = .10 + .42 * Math.sin(clock * .43) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + this.shy * -.15 + .13 * Math.sin(clock * 1.3);

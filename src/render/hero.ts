@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Player } from '../sim/player';
 import type { Guns } from '../sim/guns';
-import { Body, View } from './body'; import { N, NAMES, ease } from './motion';
+import { Body, View } from './body'; import { N, NAMES, ease, spring } from './motion';
 import { Wings } from './wings';
 import { suitParts, stir, helmet, worn } from './suit';
 
@@ -36,6 +36,7 @@ export class Hero {
   /** everything that happens in the game and moves his body */
   on(e: any, me: Player) { this.body.on(e, me); if (e.t === 'shot') this.armed = 3; }
   says() { return this.body.says(); }
+  private hold = { yaw: 0, pitch: 0, x: [0, 0], y: [0, 0], z: [0, 0], r: [0, 0] };
   private view: View = { yaw: 0, pitch: 0, aim: false, fp: 0, at: null, alert: false };
   /** fpK: 0 third person … 1 first person */
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
@@ -52,15 +53,17 @@ export class Hero {
     const hide = fpK > .72 ? .0001 : 1; B.neck_01.scale.setScalar(hide);
     // arms: solved so each pistol points exactly at the target
     this.bob += dt * (me.grounded ? me.speed * 1.55 : 1.2); this.kickV += (guns.recoil - this.kickV) * Math.min(1, 40 * dt); const cq = this.cq.copy(camera.quaternion), bobA = Math.min(1, me.speed / 6) * (me.grounded ? 1 : .2);
+    // First person: the pistols have weight. They lag behind when he looks around, ride the steps, sink when he lands and lean when he goes sideways.
+    { const h = this.hold, yaw = Math.atan2(-aim.x, -aim.z), pitch = Math.asin(clamp(aim.y, -1, 1)), dy = Math.atan2(Math.sin(yaw - h.yaw), Math.cos(yaw - h.yaw)) / Math.max(dt, 1e-3), dp = (pitch - h.pitch) / Math.max(dt, 1e-3); h.yaw = yaw; h.pitch = pitch; const c = Math.cos(yaw), z = Math.sin(yaw), side = me.v.x * c - me.v.z * z, ahead = -me.v.x * z - me.v.z * c; spring(h.x, clamp(dy, -9, 9) * .0075, 15, .55, dt); spring(h.y, clamp(dp, -8, 8) * -.0065, 15, .6, dt); spring(h.r, clamp(-side * .010, -.09, .09), 12, .7, dt); spring(h.z, clamp(-ahead * .0022, -.02, .02) + clamp(me.v.y * .0035, -.05, .03) * (me.grounded ? 0 : 1), 13, .6, dt); }
     this.arms.forEach((A, i) => {
       const own = guns.recoil * (guns.hand === (A.s > 0 ? 1 : 0) ? .35 : 1), want = aiming ? 1 : 0; A.w = clamp(ease(A.e, want, fpK > .1 ? .018 : want ? .030 : .055, dt), 0, 1); const w = Math.max(A.w, fpK > .5 ? 1 : 0);
       { const g = clamp(this.grow * 1.3, 0, 1), fist = body.fist, wide = body.spread; for (const f of A.fingers) { const q = f.b.quaternion.copy(f.calm); if (g < 1) { if (wide > .01) q.slerp(f.wide, wide); if (fist > .01) q.slerp(f.fist, fist); } if (g > 0) q.slerp(f.grip, g); } } if (w < .01) { if (A.off0) { A.off0 = false; A.up.position.copy(A.up.userData.rest); A.hand.position.copy(A.hand.userData.rest ?? A.hand.position); } return; } A.off0 = true;
       A.up.position.copy(A.up.userData.rest ??= A.up.position.clone()); A.up.updateMatrixWorld(true);
       // first person: the shoulders ride with the camera, so the arms always come in from below
       if (fpK > .5) { const at = V().set((A.s > 0 ? -1 : 1) * .235, -.40, .02).applyQuaternion(cq).add(camera.position); A.up.position.copy(A.up.parent!.worldToLocal(at)); A.up.updateMatrixWorld(true); }
-      if (w < .05 && A.w < .05 || fpK > .5) A.dir.copy(aim); else A.dir.lerp(aim, 1 - Math.exp(-dt * 30)).normalize(); if (A.dir.dot(aim) < -.2) A.dir.addScaledVector(V().set(-aim.z, 0, aim.x), .4 * (A.dir.x * -aim.z + A.dir.z * aim.x < 0 ? -1 : 1)).normalize(); const at = A.dir, sp = A.up.getWorldPosition(V()), G = Qn(), T = V(), side = A.s > 0 ? -1 : 1, sway = V().set(Math.sin(this.bob) * .012, -Math.abs(Math.cos(this.bob)) * .014, 0).multiplyScalar(bobA), breath = Math.sin(performance.now() * .0014 + i) * .0022;
+      if (w < .05 && A.w < .05 || fpK > .5) A.dir.copy(aim); else A.dir.lerp(aim, 1 - Math.exp(-dt * 30)).normalize(); if (A.dir.dot(aim) < -.2) A.dir.addScaledVector(V().set(-aim.z, 0, aim.x), .4 * (A.dir.x * -aim.z + A.dir.z * aim.x < 0 ? -1 : 1)).normalize(); const at = A.dir, sp = A.up.getWorldPosition(V()), G = Qn(), T = V(), side = A.s > 0 ? -1 : 1, H = this.hold, a2 = me.gait * Math.PI * 2, sway = V().set(Math.sin(a2) * .015, -Math.abs(Math.cos(a2)) * .017, 0).multiplyScalar(bobA).add(V().set(clamp(H.x[0], -.07, .07), clamp(H.y[0], -.06, .06) + body.sinks * .30, 0)), breath = Math.sin(performance.now() * .0014 + i) * .0022;
       const tp = sp.clone().addScaledVector(at, .47 - own * .05).add(V().set(0, .015, 0)), m4 = new THREE.Matrix4().lookAt(V(), at, V().set(0, 1, 0)), gq = Qn().setFromRotationMatrix(m4); gq.multiply(Qn().setFromEuler(new THREE.Euler(own * .28, 0, side * -.06)));
-      const off = V().set(side * (.185 - charge * .055), -.175 + breath + charge * .02 - Math.max(0, me.v.y * -.002), -.40 + own * .055).add(sway), fq = cq.clone().multiply(Qn().setFromEuler(new THREE.Euler(own * .13, side * .035, side * (-.05 + charge * .22)))), fpT = off.applyQuaternion(cq).add(camera.position);
+      const off = V().set(side * (.185 - charge * .055), -.175 + breath + charge * .02 - Math.max(0, me.v.y * -.002), -.40 + own * .055).add(sway), fq = cq.clone().multiply(Qn().setFromEuler(new THREE.Euler(own * .13 + H.z[0] * 1.5 + body.sinks * .42 - H.y[0] * .9, side * .035 + H.x[0] * 1.1, side * (-.05 + charge * .22) + H.r[0] + H.x[0] * .8 + Math.sin(a2) * .012 * bobA))), fpT = off.applyQuaternion(cq).add(camera.position);
       if (guns.locked > 0) { fpT.y -= .035; fq.multiply(Qn().setFromEuler(new THREE.Euler(.35, 0, side * -.25))); } if (me.kickT > 0) fpT.y -= .03;
       T.lerpVectors(tp, fpT, fpK); G.slerpQuaternions(gq, fq, fpK); this.solve(A, sp, T, G, w, fpK);
     });

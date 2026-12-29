@@ -51,6 +51,7 @@ export class Body {
     dt = clamp(dt, 1e-4, .05); this.t += dt; this.clock += dt; this.sense(dt, me, view); this.pick(dt, me, view); this.play(dt, me, view);
     if (this.fresh) { this.fresh = false; this.soft.reset(this.A); this.R = [0, 0, 0, 1]; this.rOff = [0, 0, 0, 1]; this.sOff = [0, 0, 0]; this.kept = false; } this.pose.set(this.soft.step(this.A, dt)); this.place(dt, me, p, view); this.dress(dt, me, p, view);
   }
+  /** how deep his knees give way at the moment (metres, negative = down) */ get sinks() { return clamp(this.dip[0], -.3, .1); }
   /** says what he is doing, for test pictures */ says() { return `${this.name}${this.mir ? '*' : ''} ${this.tt || this.u ? 'u' + this.u.toFixed(2) + ' ' : ''}`; }
 
   /** how he moves: acceleration, step cycle, flight */

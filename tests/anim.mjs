@@ -1,0 +1,6 @@
+// pictures of the hero's movement, a sheet per scene: node tests/anim.mjs outdir "run,jump,..." ['{"view":1.57,"every":0.05}']   (needs vite on 5199)
+import { chromium } from 'playwright-core'; import fs from 'node:fs';
+const [, , dir, names, opt = '{}'] = process.argv; fs.mkdirSync(dir, { recursive: true });
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 400, height: 500 } }); p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 500)));
+await p.goto((process.env.BASE ?? 'http://localhost:5199/') + 'tests/view/index.html'); await p.waitForFunction('window.ready', null, { timeout: 60000 }); const list = names === 'all' ? await p.evaluate('Object.keys(scenes)') : names.split(',');
+for (const n of list) { const t = Date.now(), u = await p.evaluate(([n, o]) => window.sheet(n, o), [n, JSON.parse(opt)]).catch(e => { console.log(n, e.message.slice(0, 300)); return ''; }); if (u) { fs.writeFileSync(`${dir}/${n}.jpg`, Buffer.from(u.split(',')[1], 'base64')); console.log(n, ((Date.now() - t) / 1000).toFixed(1) + ' s'); } } await b.close();

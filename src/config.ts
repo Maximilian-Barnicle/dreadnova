@@ -1,6 +1,5 @@
 /** One place for names, numbers that shape the feel, and quality levels. */
-/** working title only: the real name is not chosen yet */
-export const TITLE = 'Mountain Test';
+export const TITLE = 'DREADNOVA';
 
 export const MOVE = {
   gravity: 26, fallMul: 1.35, cutMul: 2.3, maxFall: 42,
@@ -30,10 +29,10 @@ export const SWITCH_TIME = 0.22;
 export type QualityName = 'phone' | 'low' | 'medium' | 'high' | 'ultra' | 'melt';
 export interface Quality { scale: number; shadow: number; shadowRange: number; grass: number; grassRange: number; trees: number; bloom: boolean; ao: boolean; detail: number; drops: number }
 export const QUALITY: Record<QualityName, Quality> = {
-  phone:  { scale: 1.0,  shadow: 1024, shadowRange: 34, grass: 7000,   grassRange: 26, trees: 0.6, bloom: false, ao: false, detail: 0, drops: 90 },
-  low:    { scale: 1.0,  shadow: 1024, shadowRange: 38, grass: 12000,  grassRange: 32, trees: 0.8, bloom: false, ao: false, detail: 0, drops: 120 },
-  medium: { scale: 1.25, shadow: 2048, shadowRange: 46, grass: 30000,  grassRange: 44, trees: 1,   bloom: true,  ao: false, detail: 1, drops: 200 },
-  high:   { scale: 1.5,  shadow: 2048, shadowRange: 60, grass: 70000,  grassRange: 60, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 320 },
-  ultra:  { scale: 2.0,  shadow: 4096, shadowRange: 80, grass: 160000, grassRange: 80, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 500 },
+  phone:  { scale: 1.0,  shadow: 1024, shadowRange: 34, grass: 13000,  grassRange: 21, trees: 0.6, bloom: false, ao: false, detail: 0, drops: 90 },
+  low:    { scale: 1.0,  shadow: 1024, shadowRange: 38, grass: 20000,  grassRange: 26, trees: 0.8, bloom: false, ao: false, detail: 0, drops: 120 },
+  medium: { scale: 1.25, shadow: 2048, shadowRange: 46, grass: 42000,  grassRange: 34, trees: 1,   bloom: true,  ao: false, detail: 1, drops: 200 },
+  high:   { scale: 1.5,  shadow: 2048, shadowRange: 60, grass: 90000,  grassRange: 48, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 320 },
+  ultra:  { scale: 2.0,  shadow: 4096, shadowRange: 80, grass: 200000, grassRange: 70, trees: 1,   bloom: true,  ao: true,  detail: 1, drops: 500 },
   melt:   { scale: 3.0,  shadow: 8192, shadowRange: 110, grass: 600000, grassRange: 120, trees: 1, bloom: true,  ao: true,  detail: 1, drops: 900 },
 };

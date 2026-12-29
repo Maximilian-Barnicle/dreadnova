@@ -1,0 +1,9 @@
+<body style="margin:0"><script type="module">
+import * as THREE from 'three'; import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'; import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js';
+const r=new THREE.WebGLRenderer({antialias:true}); r.setSize(1500,1100); document.body.append(r.domElement); const s=new THREE.Scene(); s.background=new THREE.Color('#a9b4c0'); s.add(new THREE.HemisphereLight('#fff','#777',3)); const l=new THREE.DirectionalLight('#fff',3); l.position.set(2,4,3); s.add(l);
+const c=new THREE.OrthographicCamera(-.2,14.8,2.3,-8.7,-50,50);
+const g=await new GLTFLoader().loadAsync('/models/hero.glb'); const list=[['Idle_Loop',.2],['Jog_Fwd_Loop',.3],['Sprint_Loop',.2],['Crouch_Fwd_Loop',.5],['Jump_Start',.5],['Jump_Loop',.5],['Jump_Land',.2],['Roll',.3],['Roll',.6],['Slide_Start',.5],['Slide_Loop',.5],['Slide_Exit',.3],['NinjaJump_Start',.3],['NinjaJump_Start',.7],['NinjaJump_Idle_Loop',.5],['NinjaJump_Land',.3],['ClimbUp_1m',.1],['ClimbUp_1m',.35],['LayToIdle',0],['LayToIdle',.6],['Pistol_Idle_Loop',.3],['Swim_Fwd_Loop',.3],['Swim_Fwd_Loop',.9],['Swim_Idle_Loop',.6],['Hit_Knockback',.4],['Death01',2.2],['Melee_Hook',.25],['Crouch_Idle_Loop',.5]];
+window.names=g.animations.map(a=>a.name+':'+a.duration.toFixed(2)+':'+a.tracks.length);
+list.forEach(([n,t],i)=>{const o=clone(g.scene); const m=new THREE.AnimationMixer(o); const a=g.animations.find(a=>a.name.startsWith(n)); m.clipAction(a).play(); m.setTime(t); const h=new THREE.Group(); h.add(o); h.position.set(1+(i%7)*2.1,-(i/7|0)*2.75,0); h.rotation.y=-1.1; s.add(h);});
+r.render(s,c); window.ready=1;
+</script></body>

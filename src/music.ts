@@ -1,48 +1,22 @@
-/** The music of Colossus Nine, written as notes and played by simple synthesizers: distorted guitars and factory drums.
- *  Each layer is rendered once into a loop, so a phone only has to play and mix finished sound. */
-export const BPM = 146, BARS = 8, S16 = 60 / BPM / 4, LOOP = BARS * 16 * S16, TAIL = 1.6;
-const hz = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
-export const LAYERS = ['pulse', 'drums', 'guitar', 'heavy', 'horns', 'strings'] as const; export type Layer = typeof LAYERS[number];
-/** how loud each layer is, by mood */
-export const MIX: Record<string, Partial<Record<Layer, number>>> = {
-  off: {}, sleep: { pulse: .38 }, wake: { pulse: .9, horns: .35 }, p0: { pulse: .5, drums: .85, guitar: .8 }, p1: { drums: .85, guitar: .8, heavy: .7, horns: .55 }, p2: { drums: .8, guitar: .75, heavy: .9, horns: .75, strings: .6 }, open: { pulse: .9, horns: .8, strings: .55, drums: .25 },
-};
-type C = OfflineAudioContext;
-function kit(c: C) {
-  const N = c.createBuffer(1, c.sampleRate, c.sampleRate), d = N.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823 - 1; }
-  const env = (t: number, a: number, dur: number, v: number, to: AudioNode) => { const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0005, t + dur); g.connect(to); return g; };
-  const pan = (p: number, to: AudioNode) => { const x = c.createStereoPanner(); x.pan.value = p; x.connect(to); return x; };
-  const osc = (type: OscillatorType, f: number, t: number, dur: number, to: AudioNode, det = 0) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.connect(to); o.start(t); o.stop(t + dur); return o; };
-  const hiss = (t: number, dur: number, type: BiquadFilterType, f: number, q: number, v: number, to: AudioNode, a = .001) => { const b = c.createBufferSource(); b.buffer = N; const F = c.createBiquadFilter(); F.type = type; F.frequency.value = f; F.Q.value = q; b.connect(F).connect(env(t, a, dur, v, to)); b.start(t, (t * 7.3) % .4, dur + .02); };
-  const room = (len: number, bright: number) => { const b = c.createBuffer(2, len * c.sampleRate, c.sampleRate); let z = 7; for (let ch = 0; ch < 2; ch++) { const x = b.getChannelData(ch); let l = 0; for (let i = 0; i < x.length; i++) { z = (z * 48271) % 2147483647; l += ((z / 1073741823 - 1) - l) * bright; x[i] = l * Math.pow(1 - i / x.length, 2.6); } } const r = c.createConvolver(); r.buffer = b; return r; };
-  return { env, pan, osc, hiss, room };
-}
-// D phrygian: the flat second (E flat) is what makes it sound like a threat
-const ROOT = [38, 38, 34, 39, 38, 38, 36, 37], RIFF = '0..0..0.0.0..1.0' , RIFF2 = '0.00.0.00.0.3.1.', LEAD: [number, number, number][] = [[0, 62, 10], [10, 65, 6], [16, 63, 14], [32, 65, 10], [42, 70, 6], [48, 67, 14], [64, 69, 8], [72, 70, 8], [80, 69, 8], [88, 65, 8], [96, 67, 10], [106, 63, 6], [112, 61, 16]];
-export async function render(layer: Layer, rate = 32000): Promise<AudioBuffer> {
-  const c = new OfflineAudioContext(2, Math.ceil((LOOP + TAIL) * rate), rate), K = kit(c), out = c.createGain(); out.connect(c.destination); const at = (bar: number, s: number) => (bar * 16 + s) * S16, wet = K.room(1.5, .35), wg = c.createGain(); wg.gain.value = .22; wet.connect(wg).connect(c.destination); out.connect(wet);
-  if (layer === 'pulse') { wg.gain.value = .5; for (let b = 0; b < BARS; b++) { for (const [s, v] of [[0, .9], [8, .55]]) { const t = at(b, s), g = K.env(t, .004, .9, v, out), o = K.osc('sine', 70, t, 1, g); o.frequency.exponentialRampToValueAtTime(36, t + .3); } const t = at(b, 0), F = c.createBiquadFilter(); F.type = 'lowpass'; F.frequency.setValueAtTime(120, t); F.frequency.linearRampToValueAtTime(420, t + 8 * S16); F.frequency.linearRampToValueAtTime(120, t + 16 * S16); F.connect(K.env(t, .3, 17 * S16, .22, out)); for (const d of [-9, 8]) K.osc('sawtooth', hz(ROOT[b] - 12), t, 17 * S16, F, d); if (b % 2) for (const f of [331, 517, 893, 1417]) K.osc('triangle', f, at(b, 12), 1.4, K.env(at(b, 12), .001, 1.4, .05, K.pan(.4, out))); } }
-  if (layer === 'drums') { out.gain.value = .9; for (let b = 0; b < BARS; b++) for (let s = 0; s < 16; s++) { const t = at(b, s), k = 'x..x..x.x..x..x.'[s] === 'x' || b % 4 === 3 && s > 11, sn = s === 4 || s === 12 || b === 7 && s > 9;
-    if (k) { const g = K.env(t, .001, .22, .62, out), o = K.osc('sine', 190, t, .3, g); o.frequency.exponentialRampToValueAtTime(46, t + .07); K.hiss(t, .012, 'highpass', 2500, .5, .35, out); }
-    if (sn) { K.hiss(t, .19, 'bandpass', 1900, .5, .75, out); K.hiss(t, .3, 'highpass', 5000, .4, .18, out); const o = K.osc('triangle', 230, t, .14, K.env(t, .001, .13, .5, out)); o.frequency.exponentialRampToValueAtTime(150, t + .08); }
-    if (s % 4 === 2 || b % 2 && s === 7) for (const [f, v] of [[523, .12], [1187, .10], [1731, .08], [2890, .05]]) K.osc('square', f * (s === 7 ? 1.12 : 1), t, .3, K.env(t, .001, s === 7 ? .3 : .16, v * .6, K.pan(s === 7 ? .5 : -.45, out)));      // anvil
-    if (s % 2 === 0) K.hiss(t, .035, 'highpass', 7500, .6, s % 4 ? .12 : .2, K.pan(.3, out)); if (s === 14 && b % 2 === 0) K.hiss(t, .32, 'bandpass', 3200, 1.4, .2, K.pan(-.6, out), .05);          // steam
-    if (b === 0 && s === 0) K.hiss(t, 1.6, 'highpass', 4200, .4, .34, out); if (b % 4 === 3 && s > 11) { const o = K.osc('sine', 190 - (s - 12) * 28, t, .3, K.env(t, .001, .28, .6, K.pan((s - 13.5) * .3, out))); o.frequency.exponentialRampToValueAtTime(60, t + .25); } } }
-  if (layer === 'guitar' || layer === 'heavy') {
-    const shape = c.createWaveShaper(), cv = new Float32Array(2048); for (let i = 0; i < 2048; i++) { const x = i / 1024 - 1; cv[i] = Math.tanh(x * 7 + .25) * .8 + Math.tanh(x * 26) * .2; } wg.gain.value = .10;
-    for (const side of [-1, 1]) { const amp = c.createWaveShaper(); amp.curve = cv; amp.oversample = '2x'; const pre = c.createBiquadFilter(); pre.type = 'highpass'; pre.frequency.value = 150; const lo = c.createBiquadFilter(); lo.type = 'lowpass'; lo.frequency.value = 4300; lo.Q.value = .8; const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = side < 0 ? 1500 : 1900; mid.gain.value = 8; const cut = c.createBiquadFilter(); cut.type = 'peaking'; cut.frequency.value = 480; cut.gain.value = -3; const vol = c.createGain(); vol.gain.value = .46; const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 95; pre.connect(amp).connect(hp).connect(cut).connect(mid).connect(lo).connect(vol).connect(K.pan(side * .75, out));
-      for (let b = 0; b < BARS; b++) { const R = layer === 'heavy' ? RIFF2 : RIFF; for (let s = 0; s < 16; s++) { const ch = R[s]; if (ch === '.') continue; let n = 1; while (s + n < 16 && R[s + n] === '.') n++; const ring = n > 2 || ch !== '0', t = at(b, s) + (side > 0 ? .006 : 0), root = ROOT[b] + +ch + (layer === 'heavy' ? 12 : 0), dur = ring ? n * S16 * .98 : S16 * .8, F = c.createBiquadFilter(); F.type = 'lowpass'; F.frequency.setValueAtTime(ring ? 3800 : 1500, t); F.frequency.exponentialRampToValueAtTime(ring ? 1800 : 260, t + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.42, t + .003); g.gain.setValueAtTime(.42, t + dur * .8); g.gain.linearRampToValueAtTime(0, t + dur); F.connect(g).connect(pre); for (const [iv, v] of [[0, 1], [7, .8], [12, .6]]) { const q = c.createGain(); q.gain.value = v * .33; q.connect(F); K.osc('sawtooth', hz(root + iv), t, dur + .02, q, side * 6 + iv * .4); } K.hiss(t, .012, 'bandpass', 2600, 1, .3, pre); } }
-    }
-    if (layer === 'guitar') for (let b = 0; b < BARS; b++) for (let s = 0; s < 16; s++) if (RIFF[s] !== '.') { const t = at(b, s), F = c.createBiquadFilter(); F.type = 'lowpass'; F.frequency.value = 420; F.connect(K.env(t, .004, .22, .2, out)); K.osc('sawtooth', hz(ROOT[b] + +RIFF[s] - 12), t, .24, F); K.osc('sine', hz(ROOT[b] + +RIFF[s] - 12), t, .24, F); }
-  }
-  if (layer === 'horns') { wg.gain.value = .55; for (const [s, n, len] of LEAD) for (const [iv, v] of [[0, 1], [-12, .9], [-5, .35], [-24, .5]]) { const t = s * S16, dur = len * S16, F = c.createBiquadFilter(); F.type = 'lowpass'; F.Q.value = 1.2; F.frequency.setValueAtTime(300, t); F.frequency.linearRampToValueAtTime(2300, t + .09); F.frequency.linearRampToValueAtTime(1100, t + dur); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.19 * v, t + .05); g.gain.setValueAtTime(.16 * v, t + dur * .75); g.gain.linearRampToValueAtTime(0, t + dur + .12); F.connect(g).connect(K.pan(iv === -5 ? .35 : iv === 0 ? -.2 : 0, out)); for (const d of [-8, 0, 7]) K.osc('sawtooth', hz(n + iv), t, dur + .15, F, d); } }
-  if (layer === 'strings') { wg.gain.value = .4; const P = [0, 12, 7, 12, 13, 12, 7, 3]; for (let b = 0; b < BARS; b++) for (let s = 0; s < 16; s++) { const t = at(b, s), n = ROOT[b] + 24 + P[s % 8], F = c.createBiquadFilter(); F.type = 'bandpass'; F.frequency.value = 1700; F.Q.value = .5; F.connect(K.env(t, .008, .13, s % 4 ? .5 : .8, K.pan(s % 2 ? .5 : -.5, out))); for (const d of [-10, 9]) K.osc('sawtooth', hz(n), t, .15, F, d); } }
-  const raw = await c.startRendering(), n = Math.round(LOOP * rate), r = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: rate }); for (let ch = 0; ch < 2; ch++) { const a = raw.getChannelData(ch), b = r.getChannelData(ch); b.set(a.subarray(0, n)); for (let i = n; i < a.length && i - n < n; i++) b[i - n] += a[i]; } return r;
-}
+import type { Sound } from './audio';
+/** The battle music of Colossus Nine, played by tools/sound/build_music.py on recorded instruments. Every phase has its own
+ *  66 second piece; changes happen on the next bar line, so the beat never breaks. */
+export type Mood = 'off' | 'sleep' | 'wake' | 'p0' | 'p1' | 'p2' | 'end'; type Part = 'sleep' | 'wake' | 'a' | 'b' | 'c' | 'end';
+const PART: Record<Mood, Part | ''> = { off: '', sleep: 'sleep', wake: 'wake', p0: 'a', p1: 'b', p2: 'c', end: 'end' }, GAIN: Record<Part, number> = { sleep: .8, wake: 1, a: .74, b: .74, c: .74, end: 1 };
+/** seconds from waking up to the first beat of the fight */ const WAKE = 4.5;
 export class Music {
-  private g: Partial<Record<Layer, GainNode>> = {}; mood = 'off'; ready = false; private started = false; private bus: GainNode | null = null;
-  constructor(private c: AudioContext, private to: AudioNode) {}
-  /** prepares all layers, one after the other, so the game keeps running */
-  async load() { if (this.started) return; this.started = true; const B: [Layer, AudioBuffer][] = []; for (const l of LAYERS) { B.push([l, await render(l, 32000)]); await new Promise(r => setTimeout(r, 60)); } this.bus = this.c.createGain(); this.bus.gain.value = .55; this.bus.connect(this.to); const t = this.c.currentTime + .1; for (const [l, b] of B) { const s = this.c.createBufferSource(), g = this.g[l] = this.c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(t); } this.ready = true; const m = this.mood; this.mood = ''; this.set(m); }
-  set(mood: string, fade = .35) { if (mood === this.mood) return; this.mood = mood; if (!this.ready) return; const t = this.c.currentTime; for (const l of LAYERS) this.g[l]!.gain.setTargetAtTime(MIX[mood]?.[l] ?? 0, t, fade); }
+  mood: Mood = 'off'; private part: Part | '' = ''; private buf: Partial<Record<Part, { b: AudioBuffer; l: number; bar: number }>> = {}; private started = false; private now: { s: AudioBufferSourceNode; g: GainNode; t: number; bar: number; end: number } | null = null; private bus: GainNode;
+  constructor(private c: BaseAudioContext, to: AudioNode, private snd: Sound) { this.bus = c.createGain(); this.bus.gain.value = 1; this.bus.connect(to); }
+  async load() {
+    if (this.started) return; this.started = true;
+    for (const p of ['sleep', 'wake', 'a', 'b', 'c', 'end'] as Part[]) { const j = await (await fetch(`sound/colossus/${p}.json`)).json() as { l: number; bar: number; d: string }, s = atob(j.d), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); this.buf[p] = { b: await this.c.decodeAudioData(a.buffer), l: j.l, bar: j.bar }; const m = this.mood; this.mood = 'off'; this.set(m); }
+  }
+  private stop(at: number, fade: number) { const n = this.now; if (!n) return; n.g.gain.cancelScheduledValues(at); n.g.gain.setValueAtTime(GAIN[this.part as Part] ?? 1, at); n.g.gain.linearRampToValueAtTime(0, at + fade); try { n.s.stop(at + fade + .05); } catch { /* already over */ } this.now = null; }
+  set(mood: Mood) {
+    if (mood === this.mood) return; this.mood = mood; const P = PART[mood], t = this.snd.now + .02; if (P === this.part && this.now) return; if (!P) { this.stop(t, 1.6); this.part = ''; return; } const B = this.buf[P]; if (!B) return;
+    let at = t; const n = this.now; if (n && P !== 'wake' && P !== 'end' && this.part !== 'sleep') { if (n.end) at = Math.max(t, n.end); else if (n.bar) { const k = (t - n.t) / n.bar; at = n.t + Math.ceil(k + .02) * n.bar; } }
+    if (n && this.part === 'wake') { this.now = null; } else this.stop(at, P === 'wake' ? .5 : .05);
+    const s = this.c.createBufferSource(), g = this.c.createGain(); s.buffer = B.b; g.gain.value = GAIN[P]; s.connect(g).connect(this.bus); let off = 0; if (B.l) { s.loop = true; s.loopStart = .25; s.loopEnd = .25 + B.l; off = .25; } if (P === 'sleep') { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(GAIN[P], at + 3); }
+    s.start(at, off); this.now = { s, g, t: at, bar: B.l ? B.bar : 0, end: P === 'wake' ? at + WAKE : 0 }; this.part = P;
+  }
 }

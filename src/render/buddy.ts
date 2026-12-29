@@ -1,16 +1,19 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Player } from '../sim/player';
-import { surface, WATER } from '../sim/terrain';
+import { surface, waterAt } from '../sim/terrain';
 import { stir } from './suit';
 const { Fn, vec3, float, positionGeometry, normalView, mx_noise_float, mx_noise_vec3, smoothstep, uniform, dot, positionViewDirection, pow, max, mix, varying, cross, normalize, abs, transformNormalToView } = TSL as any;
 const V = () => new THREE.Vector3();
 /** The tech buddy outside the suit: a floating blob of blue liquid metal that never keeps its shape. No face, no limbs. Real pieces of technology drift inside. */
 export class Buddy {
+  /** a place to be instead of the hero's shoulder, for scenes */ hold: THREE.Vector3 | null = null; /** 1 = he is pouring into the suit */ pour = false; metal!: THREE.Material;
   root = new THREE.Group(); private body: THREE.Mesh; private drops: THREE.Mesh[] = []; private bits: { m: THREE.Mesh; a: THREE.Vector3; w: THREE.Vector3; r: number }[] = [];
   private v = V(); private flow = uniform(0); private wild = uniform(.2); private seed = 0; private k = 1; private stretch = 0; private q = new THREE.Quaternion(); private to = V(); private dir = V();
+  /** 0..1: in a fight he makes himself small and stays out of the view */
+  shy = 0; /** he is the shield right now */ away = false;
   constructor(scene: THREE.Scene, detail: number) {
-    const mat = this.liquid(); this.body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, detail), mat); this.body.scale.setScalar(.34); this.body.castShadow = true; this.body.frustumCulled = false; this.body.renderOrder = 4; this.root.add(this.body);
+    const mat = this.metal = this.liquid(); this.body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, detail), mat); this.body.scale.setScalar(.34); this.body.castShadow = true; this.body.frustumCulled = false; this.body.renderOrder = 4; this.root.add(this.body);
     const small = new THREE.IcosahedronGeometry(1, 5); for (let i = 0; i < 4; i++) { const d = new THREE.Mesh(small, mat); d.renderOrder = 4; d.frustumCulled = false; this.drops.push(d); this.root.add(d); }
     // the pieces: gears, rings, boards, nuts and coils, big enough to read as machine parts
     const gear = (r: number, n: number) => { const s = new THREE.Shape(); for (let i = 0; i < n * 4; i++) { const a = i / (n * 4) * Math.PI * 2, q = (i & 3) < 2 ? r : r * .78; i ? s.lineTo(Math.cos(a) * q, Math.sin(a) * q) : s.moveTo(q, 0); } const h = new THREE.Path(); h.absarc(0, 0, r * .38, 0, Math.PI * 2, true); s.holes.push(h); const g = new THREE.ExtrudeGeometry(s, { depth: r * .3, bevelEnabled: false, curveSegments: 10 }); g.center(); return g; };
@@ -32,19 +35,20 @@ export class Buddy {
   }
   /** fp: 0 third person … 1 first person. He pours into the suit for first person and comes back out. */
   update(dt: number, me: Player, p: THREE.Vector3, yaw: number, fp: number, clock: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw), inside = me.fp || me.state === 'roll' || !!me.spinRate, R = this.root.position;
+    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'roll' || !!me.spinRate, R = this.root.position;
     this.k += ((inside ? 0 : 1) - this.k) * Math.min(1, (inside ? 16 : 6) * dt); this.root.visible = this.k > .03 && fp < .7; if (!this.root.visible) { R.set(p.x, p.y + 1.2, p.z); this.v.set(0, 0, 0); return; }
     // floats beside the left shoulder, away from the crosshair, and wanders a little when nothing happens
-    const calm = Math.max(0, 1 - me.speed / 4), sx = -.98 - .16 * Math.sin(clock * .7) * calm, sz = .10 + .42 * Math.sin(clock * .43) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + .13 * Math.sin(clock * 1.3);
-    this.to.set(p.x + (c * sx + s * sz) * this.k, p.y + 1.15 + (y - 1.15) * this.k, p.z + (-s * sx + c * sz) * this.k); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, WATER + .45);
+    const calm = Math.max(0, 1 - me.speed / 4), sx = -.98 - this.shy * 1.35 - .16 * Math.sin(clock * .7) * calm, sz = .10 + .42 * Math.sin(clock * .43) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + this.shy * -.15 + .13 * Math.sin(clock * 1.3);
+    this.to.set(p.x + (c * sx + s * sz) * this.k, p.y + 1.15 + (y - 1.15) * this.k, p.z + (-s * sx + c * sz) * this.k); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, waterAt(this.to.x, this.to.z) + .45);
+    if (this.hold) this.to.copy(this.hold);
     if (R.distanceTo(this.to) > 9) { R.copy(this.to); this.v.set(0, 0, 0); }
-    const h = Math.min(dt, 1 / 30), st = inside ? 420 : 58, dm = inside ? 40 : 10.5; this.dir.copy(this.to).sub(R).multiplyScalar(st * h); const mv = V().set(me.v.x, me.v.y * .8, me.v.z).multiplyScalar(.9); this.v.add(this.dir).sub(mv).multiplyScalar(Math.exp(-dm * h)).add(mv); R.addScaledVector(this.v, h);
+    const h = Math.min(dt, 1 / 30), st = inside ? 420 : 58, dm = inside ? 40 : 10.5; this.dir.copy(this.to).sub(R).multiplyScalar(st * h); const mv = V().set(me.v.x, me.v.y * .8, me.v.z).multiplyScalar(this.hold ? 0 : .9); this.v.add(this.dir).sub(mv).multiplyScalar(Math.exp(-dm * h)).add(mv); R.addScaledVector(this.v, h);
     const sp = this.v.length(), wild = Math.min(1, sp * .10 + stir.value * .5 + .12); this.wild.value += (wild - this.wild.value) * Math.min(1, 5 * dt); this.flow.value += dt * (.9 + this.wild.value * 1.6); this.seed += dt;
     // pulls long when it flies, wobbles back round
     this.stretch += (Math.min(.75, sp * .055) - this.stretch) * Math.min(1, 9 * dt); if (sp > .4) { this.q.setFromUnitVectors(V().set(0, 0, 1), this.dir.copy(this.v).normalize()); this.body.quaternion.slerp(this.q, Math.min(1, 8 * dt)); }
-    const a = .34 * (.35 + .65 * this.k), w = 1 / Math.sqrt(1 + this.stretch), pulse = 1 + .05 * Math.sin(this.seed * 2.6); this.body.scale.set(a * w * pulse, a * w / pulse, a * (1 + this.stretch));
-    for (const b of this.bits) { const t = this.seed, r = b.r * this.k; b.m.position.set(Math.sin(t * b.w.x + b.a.x) * r, Math.sin(t * b.w.y + b.a.y) * r * .9, Math.sin(t * b.w.z + b.a.z) * r).multiplyScalar(1 / (1 + this.stretch * .4)); b.m.rotation.set(t * b.w.x + b.a.x, t * b.w.y + b.a.y, t * .3); b.m.scale.setScalar(Math.max(.01, this.k * 1.25)); }
+    const a = .34 * (1 - this.shy * .55) * (.35 + .65 * this.k), w = 1 / Math.sqrt(1 + this.stretch), pulse = 1 + .05 * Math.sin(this.seed * 2.6); this.body.scale.set(a * w * pulse, a * w / pulse, a * (1 + this.stretch));
+    for (const b of this.bits) { const t = this.seed, r = b.r * this.k; b.m.position.set(Math.sin(t * b.w.x + b.a.x) * r, Math.sin(t * b.w.y + b.a.y) * r * .9, Math.sin(t * b.w.z + b.a.z) * r).multiplyScalar(1 / (1 + this.stretch * .4)); b.m.rotation.set(t * b.w.x + b.a.x, t * b.w.y + b.a.y, t * .3); b.m.scale.setScalar(Math.max(.01, this.k * 1.25 * (1 - this.shy * .55))); }
     // drops leave the blob, circle once and melt back in
-    this.drops.forEach((d, i) => { const u = (this.seed * (.21 + i * .035) + i * .27) % 1, out = Math.sin(u * Math.PI), g = this.seed * .8 + i * 1.9; d.position.set(Math.cos(g) * (.22 + .34 * out), Math.sin(g * .7 + i) * .30 * out, Math.sin(g) * (.22 + .34 * out)).addScaledVector(this.v, -.028 * out); d.scale.setScalar((.030 + i * .010) * this.k * Math.min(1, out * 3)); });
+    this.drops.forEach((d, i) => { const u = (this.seed * (.21 + i * .035) + i * .27) % 1, out = Math.sin(u * Math.PI), g = this.seed * .8 + i * 1.9; d.position.set(Math.cos(g) * (.22 + .34 * out), Math.sin(g * .7 + i) * .30 * out, Math.sin(g) * (.22 + .34 * out)).multiplyScalar(1 - this.shy * .55).addScaledVector(this.v, -.028 * out); d.scale.setScalar((.030 + i * .010) * this.k * Math.min(1, out * 3)); });
   }
 }

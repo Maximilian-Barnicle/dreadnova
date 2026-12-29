@@ -14,7 +14,7 @@ export class Guns {
   /** nearest target close to the line of sight, for aim help */
   assist(o: V3, d: V3, cone: number) {
     let best = cone, out: V3 | null = null; const see = (p: V3, room = .7) => { const q = v3(p.x - o.x, p.y - o.y, p.z - o.z), l = Math.hypot(q.x, q.y, q.z); if (l > 80 || l < 1) return; const a = Math.acos(Math.min(1, (q.x * d.x + q.y * d.y + q.z * d.z) / l)); if (a < best) { const h = this.w.ray(o, norm(q), l - room, G_SHOT, this.me.body); if (h) return; best = a; out = norm(q); } };
-    for (const x of this.w.drones) if (x.alive) see(x.body.translation()); for (const x of this.w.barrels) if (x.alive) see(x.body.translation()); const B = this.w.boss; if (B?.active && B.state !== 'dead') { if (B.pose.open > .5) see(B.parts.core.p, 1.6); for (const s of ['R', 'L'] as const) if (B.knee[s] > 0) see(B.parts[s === 'R' ? 'kneeR' : 'kneeL'].p, 1.6); see(B.parts.head.p, 1.6); } return out as V3 | null;
+    for (const x of this.w.drones) if (x.alive) see(x.body.translation()); for (const x of this.w.barrels) if (x.alive) see(x.body.translation()); const B = this.w.boss; if (B?.active && B.state !== 'dead') { if (B.pose.open > .5) see(B.parts.core.p, 1.6); for (const s of ['R', 'L'] as const) if (B.knee[s] > 0) see(B.parts[s === 'R' ? 'kneeR' : 'kneeL'].p, 1.6); see(B.parts.head.p, 1.6); for (const s of B.suns) if (s.hp > 0) see(s.p, 1.6); } return out as V3 | null;
   }
   private spawn(kind: Bolt['kind'], muzzle: V3, d: V3, dmg: number, speed: number, bounces = 0) {
     const b = this.bolts.find(b => !b.live) ?? this.bolts[0]; Object.assign(b, { p: { ...muzzle }, from: { ...muzzle }, v: v3(d.x * speed, d.y * speed, d.z * speed), dmg, bounces, life: kind === 'bounce' ? 3 : 1.6, kind, live: true, age: 0 });
@@ -52,7 +52,8 @@ export class Guns {
       if (!b.live) continue; b.life -= DT; b.age += DT; if (b.life <= 0) { b.live = false; continue; }
       let left = Math.hypot(b.v.x, b.v.y, b.v.z) * DT;
       for (let k = 0; k < 4 && left > 0 && b.live; k++) {
-        const s = Math.hypot(b.v.x, b.v.y, b.v.z), d = v3(b.v.x / s, b.v.y / s, b.v.z / s), h = this.w.ray(b.p, d, left, G_SHOT, this.me.body);
+        const s = Math.hypot(b.v.x, b.v.y, b.v.z), d = v3(b.v.x / s, b.v.y / s, b.v.z / s), h = this.w.ray(b.p, d, left, G_SHOT, this.me.body), air = this.w.boss?.active ? this.w.boss.swarm.shoot(b.p, d, h ? h.t : left, b.dmg, b.kind === 'third' ? .35 : b.kind === 'charge' ? .8 : .15) : -1;
+        if (air >= 0) { this.hits++; this.w.emit({ t: 'hit', p: v3(b.p.x + d.x * air, b.p.y + d.y * air, b.p.z + d.z * air), n: v3(-d.x, -d.y, -d.z), kind: b.kind, dmg: b.dmg, target: true }); if (b.kind !== 'charge') { b.live = false; break; } }
         if (!h) { b.p = v3(b.p.x + d.x * left, b.p.y + d.y * left, b.p.z + d.z * left); break; }
         const at = v3(b.p.x + d.x * h.t, b.p.y + d.y * h.t, b.p.z + d.z * h.t), target = this.w.damage(h.col, b.dmg, d, at); if (target) this.hits++;
         this.w.emit({ t: 'hit', p: at, n: { ...h.n }, kind: b.kind, dmg: b.dmg, target }); left -= h.t;

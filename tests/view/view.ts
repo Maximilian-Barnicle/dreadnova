@@ -1,6 +1,5 @@
 /** Shows the hero alone, driven by the real player code, as a sheet of pictures: node tests/anim.mjs <scene>. Not part of the game. */
 import * as THREE from 'three/webgpu'; import RAPIER from '@dimforge/rapier3d-compat';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { World, DT, v3, G_WORLD } from '../../src/sim/world';
 import { Player, idle, Intent } from '../../src/sim/player';
 import { Guns, noTrigger } from '../../src/sim/guns';
@@ -9,14 +8,15 @@ import { blocks } from '../../src/sim/level';
 import { Hero } from '../../src/render/hero';
 import { scenes, Scene as Sc } from './scenes';
 import { grade } from '../../src/render/grade';
+import { bytes, model } from '../../src/files';
 
 const W = 300, H = 380, canvas = document.getElementById('c') as HTMLCanvasElement;
 const r = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: true }); await r.init(); r.setPixelRatio(1); r.setSize(W, H, false); r.shadowMap.enabled = true; grade(r);
-const GL = new GLTFLoader(), [hg, pg] = await Promise.all([GL.loadAsync('/models/hero.glb'), GL.loadAsync('/models/pistol.glb')]); await readMap(await (await fetch('/world/map.json')).text());
+const [hg, pg] = await Promise.all([model('hero'), model('pistol')]); readMap(await bytes('world/map.dn'));
 const world = await World.create(), scene = new THREE.Scene(); scene.background = new THREE.Color(.36, .46, .58);
 const sun = new THREE.DirectionalLight(0xfff2dd, 4.2), rim = new THREE.DirectionalLight(0x88bbff, 1.6); scene.add(sun, sun.target, rim, rim.target, new THREE.HemisphereLight(0xcfe4ff, 0x5a5044, 2.4)); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const sc = sun.shadow.camera; sc.left = sc.bottom = -4; sc.right = sc.top = 4; sc.near = 1; sc.far = 30; sun.shadow.bias = -.0008; sun.shadow.normalBias = .02;
 { const e = new THREE.Scene(); e.background = new THREE.Color(.6, .7, .85); const pm = new THREE.PMREMGenerator(r); scene.environment = (await (pm as any).fromSceneAsync?.(e) ?? pm.fromScene(e)).texture; scene.environmentIntensity = .7; }
-const me = new Player(world), guns = new Guns(world, me), moves = await fetch('/anim/moves.json').then(r => r.ok ? r.json() : null).catch(() => null), hero = new Hero(scene, hg as any, pg.scene, moves), cam = new THREE.PerspectiveCamera(30, W / H, .05, 300), game = new THREE.PerspectiveCamera(64, 1, .06, 500);
+const me = new Player(world), guns = new Guns(world, me), moves = /* all of them, not only those of the game */ await fetch('/assets/anim/moves.json').then(r => r.ok ? r.json() : null).catch(() => null), hero = new Hero(scene, hg as any, pg.scene, moves), cam = new THREE.PerspectiveCamera(30, W / H, .05, 300), game = new THREE.PerspectiveCamera(64, 1, .06, 500);
 // the ground around the place where the scene plays, with a grid of one metre
 const gridTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = '#8d9187'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#5d6258'; g.lineWidth = 5; g.strokeRect(0, 0, 128, 128); g.lineWidth = 1; g.strokeStyle = '#7b8076'; g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke(); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
 const floorM = new THREE.MeshStandardNodeMaterial({ map: gridTex, roughness: .95 }), boxM = new THREE.MeshStandardNodeMaterial({ color: 0xb59a76, roughness: .9 }), waterM = new THREE.MeshStandardNodeMaterial({ color: 0x2a6d8c, roughness: .2, transparent: true, opacity: .45 }); let stage = new THREE.Group(); scene.add(stage);

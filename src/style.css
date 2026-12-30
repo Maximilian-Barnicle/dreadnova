@@ -47,6 +47,18 @@ h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-
 
 #air{position:absolute;left:calc(50% + min(130px,17vw));bottom:calc(6px + var(--sb));display:flex;align-items:center;gap:8px;opacity:0;transition:opacity .4s;--a:1}#air.on{opacity:1}#air i{width:26px;height:26px;border-radius:50%;background:conic-gradient(#8feaff calc(var(--a)*360deg),#14252bb0 0);-webkit-mask:radial-gradient(circle,#0000 7px,#000 8px);mask:radial-gradient(circle,#0000 7px,#000 8px)}#air b{font:800 19px/1 "Big Shoulders",Impact,sans-serif;text-shadow:0 1px 5px #000c}#air.low i{background:conic-gradient(#ff7a4a calc(var(--a)*360deg),#14252bb0 0)}#air.low b{color:#ffb090}
 
+/* spoken lines, and the sounds of Nuvok */
+#say{position:absolute;left:50%;bottom:calc(46px + var(--sb));transform:translateX(-50%);width:max-content;max-width:min(560px,30vw);padding:7px 13px 8px;background:#14252bc4;text-align:center;font-size:17px;line-height:1.32;opacity:0;transition:opacity .25s}#say.on{opacity:1;transition:none}#say b{font:800 17px/1 "Big Shoulders",Impact,sans-serif;margin-right:8px;color:var(--ink)}
+#say.nine b{color:#ffb067}#say.tow b{color:#7fead8}#say.four b,#say.eight b{color:#8fc8ff}
+#nuvok{position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .3s;will-change:transform}#nuvok.on{opacity:1}#nuvok p,#nuvok small{position:absolute;left:0;bottom:0;margin:0;transform:translateX(-50%);white-space:nowrap}#nuvok p{bottom:13px;padding:22px 10px 0;filter:drop-shadow(0 0 7px #2a7dffcc) drop-shadow(0 2px 2px #04102acc)}
+#nuvok i{display:inline-block;margin:0 3px;font:600 27px/1.1 Fredoka,ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",sans-serif;background:linear-gradient(170deg,#f0fbff 8%,#79c8ff 38%,#2f78ff 66%,#a5e4ff 96%);background-size:100% 220%;-webkit-background-clip:text;background-clip:text;color:transparent;translate:0 calc(var(--h)*-19px);animation:blob .42s cubic-bezier(.2,1.7,.4,1) var(--d) backwards,flow 1.5s ease-in-out var(--d) infinite alternate}
+#nuvok small{font:600 14px/1.2 Barlow,sans-serif;color:#c4e6ff;text-shadow:0 1px 4px #04102a,0 0 2px #04102a}#nuvok.song i{font-size:34px}
+@keyframes blob{from{opacity:0;scale:.2 .5;rotate:-14deg}}@keyframes flow{from{background-position:0 0;scale:1.04 .96}to{background-position:0 100%;scale:.97 1.05}}
+@media(max-height:430px){#say{font-size:14px;padding:4px 10px 5px;bottom:calc(42px + var(--sb))}#say b{font-size:14px}#nuvok i{font-size:22px}#nuvok small{font-size:12.5px}}@media(orientation:portrait){#say{max-width:86vw;bottom:36%}}
+@media(prefers-reduced-motion:reduce){#nuvok i{animation:none!important}}
+/* while a guardian wakes: below the name, and Nuvok keeps quiet */
+#film:has(#card.on)~#say{bottom:calc(10px + var(--sb));max-width:min(900px,66vw)}.film #nuvok{opacity:0!important}@media(orientation:portrait){#film:has(#card.on)~#say{bottom:calc(10% + 10px);max-width:86vw}}
+
 #film{position:absolute;inset:0;pointer-events:none}#film>i{position:absolute;left:0;right:0;height:10%;background:#04080a;transform:scaleY(0);transition:transform .5s cubic-bezier(.2,.7,.2,1)}#film>i:first-child{top:0;transform-origin:top}#film>i:nth-child(2){bottom:0;transform-origin:bottom}.film #film>i{transform:none}
 .film #cross,.film #heat,.film #boss,.film #hint,.film #goal,.film #trick,.film #hp,.film #guard,.film #air,.film #name,.film #doom{opacity:0!important}.film #touch{display:none}
 #skip{position:absolute;right:calc(18px + var(--sr));bottom:0;height:10%;padding:0 14px!important;font-size:15px;line-height:1;color:#cfd6cf;opacity:0;visibility:hidden;transition:opacity .5s 1s}.film #skip{opacity:1;visibility:visible}#skip::after{content:"";position:absolute;inset:-26px -18px -10px}

@@ -1,0 +1,51 @@
+import * as THREE from 'three/webgpu';
+import { Rig, plainMaterial } from './rig'; import { attribute, mix, step, uniform, varying, vec3 } from './tsl'; import { Lamp } from './lamps'; import { spring } from './motion';
+import { ARC, BEAM, BLUE, STREAK, WHITE, type Plasma } from './plasma';
+/** The Twin Novas on his fists (tools/blender/build_nova.py): claws of dark metal that float around a small caged star. No barrel, no trigger, no grip.
+ *  All parts of both hands are one drawing step. They stand in the world on their own and follow the hands, so they can fly apart, turn and come together. */
+const STAR = .185, FY = .086, FZ = -.088, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), /** one hoop after the other */ k3 = (c: number, k: number) => sm(c, .10 + k * .28, .30 + k * .28), R = Math.random, TAU = Math.PI * 2;
+/** the turn at which no claw stands between his eye and the great star */ const LOCK = [1.05, .87], PARTS = ['mount', 'ring', 'claw', 'claw', 'claw', 'hoop1', 'hoop2'];
+interface Hand { parts: THREE.Group[]; /** turn of the claws around the star, and how fast */ turn: number; sv: number; open: number[]; kick: number[]; /** the star shrinks with every shot and grows back */ star: number; hoop: number; tips: THREE.Vector3[]; seed: number }
+export interface NovaState { /** 0 nothing there … 1 built */ grow: number; /** 0 folded along the forearm … 1 claws around the star */ ready: number; charge: number; /** both hands are together */ join: number; locked: boolean; heat: number; fp: number; /** how much of it may be seen while the view changes */ show: number }
+export class Novas {
+  root = new THREE.Group(); /** where shots leave: his left hand, his right hand, the great star between them */ stars = [V(), V(), V()]; /** half the width of the great star */ big = 0;
+  private hands: Hand[] = []; private rig: Rig; private glow = uniform(1); private melt = uniform(0); private halo = uniform(0); private over = uniform(0); private lamp = new Lamp(new THREE.Color(.26, .62, 1), 7, 1.7); private flare = 0; private arcT = 0; private suckT = 0; private last: NovaState | null = null; private age = 0;
+  constructor(scene: THREE.Scene, model: THREE.Object3D, dress: (m: THREE.Material) => void) {
+    const all: THREE.Object3D[] = []; for (let i = 0; i < 2; i++) { const parts = PARTS.map(n => { const g = new THREE.Group(); g.add(model.getObjectByName(n)!.clone(true)); return g; }); all.push(...parts); this.hands.push({ parts, turn: i * .5, sv: .6, open: [0, 0], kick: [0, 0], star: 1, hoop: i * 2, tips: [V(), V(), V()], seed: .17 + i * .41 }); }
+    // the light in it swells with the charge and turns to embers when it is too hot
+    const part = (attribute('part', 'float') as any).add(.5).mod(7), hoop = varying(step(5, part), 'vHoop') as any, m = plainMaterial(this.melt.add(hoop.mul(this.halo)), [.9, 4.6, 8], mix(vec3(this.glow as any), vec3(9, .75, .06), this.over)); dress(m); this.rig = new Rig(all); for (const x of this.rig.fuse(this.root, () => false, m)) { x.frustumCulled = false; x.name = 'novas'; } this.root.visible = false; scene.add(this.root);
+  }
+  /** one hand has fired */
+  shot(i: number, k = 1) { const h = this.hands[i & 1]; h.sv += 15 * k; h.open[1] += 9 * k; h.kick[1] += 3.4 * k; h.star = .30; this.flare = Math.max(this.flare, k); }
+  /** the great star has left: everything flies open */
+  burst(k: number) { for (const h of this.hands) { h.sv += 30 * k; h.open[1] += 24 * k; h.kick[1] += 5 * k; h.star = 0; } this.flare = 3 * k; }
+  /** holders: the middle of each fist, -z is where it points, y is the back of the hand. at: near him, so that the numbers stay small */
+  update(dt: number, holders: THREE.Object3D[], at: THREE.Vector3, core: THREE.Vector3, s: NovaState) {
+    this.last = s; this.age += dt; const g = clamp(s.grow, 0, 1.15), on = this.root.visible = g > .02 && s.show > .001; this.root.position.copy(at); this.root.updateMatrixWorld(); const c = s.charge, j = s.join, hot = s.locked ? 1 : sm(s.heat, .70, 1) * .45; this.over.value = (this.over.value as number) + (hot - (this.over.value as number)) * Math.min(1, dt * 9);
+    this.halo.value = c * .20; this.melt.value = s.locked ? 0 : c * c * .010 + clamp(this.flare, 0, 2) * .006; this.flare *= Math.exp(-dt * 13); this.glow.value = .85 + this.flare * .9 + c * c * 1.5 + .12 * Math.sin(this.age * 2.3); this.big = c > 0 ? (s.fp > .5 ? .030 + .070 * c ** .7 : .05 + .15 * c ** .7) : 0; this.stars[2].copy(core);
+    const P = V(), W = Q(), S = V(), q = Q(), q2 = Q(), v = V(), f = V(), e = V();
+    holders.forEach((H, i) => {
+      const h = this.hands[i], d = i ? -1 : 1, r = clamp(s.ready, 0, 1.08); H.matrixWorld.decompose(P, W, S); P.sub(at);
+      h.sv += ((s.locked ? 0 : .25 + .45 * r + c * c * 24 + j * 3) - h.sv) * Math.min(1, dt * (c > 0 ? 9 : 4.2)); h.turn += h.sv * d * dt; /* the more light there is, the calmer the claws: they lock around it like a crown and leave the star free */ if (c > .42) { const to = LOCK[i], step = TAU / 3, off = Math.round((h.turn - to) / step) * step + to; h.sv *= Math.exp(-dt * 16); h.turn += (off - h.turn) * (1 - Math.exp(-dt * 20 * sm(c, .42, .7))); } h.hoop += dt * (1.3 + h.sv * .55 + c * 5); h.star += ((s.locked ? .25 : 1) - h.star) * Math.min(1, dt * (h.star < .05 ? 4 : 10));
+      spring(h.open, s.locked ? .85 : .03 + .02 * Math.sin(this.age * 1.7 + i) + (c > 0 ? .30 + c * .62 : 0), 27, .40, dt); spring(h.kick, 0, 36, .55, dt); const back = clamp(h.kick[0], -.03, .09), wild = c > .75 ? (c - .75) * .006 : 0; if (wild) P.add(v.set(R() - .5, R() - .5, R() - .5).multiplyScalar(wild * 4));
+      const put = (o: THREE.Object3D, x: number, y: number, z: number, turn: THREE.Quaternion, k: number) => { o.position.set(x, y, z).applyQuaternion(W).add(P); o.quaternion.copy(W).multiply(turn); o.scale.setScalar(Math.max(.0001, k)); };
+      put(h.parts[0], 0, 0, 0, q.identity(), sm(g, .02, .55) * (g > 1 ? g : 1)); q.setFromAxisAngle(AZ, h.turn); put(h.parts[1], 0, 0, (1 - r) * .055 + back * .7, q, (.2 + .8 * sm(g, .10, .75)) * (g > 1 ? g : 1) * (.86 + .14 * r));
+      // the claws lie along the forearm and swing forward one after the other
+      for (let k = 0; k < 3; k++) { const t = clamp((r - k * .13) / .74, 0, 1.12), a = (1 - t) * 3.0 + h.open[0], z = h.turn + k * TAU / 3, n = sm(g, .25 + k * .12, .8 + k * .1) * (.80 + .20 * Math.min(1, t)); q2.setFromAxisAngle(AX, a); f.set(0, FY, FZ); v.copy(f).applyQuaternion(q2).multiplyScalar(-n).addScaledVector(f, 1); q.setFromAxisAngle(AZ, z); v.applyQuaternion(q); put(h.parts[2 + k], v.x, v.y, v.z + (1 - r) * .055 + back, q.multiply(q2), n); e.set(0, .014, -.335).multiplyScalar(n); h.tips[k].copy(e).applyQuaternion(h.parts[2 + k].quaternion).add(h.parts[2 + k].position).add(at); }
+      // the star, with two hoops that turn around it like a gyroscope. While he charges, all four of them fly to the great one
+      const near = this.stars[i].set(0, 0, -(STAR * (.42 + .58 * r)) + back * .4).applyQuaternion(W).add(P).add(at), go = sm(j, .25, 1) * (c > 0 ? 1 : 0), pull = clamp(this.big / .052, .8, 2.6);
+      for (let k = 0; k < 2; k++) { const o = h.parts[5 + k], w = h.hoop * (k ? -1.31 : 1) + i * 1.7; q.setFromAxisAngle(AX, w + k * 1.1).multiply(q2.setFromAxisAngle(AZ, w * .73 + k)); o.quaternion.copy(W).multiply(q); o.position.copy(near).lerp(core, go).sub(at); o.scale.setScalar(Math.max(.0001, sm(g, .7, 1) * (.35 + .65 * r) * (.45 + .55 * h.star) * (1 + (pull - 1) * go) * (1 - sm(go, .35, .9)))); }
+    });
+    if (on) this.rig.update(); const L = this.lamp; L.position.copy(c > 0 ? core : v.copy(this.stars[0]).add(this.stars[1]).multiplyScalar(.5)); L.intensity = on ? s.show * (s.locked ? .1 : .55 * s.ready + this.flare * 1.6 + c * c * 11) : 0; L.color.setRGB(.26 + c * .25, .62 + c * .15, 1);
+  }
+  /** puts the light into this picture */
+  draw(p: Plasma, dt: number, side: THREE.Vector3, up: THREE.Vector3) {
+    const s = this.last; if (!s || !this.root.visible) return; const c = s.charge, k = s.show * sm(s.grow, .75, 1), hot = this.over.value as number, col = BLUE.map((x, i) => x + ([3.9, 1.2, .2][i] - x) * hot), fp = s.fp, core = this.stars[2];
+    this.hands.forEach((h, i) => { const a = k * (.4 + .6 * s.ready); if (a > .02) p.star(this.stars[i], (.085 + .045 * (1 - fp)) * (.25 + .75 * h.star) * (.5 + .5 * s.ready) * (1 - .35 * c), col, h.seed, a); });
+    if (c <= 0) return; const r = this.big, beat = 1 + .05 * Math.sin(this.age * 31) * c, v = V();
+    { const w = 2.6 + 2.2 * fp + c; p.light(core, r * w, BLUE, .30 + .22 * c + .12 * fp, 1 / w); } p.sun(core, r * beat, BLUE, .85 + c * .25, .3); const T = this.age, q = Q(), q2 = Q(); for (let k = 0; k < 3; k++) p.hoop(core, q.setFromAxisAngle(AX, T * (1.7 + k * .6) * (k & 1 ? -1 : 1) + k * 1.1).multiply(q2.setFromAxisAngle(AY, .6 + k * 1.05 + T * .9)), r * (1.34 + .22 * k) * beat, BLUE, T * (9 + 3 * k) * (k & 1 ? 1 : -1), k3(c, k) * s.show); for (const i of [0, 1]) p.band(BEAM, this.stars[i], v.copy(this.stars[i]).sub(core).setLength(r * .92).add(core), .014 + .016 * c, BLUE, .9 * k);
+    // lightning from the claws to the star, and light that is torn in from all around
+    if ((this.arcT -= dt) < 0) { this.arcT = .035 + .05 * R() * (1.4 - c); const h = this.hands[R() < .5 ? 0 : 1], t = h.tips[Math.floor(R() * 3)]; p.thread(ARC, t, core, .022 + .02 * c, c > .9 ? WHITE : BLUE, .07 + R() * .06); if (c > .55) { v.set(R() - .5, R() - .5, R() - .5).normalize().multiplyScalar(r * (1.9 + R() * 1.6)).add(core); p.thread(ARC, core, v, .02 + .02 * c, WHITE, .09); } }
+    if (s.charge < .995 && (this.suckT -= dt) < 0) { this.suckT = .018; const a = R() * TAU, d = r * 1.5 + (.22 + .30 * R()) * (1.35 - .35 * fp), T = .16 + R() * .10; v.copy(side).multiplyScalar(Math.cos(a) * d).addScaledVector(up, Math.sin(a) * d).add(core); v.x += (R() - .5) * .16; v.y += (R() - .5) * .16; v.z += (R() - .5) * .16; const n = V().copy(core).sub(v).divideScalar(T), b = V().copy(v).addScaledVector(n, -.028); p.thread(STREAK, v, b, .0042 + .003 * (1 - fp), WHITE, T, 0, n, n); }
+  }
+}

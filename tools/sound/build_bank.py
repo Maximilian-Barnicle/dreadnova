@@ -71,32 +71,54 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'erupt': 8, 'name': 7, 'hush': 6, 'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 11, 'bloom': 5, 'sawthrow': 10, 'u_rain': 15, 'u_dark': 13, 'doomfire': 10, 'f_land': 9, 'f_leap': 5, 'f_growl': 7, 'f_spot': 6, 'f_die': 5, 'f_home': 5, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
+AIR = {'erupt': 8, 'name': 7, 'hush': 6, 'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 8, 'charged': 9, 'starburst': 11, 'ready': 4, 'chargeup': 6, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 11, 'bloom': 5, 'sawthrow': 10, 'u_rain': 15, 'u_dark': 13, 'doomfire': 10, 'f_land': 9, 'f_leap': 5, 'f_growl': 7, 'f_spot': 6, 'f_die': 5, 'f_home': 5, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
     return d
 
-# ---------- weapons ----------
+# ---------- the Twin Novas: small stars, no guns. Plasma tones for the voice, recordings for the bite ----------
+def pz(f0, f1, dur, gain=1, curve=6, decay=4, ratio=1.41, idx=2.4, det=.012, atk=.001, drive=1.4, trem=0):
+    """plasma: two voices that rub against each other, left and right, bright at first and darker while they fall"""
+    t = np.arange(int(dur * SR)) / SR; e = np.exp(-decay * t / dur) * np.minimum(1, t / atk) * np.minimum(1, (dur - t) / .02) * (1 + (.6 * np.sin(2 * np.pi * trem * t) if trem else 0)); y = []
+    for s in (-1, 1): p = 2 * np.pi * np.cumsum((f1 + (f0 - f1) * np.exp(-curve * t / dur)) * (1 + s * det)) / SR; y.append(np.tanh(np.sin(p + idx * np.exp(-3 * t / dur) * np.sin(p * ratio)) * drive))
+    return np.stack(y, 1) * e[:, None] * gain
+def ting(f, dur, gain): return M(*[(0, T(f * k, f * k * .998, dur / (1 + n * .5), gain / (1 + n), 1, decay=6, pan=[-.3, .3, 0][n])) for n, k in enumerate((1, 2.76, 5.4))])
 @snd('shot', -9, 4, True)
 def _(i):
-    mag = ['22 Magnum.wav', 'Black Powder.wav', 'Unkown.wav', '22 Magnum.wav'][i]; zap = f'laserSmall_00{i}.ogg'; p = [1, .95, 1.05, .9][i]
-    body = ['cannon_03.ogg', 'cannon_05.ogg', 'bang_05.ogg', 'bang_02.ogg'][i]
-    x = M((0, S(mag, p * .92, dur=.22, hp=900, gain=.85, fade=.15)), (0, S(body, p * .85, dur=.35, gain=.8, fade=.25, lp=5000)), (.004, S(zap, p * .62, dur=.3, gain=.5, fade=.1, drive=2)), (.002, S('laserLarge_002.ogg', p * 1.5, dur=.4, gain=.36, hp=300, fade=.3)),
-          (0, T(190, 46, .24, .8, 7, drive=1.6)), (.03, S('Black Powder.wav', .8, at=.35, dur=.9, gain=.12, lp=2600, fade=.8)))
-    return room(sat(x, 1.7), .9, .16, 4200, 250, i)
+    p = [1, .94, 1.06, .89][i]
+    x = M((0, S('clink2.wav', 1.5 * p, dur=.05, gain=.30, hp=2500, fade=.03)), (0, pz(2100 * p, 230 * p, .20, .70, 7, 4.5, 1.41, 2.6)), (.002, pz(820 * p, 92 * p, .30, .62, 6, 4, .5, 2.2)), (0, T(240, 50, .22, .85, 7, drive=1.7)),
+          (.002, S(f'laserLarge_00{i}.ogg', 1.3 * p, dur=.36, gain=.40, hp=280, fade=.28)), (0, S(['bang_05.ogg', 'bang_02.ogg', 'cannon_05.ogg', 'cannon_03.ogg'][i], p, dur=.20, gain=.42, lp=4200, fade=.15)), (.015, S('blg_energy_field_07.wav', 1.8 * p, dur=.26, gain=.28, fade=.18)), (0, ting(1480 * p, .5, .10)))
+    return room(sat(x, 1.6), 1.0, .17, 4600, 240, i)
 @snd('shot3', -15, 4)
-def _(i): return M((0, S(f'laserSmall_00{i}.ogg', [1.05, .97, 1.1, 1][i], dur=.24, gain=.7, fade=.1, lp=7000)), (0, S(['shot_01.ogg', 'shot_02.ogg', 'shot_03.ogg', 'shot_01.ogg'][i], 1.15, dur=.13, gain=.6, fade=.08)), (0, T(260, 90, .09, .5)))
+def _(i): p = [1.05, .97, 1.12, 1][i]; return M((0, pz(2300 * p, 420 * p, .15, .6, 7, 4.5, 1.41, 2)), (0, S(f'laserSmall_00{i}.ogg', p, dur=.22, gain=.4, fade=.1, lp=7000)), (0, S(['shot_01.ogg', 'shot_02.ogg', 'shot_03.ogg', 'shot_01.ogg'][i], 1.25, dur=.10, gain=.35, fade=.07)), (0, T(280, 95, .10, .55)), (0, ting(1970 * p, .3, .07)))
+# the great star leaves: a blow, the two voices fall deep down, and it hums away into the distance
 @snd('charged', -7, 2, True)
 def _(i):
-    x = M((0, S('22 Magnum.wav', .7, dur=.4, hp=500, fade=.3)), (0, S('cannon_fire_0.ogg', 1.15 - i * .1, dur=1.3, gain=.9, fade=.8)), (0, S('laserLarge_000.ogg', .72 + i * .06, gain=.8, drive=3, fade=.3)), (.01, S('space laser.wav', 1.3, dur=1.7, gain=.42, hp=250, fade=1.2)), (.03, S('explosion1_0.ogg', .9, dur=1.4, gain=.5, fade=1)), (0, T(230, 32, .9, .9, 6, drive=2)))
-    return room(sat(x, 1.8), 1.6, .2, 3500, 160, i)
+    p = [1, .93][i]
+    x = M((0, S('cannon_fire_0.ogg', 1.1 * p, dur=1.3, gain=.85, fade=.8)), (0, pz(1700 * p, 64 * p, .85, .80, 6, 3, 1.5, 3.6)), (0, pz(520 * p, 41 * p, 1.2, .72, 5, 2.6, .5, 2.4)), (0, S('laserLarge_000.ogg', .72 * p, gain=.55, drive=3, fade=.3)), (.01, S('space laser.wav', 1.3 * p, dur=1.7, gain=.36, hp=250, fade=1.2)),
+          (0, T(240, 30, .95, .95, 6, drive=2)), (.02, S('crackleelectricityloop.wav', 1.2 * p, dur=1.0, gain=.30, hp=1400, fade=.9, trim=False)), (.10, pz(340 * p, 120 * p, 1.5, .26, 1.6, 2.6, 1.01, 1.4, .02, .08, trem=19)), (0, ting(740 * p, 1.1, .16)))
+    return room(sat(x, 1.7), 1.9, .24, 3600, 150, i)
+# it arrives: for .085 s it pulls everything in, then it bursts (render/fx.ts, nova)
+@snd('starburst', -6, 2, True)
+def _(i):
+    p = [1, .92][i]; o = .085
+    x = M((0, rv(N(o, .7, 7000, 350, 3, seed=5 + i))), (0, rv(pz(900, 120, o, .5, 5, 3))), (o, bang(i, 1.02 * p, 1.05)), (o, pz(2300 * p, 52 * p, .70, .72, 7, 3.4, 1.5, 4)), (o, S('cannon_hit_cannon_0.ogg', .8 * p, dur=1.1, gain=.55, fade=.8)), (o, S('bfh1_glass_breaking_04.ogg', .72 * p, dur=1.0, gain=.30, hp=500, fade=.6)), (o, T(190, 25, 1.25, 1, 6, drive=2.1)),
+          (o + .03, S('crackleelectricityloop.wav', .9 * p, dur=1.5, gain=.34, hp=900, fade=1.3, trim=False)), (o + .02, pz(260 * p, 60 * p, 1.6, .32, 2.2, 2.4, .5, 2, .02, .05, trem=13)), (o, ting(587 * p, 1.6, .15)))
+    return room(sat(x, 1.8), 2.4, .24, 2900, 100, i)
+# full: the claws lock around the star
+@snd('ready', -12, 1, True)
+def _(i): return room(M((0, S('metal_interaction2.wav', 1.7, dur=.10, gain=.55, fade=.06)), (.045, S('bfh1_metal_hit_05.ogg', 1.25, dur=.20, gain=.7, fade=.14)), (.045, S('cast iron clangs - Marker #12.wav', 1.9, dur=.5, gain=.30, hp=700, fade=.4)), (.05, T(150, 62, .28, .6, 5, drive=1.5)), (.05, S('glock_medium_C6.wav', 1.122, dur=1.0, gain=.34, fade=.7)), (.11, S('glock_medium_G6.wav', 1.122, dur=.9, gain=.22, fade=.7)), (.05, S('forceField_002.ogg', 1.3, dur=.5, gain=.28, fade=.3))), 1.1, .22, 6500, 300, 4)
+# the claws spring open and begin to turn
+@snd('chargeup', -14, 2)
+def _(i): p = [1, 1.08][i]; return M((0, S('metal_interaction2.wav', 1.35 * p, dur=.12, gain=.5, fade=.07)), (.02, S('metal_button_press1.wav', 1.2 * p, gain=.45)), (.02, rv(pz(1150 * p, 190 * p, .34, .55, 4, 2.4, 1.41, 2))), (.05, S('blg_energy_field_12.wav', 1.4 * p, dur=.5, gain=.40, atk=.08, fade=.3)))
+# it is pitched up while the star grows, so the ticking claws get faster by themselves
+@snd('chargeloop', -19, 1, False, 'loop', 2.0)
+def _(i):
+    n = int(2.6 * SR); t = np.arange(n) / SR; hum = st(np.tanh((np.sin(2 * np.pi * 110 * t) + .7 * np.sin(2 * np.pi * 165.5 * t) + .5 * np.sin(2 * np.pi * 220.5 * t + 2.2 * np.sin(2 * np.pi * 110 * t)) + .3 * np.sin(2 * np.pi * 440.5 * t)) * .9) * (.75 + .25 * np.sin(2 * np.pi * 8 * t)))
+    return loop(M((0, hum * .50), (0, S('charge.wav', 1.6, dur=2.6, gain=.45, hp=120, trim=False)), (0, S('laserbeam.wav', .8, dur=2.6, gain=.30, lp=5000, trim=False)), (0, S('crackleelectricityloop.wav', 1, dur=2.6, gain=.22, hp=1200, trim=False)), *[(k / 16, S('clink2.wav', [1.5, 1.3, 1.4][k % 3], dur=.05, gain=.20, hp=1500, fade=.03)) for k in range(41)]), 2.0, .5)
 @snd('bounce', -11, 3)
 def _(i): p = [1, 1.09, .94][i]; return M((0, S('laserRetro_00%d.ogg' % i, .7 * p, dur=.4, gain=.55, fade=.2)), (0, S('bang_07.ogg', 1.2 * p, dur=.25, gain=.7, fade=.18)), (.01, S('blg_energy_field_07.wav', 1.5 * p, dur=.35, gain=.4, fade=.2)), (0, T(120, 260, .16, .5)))
-@snd('chargeloop', -22, 1, False, 'loop', 2.0)
-def _(i): return loop(M((0, S('charge.wav', 1.6, dur=2.6, gain=.6, hp=120, trim=False)), (0, S('laserbeam.wav', .8, dur=2.6, gain=.35, lp=5000, trim=False)), (0, S('laserbeam.wav', .4, dur=2.6, gain=.25, trim=False))), 2.0, .5)
-@snd('chargeup', -15, 1)
-def _(i): return M((0, S('blg_beam_02.wav', .75, at=.48, dur=.6, gain=.7, atk=.1, fade=.1)), (0, S('powerup.wav', 1.2, dur=1, gain=.5, fade=.4)))
 @snd('overheat', -13, 1, True)
 def _(i): return M((0, S('powerdown.wav', 1.25, dur=1.3, gain=.6, fade=.5)), (0, S('launch.wav', 1.5, at=1.0, dur=1.6, gain=.55, hp=1400, fade=1.4, trim=False)), (.02, S('metal_button_press1.wav', .8, gain=.7)), (.9, S('metal_interaction2.wav', 1, gain=.45)))
 @snd('dry', -18, 2)

@@ -22,9 +22,9 @@ export function build(b: Builder): Record<string, Clip> {
     [.84, S({ y: .97, z: -.06, hip: [.28, 0, 0], back: [.24, 0, 0], head: [.35, 0, 0], al: [.80, .10, .30, .6], ar: [.80, .10, .30, .6], ll: [.12, .26, .16, .3, .05, .1], lr: [.12, .30, .06, .4, .05, .1] })],
     [1, S({ y: .95, z: -.03, hip: [.12, 0, 0], back: [.08, 0, 0], head: [.12, 0, 0], al: [.86, .36, .04, .6], ar: [.86, .36, .04, .6], ll: [.12, .10, .14, .12, .05, .1], lr: [.12, .12, .02, .2, .05, .1] })],
   ]);
-  // a long way down: arms circle, legs run on the spot
-  { const f = (a: number) => { const c = Math.cos(a), s = Math.sin(a); return S({ y: .97, z: -.03, hip: [.20, .06 * s, .05 * c], back: [.06, -.10 * s, 0], head: [.26, 0, 0], sl: [.15, 0], sr: [.15, 0], al: [.62, .22 + .40 * s, .10 + .46 * c, .7], ar: [.62, .22 - .40 * s, .10 - .46 * c, .7], ll: [.14, .20 + .14 * s, .06 + .20 * c, .45, .1, .1], lr: [.14, .20 - .14 * s, .06 - .20 * c, .45, .1, .1] }); };
-    add('drop', Array.from({ length: 9 }, (_, i) => [i / 8, f(i / 8 * Math.PI * 2)] as [number, Vec]), { loop: true, dur: .95, n: 32 }); }
+  // a long way down: the arms row in big circles, one after the other, the hips turn against them and the legs look for something to stand on
+  { const f = (a: number) => { const c = Math.cos(a), s = Math.sin(a), k = Math.cos(a * 2 + .6); return S({ y: .97, x: .02 * c, z: -.03, hip: [.10 + .06 * k, .24 * s, .13 * c], back: [-.08 - .06 * k, -.44 * s, -.18 * c], head: [.36, -.10 * s, 0], sl: [.24 + .22 * s, -.16 * c], sr: [.24 - .22 * s, .16 * c], al: [.60 + .12 * c, .28 + .60 * s, .02 + .56 * c, .6], ar: [.60 - .12 * c, .28 - .60 * s, .02 - .56 * c, .6], ll: [.18, .27 + .20 * s, .06 + .36 * c, .62 - .62 * c, .1, .15], lr: [.18, .27 - .20 * s, .06 - .36 * c, .62 + .62 * c, .1, .15] }); };
+    add('drop', Array.from({ length: 13 }, (_, i) => [i / 12, f(i / 12 * Math.PI * 2)] as [number, Vec]), { loop: true, dur: .92, n: 36 }); }
   // the last moment before the ground: legs reach, arms go up
   add('reach', [[0, S({ y: .95, z: -.05, hip: [.14, 0, 0], back: [.12, 0, 0], head: [.30, 0, 0], sl: [.2, 0], sr: [.2, 0], al: [.74, .62, .10, .6], ar: [.74, .60, .14, .6], ll: [.14, .04, .16, .12, .1, .1], lr: [.13, .08, .02, .2, .1, .1] })], [1, S({ y: .93, z: -.05, hip: [.18, 0, 0], back: [.14, 0, 0], head: [.24, 0, 0], al: [.80, .30, .26, .6], ar: [.80, .28, .28, .6], ll: [.14, .0, .14, .08, .1, .1], lr: [.13, .02, .0, .16, .1, .1] })]], { n: 8 });
   // landing on the spot: deep, then up again with a small overshoot

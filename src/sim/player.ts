@@ -8,7 +8,7 @@ import { airAt } from './deep';
 /** What the player wants this step. Directions are in world space; edges are true for one step only. */
 export interface Intent { mx: number; mz: number; yaw: number; pitch: number; sprint: boolean; jump: boolean; jumpHeld: boolean; crouch: boolean; crouchHeld: boolean; prone: boolean; dive: boolean; flip: boolean; roll: boolean; kick: boolean; guard: boolean }
 export const idle = (): Intent => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, sprint: false, jump: false, jumpHeld: false, crouch: false, crouchHeld: false, prone: false, dive: false, flip: false, roll: false, kick: false, guard: false });
-export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim' | 'glide' | 'board';
+export type State = 'ground' | 'air' | 'slide' | 'roll' | 'dive' | 'belly' | 'wall' | 'ledge' | 'climb' | 'swim' | 'glide' | 'board' | 'vault';
 const R = .34, TALL = 1.8, LOW = 1.02, FLAT = .72;
 const lenH = (v: V3) => Math.hypot(v.x, v.z);
 const approach = (a: number, b: number, d: number) => a < b ? Math.min(b, a + d) : Math.max(b, a - d);
@@ -32,6 +32,8 @@ export class Player {
   /** the kick he is in, seconds since the button and what is left of it, how many he made; seconds since both feet came down from a stomp */ kick: KickKind = ''; kickAt = 9; kickT = 0; kicks = 0; stomped = 9; private kicked = true; private wantKick = 0; private after: KickKind = ''; /** kicks in a row */ row = 0; private lunge = v3();
   /** the last hit: where it pushed him, how hard, and a counter */ blow = { x: 0, z: 0, d: 0, n: 0 };
   /** the wall he holds on to: its direction, how far away it is, the edge, and where a climb began */ wallN = v3(); wallD = .35; ledgeTop = v3(); climbFrom = v3(); /** how long the way over the edge takes */ climbT = .42;
+  /** Flying over something low while he runs. kind: 0 a hand on it and the legs beside it, 1 both hands and the legs between them, 2 a whole turn on one hand, 3 without hands; up onto it: 10 both hands, 11 one long step. side: the hand that holds (1 left, -1 right). From a along d for len metres, on the curve c1, c2; top = the height of the thing in the world, near and far = where it begins and ends on that way */
+  readonly over = { kind: 0, side: 1, a: v3(), d: v3(), len: 1, c1: 0, c2: 0, top: 0, near: 0, far: 0, time: .4, v: 8, floor: true, hop: false }; vaults = 0; private vaulted: number[] = [];
   body: RAPIER.RigidBody; col: RAPIER.Collider; kcc: RAPIER.KinematicCharacterController;
   /** without the suit he is a normal human: runs, jumps, slides, climbs and swims, nothing more */ suit = true; hold = false;
   constructor(public w: World) {
@@ -129,7 +131,7 @@ export class Player {
 
   private launch(up: number, name: string, spinRate = 0) { this.endKick(); this.v.y = this.v0 = up; this.prep = this.brake = this.turnT = 0; this.lead = this.speed < 2 ? 0 : this.gait > .12 && this.gait < .62 ? -1 : 1; this.another(name); this.grounded = false; this.coyote = 0; this.buffer = 0; this.cut = false; this.airTime = 0; this.jumpKind = name; this.spin = 0; this.spinRate = spinRate; this.set('air'); this.stand('stand') || this.stand('crouch'); this.move(name); }
   private another(name: string) {
-    const kind = name === 'double' ? 1 : this.lead ? 0 : 2, list = kind === 1 ? [0, 1] : kind === 2 ? [0, 1] : this.suit ? [0, 1, 2, 3, 4] : [0, 1, 3, 4, 5], old = this.styles[kind]; this.jumps++; this.dice = (this.dice * 73 + 41) % 1009;
+    const kind = name === 'double' ? 1 : this.lead ? 0 : 2, list = kind === 1 ? [0, 1, 2] : kind === 2 ? [0, 1, 2] : this.suit ? [0, 1, 2, 3, 4] : [0, 1, 3, 4, 5], old = this.styles[kind]; this.jumps++; this.dice = (this.dice * 73 + 41) % 1009;
     const rest = list.filter(x => !old.includes(x)); this.style = rest[this.dice % rest.length]; old.push(this.style); if (old.length > (list.length > 3 ? 2 : 1)) old.shift(); this.swap = name === 'jump' && kind === 0 && [0, 4, 5].includes(this.style);
   }
   /** pushes the player, e.g. recoil of the heat blast */
@@ -186,7 +188,7 @@ export class Player {
     const ml = this.wish = Math.hypot(i.mx, i.mz), wants = ml > .12, lake = waterAt(this.p.x, this.p.z), bed = surface(this.p.x, this.p.z), header = this.state === 'dive', water = this.p.y < lake - (header ? .35 : 1.05) && bed < lake - 1.2;
     if (this.state !== 'swim' && this.under) { this.under = false; this.w.emit({ t: 'under', on: false }); } if (!this.under) this.air = Math.min(this.airMax, this.air + 90 * DT);
     if (this.state === 'glide' && this.suit && !this.fp && lake - surface(this.p.x, this.p.z) > .9 && this.p.y < lake + .35 && this.v.y < 1) this.mount(lake);
-    if (water && this.state !== 'swim' && this.state !== 'climb' && this.state !== 'board') { this.w.emit({ t: 'splash', p: { ...this.p }, v: Math.abs(this.v.y) }); /* head first he goes down, and the camera with him */ const fast = this.v.y < -9 && lake - bed > 4 || header && lake - bed > 2.6; this.v.y = header && fast ? Math.min(-4.5, this.v.y * .75) : this.v.y * (fast ? .62 : .3); this.set('swim'); this.stand('stand'); this.spin = 0; this.spinRate = 0; if (fast) { this.under = true; this.w.emit({ t: 'under', on: true }); } }
+    if (water && this.state !== 'swim' && this.state !== 'climb' && this.state !== 'vault' && this.state !== 'board') { this.w.emit({ t: 'splash', p: { ...this.p }, v: Math.abs(this.v.y) }); /* head first he goes down, and the camera with him */ const fast = this.v.y < -9 && lake - bed > 4 || header && lake - bed > 2.6; this.v.y = header && fast ? Math.min(-4.5, this.v.y * .75) : this.v.y * (fast ? .62 : .3); this.set('swim'); this.stand('stand'); this.spin = 0; this.spinRate = 0; if (fast) { this.under = true; this.w.emit({ t: 'under', on: true }); } }
     if (this.fp) this.yaw = i.yaw;
     // standing and aiming at something behind him he turns round on the spot
     else if (this.aiming && this.state === 'ground' && this.stance !== 'prone' && !wants && this.speed < .5 && !this.kick) { const d = wrap(i.yaw - this.yaw); if (Math.abs(d) > .95) this.facing = true; if (this.facing) { this.yaw = wrap(this.yaw + Math.max(-7.5 * DT, Math.min(7.5 * DT, d))); if (Math.abs(d) < .12) this.facing = false; } } else this.facing = false;
@@ -196,9 +198,11 @@ export class Player {
       case 'swim': return this.swim(i, ml);
       case 'board': return this.ride(i, ml, lake);
       case 'ledge': return this.ledge(i, ml);
+      case 'vault': return this.flow(i);
       case 'climb': { const k = Math.min(1, this.t / this.climbT), e = k * k * (3 - 2 * k), a = this.climbFrom, b = this.ledgeTop; this.p = v3(a.x + (b.x - a.x) * Math.max(0, e * 2 - 1), a.y + (b.y - a.y) * Math.min(1, e * 1.6), a.z + (b.z - a.z) * Math.max(0, e * 2 - 1)); this.body.setNextKinematicTranslation(this.p); if (k >= 1) { this.v = v3(); this.grounded = true; this.set('ground'); if (wants) { this.v.x = i.mx * 5; this.v.z = i.mz * 5; } } return; }
     }
 
+    if (this.vaulting(i, ml)) return;
     // ---- wishes that work from several states
     if (this.grounded || this.state === 'wall') this.dashUsed = this.dashUsed && this.dashT > -.25;
     if (i.roll && (this.fp || !this.grounded) && (this.state === 'air' || this.state === 'ground' || this.state === 'dive')) this.dash(i);
@@ -347,6 +351,32 @@ export class Player {
     if (this.state !== 'wall') { if (wall && into && this.v.y < 1.5 && this.airTime > .12) { this.wallN = n; this.set('wall'); this.spin = 0; this.spinRate = 0; this.stand('stand'); this.yaw = Math.atan2(n.x, n.z); this.v.x = this.v.z = 0; this.move('wall'); } }
     else { this.wallN = n; if (ml > .3 && !into) { this.set('air'); this.jumpKind = 'fall'; } }
   }
+  /** Something low in his way, and he is running: he does not stop at it, he flows over it, or up onto it if it is long. It takes real speed and the stick pushed towards it. */
+  private vaulting(i: Intent, ml: number) {
+    const sp = this.speed, air = this.state === 'air', { p, over: o } = this; if (this.fp || ml < .6 || sp < (this.suit ? 5.4 : 4.8) || this.noGrab > 0 || this.guard || this.stun > 0 || this.kick || this.prep > 0 || this.spinRate || this.dashT > 0) return false;
+    if (air ? this.v.y > 5 || this.airTime < .1 || this.jumpKind === 'geyser' || this.jumpKind === 'walljump' : this.state !== 'ground' || !this.grounded || this.stance !== 'stand' || this.turnT > 0 || this.brake > 0 || this.buffer > 0) return false;
+    const x = this.v.x / sp, z = this.v.z / sp; if ((x * i.mx + z * i.mz) / ml < .8) return false;
+    const ray = (s: number, y: number, d: V3, l: number) => this.w.ray(v3(p.x + x * s, p.y + y, p.z + z * s), d, l, G_WORLD, this.body), D = v3(x, 0, z), DN = v3(0, -1, 0), UP = v3(0, 1, 0), see = R + .2 + sp * .14, tall = ray(0, air ? .12 : .5, D, see), hit = tall ?? (air ? null : ray(0, .27, D, see)); if (!hit || Math.abs(hit.n.y) > .35 || x * hit.n.x + z * hit.n.z > -.48) return false;
+    /** how high whatever lies at that distance is */ const high = (s: number) => { const q = ray(s, 2.3, DN, 4); if (!q) return -9; if (2.3 - q.t > h) { h = 2.3 - q.t; at = s; flat = q.n.y; } return 2.3 - q.t; }, near = hit.t; let h = -9, at = near, flat = 0;
+    // its highest place: a wall has it right at the front, a round stone in the middle
+    for (let s = near + .14; s < near + 1.1; s += .16) if (high(s) < h - .42) break; if (flat < .7 || h > (this.suit ? 1.35 : 1.15) || h < (air ? -.05 : tall ? .45 : .33)) return false; const gone = Math.max(.12, Math.min(.42, h * .7));
+    if (air) { const T = Math.max(0, near - R) / sp; if (this.v.y * T - 15 * T * T > h + .06) return false; /* he gets over it anyway */ } if (ray(at, h + .2, UP, 1.2)) return false;
+    let far = 0; { const top = h; for (let s = at + .16; s < near + 1.75; s += .2) { const y = high(s); if (y > top + .3) return false; if (y < top - gone) { far = s; break; } } h = top; }
+    let len = near + .62 + sp * .03, y = 0; o.floor = true;
+    if (far) { len = far + .45 + sp * .07; if (ray(0, h + .4, D, len + R) || ray(0, h + 1.15, D, len + R)) return false; const g = ray(len, h + .3, DN, h + 3.3); y = g && g.n.y > .6 ? h + .3 - g.t : -9; if (y > h - gone * .8) return false; if (y < h - 1.5 || waterAt(p.x + x * len, p.z + z * len) > p.y + y + .8) { o.floor = false; y = h - 1.1; } }
+    else { const top = h; y = high(len); h = top; if (Math.abs(y - h) > .3 || ray(len, y + .1, UP, 1.7) || ray(0, h + .5, D, len + R)) return false; }
+    // the curve he flies: over the thing his hips are low, because his legs are beside it or between his hands
+    { const k = (far ? (near + far) / 2 : near) / len, m = far ? h - .42 : h - .16; o.c2 = Math.min(-.15, (m - y * k) / (k * k - k)); o.c1 = y - o.c2; }
+    const list = far ? h < .5 ? [3] : this.suit ? h < .72 ? [3, 0, 2] : [0, 1, 2] : h < .72 ? [3, 0] : [0, 1] : h < .6 ? [11] : h < .8 ? [11, 10] : [10], way = this.way(list); o.kind = way;
+    { const a = x * hit.n.z - z * hit.n.x; o.side = Math.abs(a) > .25 ? Math.sign(a) : this.gait < .5 ? 1 : -1; } o.a = { ...p }; o.d = D; o.len = len; o.top = p.y + h; o.near = near; o.far = far; o.v = Math.max(sp, 6); o.time = Math.max(.36, Math.min(.6, len / sp * 1.12)); o.hop = false; this.vaults++;
+    this.yaw = Math.atan2(-x, -z); this.wallN = v3(hit.n.x, 0, hit.n.z); this.spin = 0; this.brake = this.turnT = 0; this.diveUsed = this.dashUsed = false; this.stand('stand'); this.grounded = false; this.set('vault'); this.move('vault'); return true;
+  }
+  /** one of these ways, but not one of the last ones */
+  private way(list: number[]) { const old = this.vaulted; this.dice = (this.dice * 73 + 41) % 1009; const rest = list.filter(k => !old.includes(k)), from = rest.length ? rest : list, k = from[this.dice % from.length]; old.push(k); if (old.length > (this.suit ? 2 : 1)) old.shift(); return k; }
+  private flow(i: Intent) {
+    const o = this.over, k = Math.min(1, this.t / o.time), s = k + .18 * Math.sin(k * Math.PI * 2) / (Math.PI * 2), was = this.p; if (i.jump) o.hop = true; this.p = v3(o.a.x + o.d.x * o.len * s, o.a.y + (o.c1 + o.c2 * s) * s, o.a.z + o.d.z * o.len * s); this.body.setNextKinematicTranslation(this.p); this.v = v3(o.d.x * o.v, (this.p.y - was.y) / DT, o.d.z * o.v); this.grounded = false; if (k < 1) return;
+    this.noGrab = .12; this.normal = v3(0, 1, 0); this.sinceLand = 0; this.chain = 0; if (o.floor) { const v = -this.v.y; this.v.y = 0; this.grounded = true; this.set('ground'); this.gait = o.side > 0 ? .02 : .52; this.w.emit({ t: 'land', v: Math.max(4, Math.min(6.5, v)) }); this.w.emit({ t: 'step', side: o.side > 0 ? -1 : 1 }); if (o.hop) this.buffer = M.buffer; } else { this.v.y = Math.max(-6, this.v.y); this.airTime = .15; this.coyote = M.coyote; if (o.hop) this.buffer = M.buffer; this.jumpKind = 'vault'; this.set('air'); }
+  }
   private ledge(i: Intent, ml: number) {
     this.v = v3(); this.body.setNextKinematicTranslation(this.p); const n = this.wallN, d = ml > .3 ? (i.mx * n.x + i.mz * n.z) / ml : 0;
     if (this.buffer > 0 && d > .4) { this.noGrab = .3; this.wallJump(); return; }
@@ -384,7 +414,7 @@ export class Player {
       this.kickAt += DT; const air = this.state === 'air', n = this.kick; if (n === 'stomp') { this.kickT = air ? 9 : KICK.stomp.len - this.stomped; if (!air && this.stomped > 1) this.kickT = 0; } else this.kickT = KICK[n].len - this.kickAt;
       if (this.kickT <= 0 || n === 'fly' && !air || (n === 'round' || n === 'spin') && this.state !== 'ground' || n === 'stomp' && this.state !== 'air' && this.state !== 'ground') this.endKick(); else this.foot(i);
     } else this.kickAt += DT;
-    this.wantKick = i.kick ? .28 : this.wantKick - DT; if (this.wantKick <= 0 || ['ledge', 'climb', 'swim', 'roll', 'dive', 'belly', 'board'].includes(this.state) || this.stance === 'prone' || this.fp && this.state === 'glide' || (this.kick === 'stomp' ? this.state === 'air' || this.stomped < .22 : this.kick && this.kickAt < KICK[this.kick].next)) return; this.wantKick = 0; this.startKick(i);
+    this.wantKick = i.kick ? .28 : this.wantKick - DT; if (this.wantKick <= 0 || ['ledge', 'climb', 'vault', 'swim', 'roll', 'dive', 'belly', 'board'].includes(this.state) || this.stance === 'prone' || this.fp && this.state === 'glide' || (this.kick === 'stomp' ? this.state === 'air' || this.stomped < .22 : this.kick && this.kickAt < KICK[this.kick].next)) return; this.wantKick = 0; this.startKick(i);
   }
   private startKick(i: Intent) {
     const l = Math.hypot(i.mx, i.mz), w = l > .2, d = w ? v3(i.mx / l, 0, i.mz / l) : this.fwd(), at = v3(this.p.x, this.p.y + .9, this.p.z), begin = (n: KickKind) => { this.kick = this.after = n; this.kickAt = 0; this.kickT = n === 'stomp' ? 9 : KICK[n as 'fly'].len; this.kicked = false; this.kicks++; this.prep = this.brake = this.turnT = 0; this.w.emit({ t: 'kick', p: { ...this.p }, hit: false, go: true, kind: n }); };

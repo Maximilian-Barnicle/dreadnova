@@ -16,6 +16,16 @@ export const MOVE = {
   wallFall: 2.8, wallOut: 8.8, wallUp: 11, hardLand: 21,
 };
 
+/** Kicks. Seconds: `len` the whole move, `hit` the foot arrives, `till` it has passed, `free` he may run on, `next` the button counts again. Then how hard, how much it hurts, how far it reaches and how wide (1 = straight ahead, -2 = all around) */
+export const KICK = {
+  snap: { len: .42, hit: .075, till: .16, free: 0, next: .42, power: 15, dmg: 6, reach: 2.3, wide: .35, lift: .36 },        // first person
+  round: { len: .46, hit: .09, till: .17, free: .27, next: .24, power: 17, dmg: 8, reach: 2.2, wide: .10, lift: .38 },      // on the spot; a short step towards the target comes with it
+  spin: { len: .62, hit: .15, till: .30, free: .42, next: .46, power: 22, dmg: 14, reach: 2.4, wide: -2, lift: .42 },       // the second one: a whole turn, everything around him flies
+  fly: { len: .60, hit: .07, till: .60, free: 0, next: .40, power: 20, dmg: 12, reach: 2.1, wide: .25, lift: .46 },         // out of the run, or while he still rises
+  stomp: { len: .44, hit: .11, till: 9, free: .20, next: 9, power: 18, dmg: 16, reach: 1.5, wide: .30, lift: -1 },         // straight down; `len` and `free` count from the ground
+  step: .10, chain: .80, hop: 5.2, speed: 9.5, down: 22, bounce: 12.3, ring: 2.7, human: { power: .5, down: 15, bounce: 9 },
+};
+
 export const GUN = {
   third: { dmg: 7, rate: 6.5, speed: 95, spread: 0.028, heat: 0.026 },
   first: { dmg: 24, rate: 8, speed: 190, spread: 0.0022, heat: 0.036 },

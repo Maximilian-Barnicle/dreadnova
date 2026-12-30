@@ -51,7 +51,10 @@ export const scenes: Record<string, Scene> = {
   dead: { setup: flat, drive: (t, i, me) => { if (press(t, .2)) me.hurt(999, { x: me.p.x, y: me.p.y, z: me.p.z - 2 }); }, from: .15, to: 2.1, every: .085 },
   hurt: { setup: flat, drive: (t, i, me) => { if (press(t, .2)) me.hurt(25, { x: me.p.x, y: me.p.y, z: me.p.z - 2 }); }, from: .15, to: 1.4, every: .055 },
   guard: { setup: flat, drive: (t, i) => { i.guard = t > .2 && t < 1.4; }, from: .1, to: 1.9, every: .08 },
-  kick: { setup: flat, drive: (t, i) => { i.kick = press(t, .1); }, from: .05, to: .75, every: .0333 },
+  kick: { setup: flat, drive: (t, i) => { i.kick = press(t, .1); if (t < .3) i.mz = -.2 * (t > .09 ? 1 : 0); }, from: .1, to: .7, every: .0333, view: 3.0 },
+  combo: { setup: flat, drive: (t, i) => { i.kick = press(t, .1) || press(t, .32); }, from: .1, to: 1.1, every: .0333, view: 3.0 },
+  flykick: { setup: flat, drive: (t, i) => { run(t, i); i.kick = press(t, .7); }, from: .68, to: 1.4, every: .0333, view: 3.0 },
+  stomp: { setup: flat, drive: (t, i) => { run(t, i); if (t > 1.3) i.mz = 0; i.jump = press(t, .6); i.jumpHeld = true; i.kick = press(t, 1.2); }, from: 1.15, to: 2.1, every: .0333, view: 3.0 },
   human: { setup: flat, suit: false, drive: (t, i) => { if (t > .3 && t < 2) i.mz = -1; i.jump = press(t, 1.3); i.jumpHeld = true; }, from: .1, to: 2.8, every: .12 },
   // ---- more places and states
   longfall: { setup: high(58), from: .4, to: 3.1, every: .11 },

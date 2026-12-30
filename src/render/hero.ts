@@ -4,13 +4,14 @@ import type { Guns } from '../sim/guns';
 import { Body, View } from './body'; import { N, NAMES, ease, spring } from './motion';
 import { Wings } from './wings';
 import { suitParts, stir, helmet, worn } from './suit';
+import { Swoosh } from './swoosh';
 
 const HOT = new THREE.Color(.35, 1.5, 2.6), V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
 interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; e: number[]; dir: THREE.Vector3; size: number; off0?: boolean; fingers: { b: THREE.Bone; grip: THREE.Quaternion; calm: THREE.Quaternion; fist: THREE.Quaternion; wide: THREE.Quaternion }[] }
 export class Hero {
   root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; /** poses, transitions, feet and hands */ body: Body; private skel: THREE.Bone[] = []; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
   private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private bob = 0; private armed = 0; private grow = 0; private growV = 0; private guns: THREE.MeshStandardMaterial[] = []; /** something the head turns to, and whether a fight is on */ focus: { x: number; y: number; z: number } | null = null; alert = false; /** wind that hits him: a guardian's voice */ gust = V(); muzzles = [V(), V()]; private kickV = 0; private lift = .1; private helm: THREE.Mesh[] = []; private hair: THREE.Mesh[] = []; private cq = Qn();
-  wings!: Wings;
+  wings!: Wings; /** the tips of his feet */ toes = [V(), V()]; private trails: Swoosh[] = [];
   constructor(scene: THREE.Scene, gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, gun: THREE.Group, /** recordings of real people, if they could be loaded */ moves: any = null) {
     this.model = gltf.scene; this.model.rotation.y = Math.PI; this.pivot.add(this.model); this.root.add(this.pivot); scene.add(this.root);
     this.model.traverse(o => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone; const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
@@ -31,7 +32,7 @@ export class Hero {
     }
     let cloth: THREE.Material | null = null; this.model.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'scarf') cloth = m; });
     for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 15), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 15), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
-    this.wings = new Wings(scene, this.pivot); gun.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.isMeshStandardMaterial && !this.guns.includes(m)) { m.userData.glow = [m.emissive.clone(), m.emissiveIntensity]; this.guns.push(m); } });
+    this.trails = [new Swoosh(scene), new Swoosh(scene)]; this.wings = new Wings(scene, this.pivot); gun.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.isMeshStandardMaterial && !this.guns.includes(m)) { m.userData.glow = [m.emissive.clone(), m.emissiveIntensity]; this.guns.push(m); } });
   }
   /** everything that happens in the game and moves his body */
   on(e: any, me: Player) { this.body.on(e, me); if (e.t === 'shot') this.armed = 3; }
@@ -40,7 +41,7 @@ export class Hero {
   private view: View = { yaw: 0, pitch: 0, aim: false, fp: 0, at: null, alert: false };
   /** fpK: 0 third person … 1 first person */
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
-    const body = this.body, W = this.view, wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
+    const body = this.body, W = this.view, wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) || me.kick && me.kick !== 'snap' ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
     // the helmet closes for first person, in a dive, while swimming and at high speed
     const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'glide' || me.state === 'swim' || me.state === 'board' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
     const aiming = fpK > .4 || guns.aimT > 0 && !['roll', 'ledge', 'climb'].includes(me.state) && me.dead <= 0; W.yaw = Math.atan2(-aim.x, -aim.z); W.pitch = Math.asin(clamp(aim.y, -1, 1)); W.aim = aiming; W.fp = fpK; W.at = aiming ? null : this.focus; W.alert = this.alert;
@@ -68,7 +69,16 @@ export class Hero {
       T.lerpVectors(tp, fpT, fpK); G.slerpQuaternions(gq, fq, fpK); this.solve(A, sp, T, G, w, fpK);
     });
     this.root.updateMatrixWorld(true); this.arms.forEach(A => A.tip.getWorldPosition(this.muzzles[A.s > 0 ? 0 : 1]));
-    this.scarf(dt, me, fpK < .72);
+    this.scarf(dt, me, fpK < .72); this.streak(dt, fpK);
+  }
+  /** the trail of a kicking foot: blue plasma from the suit, a breath of air without it */
+  private streak(dt: number, fpK: number) {
+    const [foot, k] = this.body.strike, on = worn.value > .5, c = on ? [.55, 2.5, 5.6] : [.34, .36, .38];
+    for (const i of [0, 1]) {
+      const n = i ? '_r' : '_l', ball = this.bones['ball' + n].getWorldPosition(V()), heel = this.bones['foot' + n].getWorldPosition(V()), toe = this.toes[i].copy(ball).addScaledVector(V().copy(ball).sub(heel), .55), fly = this.body.name === 'flykick' && foot === i, both = foot === 2 || fly;
+      if (both) { const s = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(i ? .10 : -.10); this.trails[i].update(dt, V().copy(ball).add(s), V().copy(ball).addScaledVector(s, -1.2), fpK > .5 ? 0 : k * (fly ? .7 : 1), c, on ? .8 : .2); }
+      else this.trails[i].update(dt, toe, heel.lerp(this.bones['calf' + n].getWorldPosition(V()), .55), foot === i && fpK < .5 ? k : 0, c, on ? 1.5 : .25);
+    }
   }
   /** rotates a bone by q given in world space */
   private turn(b: THREE.Bone, q: THREE.Quaternion) { const pq = b.parent!.getWorldQuaternion(Qn()); b.quaternion.premultiply(pq).premultiply(q).premultiply(pq.clone().invert()); b.updateMatrixWorld(true); }

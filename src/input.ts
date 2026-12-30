@@ -30,6 +30,7 @@ export class Input {
     }
     this.mx = x; this.my = y;
   }
+  /** what is pressed on the controller at this moment was meant for the menu */ sync() { const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p?.connected) : null; if (g) this.pad = g.buttons.map(q => q.pressed || q.value > .4); }
   take(a: Action) { const h = this.once.has(a); this.once.delete(a); return h; }
 }
 /** On-screen buttons. A button can react to a tap, a hold and swipes in different ways. */

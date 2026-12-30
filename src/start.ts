@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { QUALITY, type Quality, type QualityName } from './config';
-import { settings, save, isTouch } from './settings';
+import { settings, setLevel, isLevel, heavy, usual, mine, graphics, began, sharp, phone, iOS, type QualityName } from './options';
 /** Opens the picture, whatever the device says, and makes sure that no choice in the settings can ever lock anybody out.
  *  Some systems hand out a graphics context that is already dead, others crash in one of the two ways to draw, and phones simply close a page that is too heavy.
  *  So every way to draw gets a canvas of its own, a start that never got steady makes the next one lighter, and everything is written down for the page that shows what went wrong. */
@@ -8,31 +7,28 @@ declare const __VERSION__: string;
 export type Way = 'webgl' | 'webgpu'; type Why = '' | 'heavy' | 'crash' | 'reset' | 'light';
 export const report = { step: 'start', ways: [] as string[], way: '' as Way | '' }, step = (s: string) => { report.step = s; performance.mark(s); };
 const sleep = (s: number) => new Promise<void>(r => setTimeout(r, s * 1000)), limit = <T,>(p: Promise<T>, s: number) => Promise.race([p, sleep(s).then(() => { throw new Error('no answer'); })]) as Promise<T>;
-export const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1, phone = isTouch || iOS;
+export { heavy, phone };
 const drawer = (s: () => Storage) => ({ get(k: string) { try { return s().getItem(k) ?? ''; } catch { return ''; } }, set(k: string, v: string) { try { v ? s().setItem(k, v) : s().removeItem(k); } catch { /* can be blocked */ } } }), visit = drawer(() => sessionStorage), keep = drawer(() => localStorage), u = new URLSearchParams(location.search);
 
 // ---- the graphics level
-/** made for strong computers */ export const heavy = (n: string) => ['medium', 'high', 'ultra', 'melt'].includes(n), usual: QualityName = phone ? 'phone' : 'medium';
 const LIGHTER: Record<QualityName, QualityName> = { melt: 'high', ultra: 'high', high: 'medium', medium: 'low', low: 'lite', phone: 'lite', lite: 'lite' };
 function pick(): { name: QualityName; why: Why } {
-  if (u.has('reset')) { keep.set('dn-open', ''); keep.set('dn-ok', ''); keep.set('dn-try', ''); keep.set('dn-way', ''); visit.set('dn-not', ''); settings.quality = usual; save(); u.delete('reset'); history.replaceState(null, '', location.pathname + (u.size ? '?' + u : '')); return { name: usual, why: 'reset' }; }
-  if (u.has('light')) return { name: 'lite', why: 'light' }; const want = settings.quality in QUALITY ? settings.quality : usual, fell = keep.get('dn-open') as QualityName;
-  const to = (name: QualityName, why: Why) => { settings.quality = name; save(); keep.set('dn-try', ''); return { name, why }; };
-  if (fell in QUALITY) { /* even the lightest level fell: the other way to draw may hold */ if (fell === 'lite') keep.set('dn-way', keep.get('dn-way') ? '' : 'webgl'); return to(phone && heavy(fell) ? 'phone' : LIGHTER[fell], 'crash'); }
+  if (u.has('reset')) { keep.set('dn-open', ''); keep.set('dn-ok', ''); keep.set('dn-try', ''); keep.set('dn-way', ''); visit.set('dn-not', ''); setLevel(usual); u.delete('reset'); history.replaceState(null, '', location.pathname + (u.size ? '?' + u : '')); return { name: usual, why: 'reset' }; }
+  if (u.has('light')) return { name: 'lite', why: 'light' }; const want = settings.quality, fell = keep.get('dn-open');
+  const to = (name: QualityName, why: Why) => { setLevel(name); keep.set('dn-try', ''); return { name, why }; };
+  if (isLevel(fell)) { /* what he changed himself was too much: the same level without it */ if (mine() && !(phone && heavy(fell))) return to(fell, 'crash'); /* even the lightest level fell: the other way to draw may hold */ if (fell === 'lite') keep.set('dn-way', keep.get('dn-way') ? '' : 'webgl'); return to(phone && heavy(fell) ? 'phone' : LIGHTER[fell], 'crash'); }
   if (phone && heavy(want) && keep.get('dn-try') !== want && !keep.get('dn-ok').includes(want)) return to('phone', 'heavy');
   return { name: want, why: '' };
 }
 export const level = pick();
-/** a phone gets the look of the heavy levels without the sizes that only a big graphics card can hold */
-const fit = (q: Quality): Quality => !phone || !q.detail ? q : { ...q, scale: Math.min(q.scale, 2), shadow: Math.min(q.shadow, 2048), shadowRange: Math.min(q.shadowRange, 200), grass: Math.min(q.grass, 60000), grassRange: Math.min(q.grassRange, 42), drops: Math.min(q.drops, 320), reach: Math.min(q.reach, 1000), most: Math.min(q.most, 14000), cells: Math.min(q.cells, 48), near: Math.min(q.near, 1.5) };
-export const quality = fit(QUALITY[level.name]);
+/** what this start is built from; ?light forgets for once what the player changed himself */ export const quality = graphics(level.name, level.why === 'light'), /** pixels for every point of the screen */ finest = () => sharp(level.name, level.why === 'light'); began(level.name);
 /** picks a heavy level on a phone, after the warning: one try, and if it does not get steady the next start is light again */ export const dare = (n: QualityName) => keep.set('dn-try', n);
 /** From here on a page that disappears without a word counts as a crash, until it ran for a while. Leaving, closing and switching to another app do not count. */
 let shaky = 0; const mark = () => keep.set('dn-open', shaky ? level.name : '');
 export function guard(seconds: number) { clearTimeout(shaky); shaky = window.setTimeout(() => { shaky = 0; mark(); if (!keep.get('dn-ok').includes(level.name)) keep.set('dn-ok', keep.get('dn-ok') + ' ' + level.name); }, seconds * 1000); mark(); }
 addEventListener('pagehide', () => keep.set('dn-open', '')); document.addEventListener('visibilitychange', () => { if (document.hidden) keep.set('dn-open', ''); else mark(); });
 /** the picture died: true if the next start should be lighter */ export function fell() { const n = (+visit.get('dn-lost') || 0) + 1; visit.set('dn-lost', String(n)); if (shaky || n > 1) { clearTimeout(shaky); shaky = 1; mark(); removeEventListener('pagehide', mark); return true; } return false; }
-/** starts again; `lighter` one level down */ export function again(lighter: boolean) { clearTimeout(shaky); if (lighter) { const n = phone && heavy(level.name) ? 'phone' : LIGHTER[level.name]; settings.quality = n; save(); } keep.set('dn-open', ''); shaky = 0; location.reload(); }
+/** starts again; `lighter` one level down */ export function again(lighter: boolean) { clearTimeout(shaky); if (lighter) setLevel(phone && heavy(level.name) ? 'phone' : mine() ? level.name : LIGHTER[level.name]); keep.set('dn-open', ''); shaky = 0; location.reload(); }
 
 // ---- the picture
 /** a way that opened but showed nothing is not taken again in this visit */ export const avoid = (w: string) => visit.set('dn-not', visit.get('dn-not') + ' ' + w), avoided = () => visit.get('dn-not').trim().split(' ').filter(Boolean);

@@ -44,6 +44,7 @@ export class Field {
   }
 }
 export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
+  if (!q.grass) return (_: THREE.Camera) => {};
   // one tuft of curved blades; further away it has fewer and wider ones
   const tuft = (blades: number, S: number, wide: number) => {
     const P: number[] = [], C: number[] = [], I: number[] = [];
@@ -144,13 +145,14 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
   }
   const set = (im: THREE.InstancedMesh, i: number, x: Tree, k: number) => im.setMatrixAt(i, M.compose(P.set(x.x, x.y, x.z), Q.setFromAxisAngle(U, x.r), S.set(x.s * k, x.s * (1 + .12 * Math.sin(x.r * 9)), x.s * k)));
   let lx = 1e9, lz = 1e9, far2: Tree[] = [], fk: number[] = [], fx = 1e9, fz = 1e9, left: [number, number][] = [];
+  /** the squares around him, the nearest first: when there are more trees than `most`, the farthest are left out */ const R = Math.ceil(reach / PATCH), around: [number, number][] = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R) around.push([a, b]); around.sort((p, q) => p[0] ** 2 + p[1] ** 2 - q[0] ** 2 - q[1] ** 2);
   /** near trees change every few steps; the far forest is thinned out with distance and refreshed now and then */
   return (x: number, z: number, all = false) => {
     if (Math.hypot(x - fx, z - fz) > 14 || all) {
-      const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH); if (!left.length) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256 && !known.has(patchKey(ci + a, cj + b))) left.push([ci + a, cj + b]);
+      const ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH); if (!left.length) for (let k = around.length; k--;) { const a = ci + around[k][0], b = cj + around[k][1]; if (a >= 0 && b >= 0 && a < 256 && b < 256 && !known.has(patchKey(a, b))) left.push([a, b]); }
       const end = performance.now() + (all ? 1e9 : 1.5); while (left.length && performance.now() < end) { const [a, b] = left.pop()!; known.add(patchKey(a, b)); patch(a, b); }
       if (!left.length) {
-        fx = x; fz = z; far2 = []; fk = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) { const p = patch(ci + a, cj + b).trees; for (let i = 0; i < p.length; i++) { const t = p[i], d = Math.hypot(t.x - x, t.z - z), keep = d < 130 ? 1 : Math.max(.12, Math.pow(130 / d, 1.15)) * share; if ((t.r * 7.77) % 1 < keep && far2.length < most) { far2.push(t); fk.push(1 + (1 / Math.sqrt(keep) - 1) * .45); } } } lx = 1e9;
+        fx = x; fz = z; far2 = []; fk = []; for (const [a, b] of around) { if (far2.length >= most) break; if (ci + a < 0 || cj + b < 0 || ci + a > 255 || cj + b > 255) continue; const p = patch(ci + a, cj + b).trees; for (let i = 0; i < p.length; i++) { const t = p[i], d = Math.hypot(t.x - x, t.z - z), keep = d < 130 ? 1 : Math.max(.12, Math.pow(130 / d, 1.15)) * share; if ((t.r * 7.77) % 1 < keep && far2.length < most) { far2.push(t); fk.push(1 + (1 / Math.sqrt(keep) - 1) * .45); } } } lx = 1e9;
       }
     }
     if (Math.hypot(x - lx, z - lz) < 3) return; lx = x; lz = z; for (const K of kinds) K.a = K.b = 0; for (let i = 0; i < far2.length; i++) { const k = far2[i]; const K = kinds[k.k]; if (K.a < 90 && Math.abs(k.x - x) < NEAR && Math.hypot(k.x - x, k.z - z) < NEAR) set(K.near, K.a++, k, 1); else if (K.b < K.rest.instanceMatrix.count) set(K.rest, K.b++, k, fk[i]); } for (const K of kinds) { K.near.count = K.a; K.rest.count = K.b; K.near.visible = K.a > 0; K.rest.visible = K.b > 0; K.near.instanceMatrix.needsUpdate = K.rest.instanceMatrix.needsUpdate = true; }

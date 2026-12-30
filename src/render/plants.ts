@@ -161,17 +161,26 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
 }
 const known = new Set<number>();
 
+/** the same shape with far fewer triangles, for rocks so far away that nobody can tell: points that lie close together become one */
+function lighter(g: THREE.BufferGeometry, cells: number) {
+  g.computeBoundingBox(); const b = g.boundingBox!, size = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / cells, p = g.attributes.position, t = g.attributes.uv, name = new Map<string, number>(), to = new Uint32Array(p.count), sum: number[][] = [];
+  for (let i = 0; i < p.count; i++) { const k = [p.getX(i) - b.min.x, p.getY(i) - b.min.y, p.getZ(i) - b.min.z].map(v => Math.floor(v / size)).join(); let j = name.get(k); if (j === undefined) { name.set(k, j = sum.length); sum.push([0, 0, 0, 0, t.getX(i), t.getY(i)]); } const s = sum[j]; s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3]++; to[i] = j; }
+  const I: number[] = [], at = (i: number) => to[g.index ? g.index.getX(i) : i], n = g.index ? g.index.count : p.count; for (let i = 0; i < n; i += 3) { const A = at(i), B = at(i + 1), C = at(i + 2); if (A !== B && B !== C && C !== A) I.push(A, B, C); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(sum.flatMap(s => [s[0] / s[3], s[1] / s[3], s[2] / s[3]]), 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(sum.flatMap(s => [s[4], s[5]]), 2)); out.setIndex(I); out.computeVertexNormals(); return out;
+}
+
 export function buildRocks(scene: THREE.Scene, models: Record<string, THREE.Group>, reach: number) {
-  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), CAP = Math.max(260, Math.round(260 * (reach / 210) ** 1.6));
+  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), /* up to here every rock is drawn in full */ FULL = 210, CAP = Math.max(260, Math.round(260 * (reach / 210) ** 1.6));
   const ims = ['boulder_01', 'coast_rocks_05'].map(name => {
     let src!: THREE.Mesh; models[name].traverse(o => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; }); src.updateWorldMatrix(true, false); const g = src.geometry.clone().applyMatrix4(src.matrixWorld), old = src.material as THREE.MeshStandardMaterial;
     const m = new THREE.MeshStandardNodeMaterial({ map: old.map, normalMap: old.normalMap, roughness: .9, metalness: 0 });
     m.colorNode = Fn(() => { const c = texture(old.map!, uv()).rgb, l = c.r.add(c.g).add(c.b).div(3), sn = smoothstep(560, 640, positionWorld.y).mul(smoothstep(.3, .7, normalLocal.y)); return mix(mix(vec3(l), c, .35).mul(vec3(1.25, 1.27, 1.3)), vec3(.8, .86, .95), sn); })();   // same grey stone as the cliffs
-    const im = new THREE.InstancedMesh(g, m, CAP); im.count = 0; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
-  });
+    const im = new THREE.InstancedMesh(g, m, CAP); im.count = 0; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    if (reach <= FULL) return [im]; const far = new THREE.InstancedMesh(lighter(g, 7), m, CAP); far.count = 0; far.receiveShadow = true; far.frustumCulled = false; scene.add(far); return [im, far];
+  }), all = ims.flat();
   let lx = 1e9, lz = 1e9; return (x: number, z: number) => {
     if (Math.hypot(x - lx, z - lz) < 10) return; lx = x; lz = z; const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH), l: [number, Rock][] = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) for (const r of patch(ci + a, cj + b).rocks) { const d = Math.hypot(r.x - x, r.z - z) / (r.type ? 1.6 : 1); if (d < reach) l.push([d, r]); } l.sort((a, b) => a[0] - b[0]);
-    ims.forEach(i => { i.count = 0; }); for (const [, r] of l) { const im = ims[r.type === 1 ? 1 : 0]; if (im.count < CAP) im.setMatrixAt(im.count++, M.compose(P.set(r.x, r.y, r.z), Q.setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), S.setScalar(r.s))); } ims.forEach(i => { i.instanceMatrix.needsUpdate = true; });
+    all.forEach(i => { i.count = 0; }); for (const [d, r] of l) { const im = ims[r.type === 1 ? 1 : 0][d > FULL ? 1 : 0]; if (im.count < CAP) im.setMatrixAt(im.count++, M.compose(P.set(r.x, r.y, r.z), Q.setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), S.setScalar(r.s))); } all.forEach(i => { i.instanceMatrix.needsUpdate = true; });
   };
 }
 void positionWorld; void cameraPosition; void vec4; void hasTile; void TILE;

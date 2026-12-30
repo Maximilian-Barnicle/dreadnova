@@ -19,7 +19,14 @@ CAST = {
     'five':  dict(mix={M2: 1}, speed=.9, fx='ghost', takes=5), 'six': dict(mix={F4: 1}, speed=.9, fx='ghost', takes=5), 'seven': dict(mix={M2: .5, M4: .5}, speed=.9, fx='ghost', takes=5), 'eight': dict(mix={F3: .5, M5: .5}, speed=.9, fx='ghost', takes=5),
 }
 # lines that need another speed than the character usually has
-SPEED = {'n_bow1': .88, 'n_bow2': .9, 'n_bow3': .84, 'n_sleep': .82, 'n_doom': 1.12, 'n_wake': .95, 'u_bow1': .8, 'u_bow2': .82, 'u_bow3': .82, 'h_wait': 1.2, 'h_glide': 1.12, 'h_air': 1.08, 'h_c1t': 1.12, 'h_c1u': 1.12, 'h_c2t': 1.12}
+SPEED = {'n_bow1': .88, 'n_bow2': .9, 'n_bow3': .84, 'n_sleep': .82, 'n_doom': 1.12, 'n_wake': .95, 'u_bow1': .8, 'u_bow2': .82, 'u_bow3': .82, 'h_wait': 1.2, 'h_glide': 1.12, 'h_air': 1.08, 'h_shoot': 1.18, 'h_did': 1.0, 'h_built': .94, 'h_c1t': 1.12, 'h_c1u': 1.12, 'h_c2t': 1.12}
+# lines that have to be acted: other words than the subtitle where the voice needs them (a laugh, a gasp, a pause), how high the best take is (+1 the liveliest, -1 the calmest), and how much louder or softer it is than the others (dB)
+ACT = {
+    'h_seen':  dict(up=1), 'h_down': dict(up=1),
+    'h_did':   dict(up=1, en='Haha! Was that really me?', de='Haha! War das wirklich ich?'),
+    'h_shoot': dict(up=1, en='Hey!! They are shooting at me!!', de='Hey!! Die schießen auf mich!!'),
+    'h_built': dict(up=-1, db=-3, en='Who built all this? ... And where did they go?', de='Wer hat das alles gebaut? ... Und wo sind sie hin?'),
+}
 # ---------- tools ----------
 def flt(x, lp=None, hp=None, o=2):
     if lp: x = sosfilt(butter(o, lp, 'low', fs=SR, output='sos'), x)
@@ -107,19 +114,29 @@ def trim(x, db=-48, pad=.012):
 def level(x, db=-17):
     """the loudest 300 ms of every line are equally loud; a soft ceiling keeps the peaks under -1 dB"""
     m = x if x.ndim == 1 else x.mean(1); p = m * m; w = min(len(p), int(.3 * SR)); c = np.cumsum(np.concatenate([[0], p])); x = x * 10 ** (db / 20) / np.sqrt(((c[w:] - c[:-w]) / w).max() + 1e-12); a = np.abs(x); return np.where(a > .55, np.sign(x) * (.55 + .34 * np.tanh((a - .55) / .34)), x)
+def pitch(x):
+    """how high somebody speaks: the middle of all voiced moments in Hz"""
+    x = flt(x, 900, 70); n = int(.08 * SR); top = np.sqrt((x * x).mean()) * .5; P = []
+    for i in range(0, len(x) - n, SR // 100):
+        w = x[i:i + n] - x[i:i + n].mean()
+        if np.sqrt((w * w).mean()) > top: c = np.fft.irfft(np.abs(np.fft.rfft(w * np.hanning(n), 8192)) ** 2); lo = SR // 330; k = lo + c[lo:SR // 75].argmax(); P += [SR / k] if c[k] > .45 * c[0] else []
+    return float(np.median(P)) if P else 0.
 def spoken(y):
     """seconds until the last word is over; the echo after it does not count"""
     e = env(y if y.ndim == 1 else y.mean(1), 40); return round((np.where(e > e.max() * .07)[0][-1] + 1) / SR, 2)
 def make(job):
     import sherpa_onnx as s
-    id, who, text, lang, keep, takes = job; c = CAST[who]; best = None
-    for k in range(takes or c['takes']):
-        g = s.GenerationConfig(); g.sid = list(CAST).index(who); g.speed = SPEED.get(id, c['speed']); g.num_steps = 24; g.extra = {'lang': lang}; x = trim(np.array(TTS.generate(text, g).samples, np.float64), -42)
-        y = trim(FX[c['fx']](x, id), -50); f = min(len(y), int(.03 * SR)); y[-f:] = (y[-f:].T * np.linspace(1, 0, f)).T; y = level(y)
+    id, who, text, lang, keep, takes = job; c = CAST[who]; act = ACT.get(id, {}); best = None; top = None
+    for k in range(takes or (9 if act else c['takes'])):
+        g = s.GenerationConfig(); g.sid = list(CAST).index(who); g.speed = SPEED.get(id, c['speed']); g.num_steps = 24; g.extra = {'lang': lang}; x = trim(np.array(TTS.generate(act.get(lang, text), g).samples, np.float64), -42)
+        y = trim(FX[c['fx']](x, id), -50); f = min(len(y), int(.03 * SR)); y[-f:] = (y[-f:].T * np.linspace(1, 0, f)).T; y = level(y) * 10 ** (act.get('db', 0) / 20)
         if not EAR: best = (1, 1, y, '', ''); break
         raw, h = hear(x, lang), hear(y, lang); q, q2 = like(plain(raw, lang), plain(text, lang)), like(plain(h, lang), plain(text, lang))
-        if not best or min(q, q2) + .1 * q2 > min(best[:2]) + .1 * best[1]: best = (q, q2, y, raw, h)
-        if min(q, q2) > .97: break
+        if act and min(q, q2) > .93:
+            f = pitch(x); f = act['up'] * f if f < 205 else 205 - f  # higher than that he would sound like somebody else
+            if top is None or f > top: top = f; best = (q, q2, y, raw, h)
+        elif top is None and (not best or min(q, q2) + .1 * q2 > min(best[:2]) + .1 * best[1]): best = (q, q2, y, raw, h)
+        if not act and min(q, q2) > .97: break
     q, q2, y, raw, h = best; ch = 1 if y.ndim == 1 else 2
     w = (keep or tempfile.gettempdir()) + f'/{lang}_{id}'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', str(ch), '-i', '-', '-c:a', 'pcm_s16le', w + '.wav'], input=y.astype(np.float32).tobytes(), check=True); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', w + '.wav', '-c:a', 'libmp3lame', '-b:a', '112k' if ch == 2 else '72k', w + '.mp3'], check=True)

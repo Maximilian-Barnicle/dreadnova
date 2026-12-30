@@ -13,7 +13,7 @@ type P3 = { x: number; y: number; z: number }; const p3 = (x: number, y: number,
 type Press = { a: Action | 'look' | 'walk' | 'run'; hold?: boolean };
 /** what the player did since the step began */
 class Since { t = 0; turned = 0; ran = 0; glided = 0; kicked = 0; downed = 0; held = 0; shots = 0; moves = new Map<string, number>(); in = false; did(n: string) { return (this.moves.get(n) ?? 0) > 0; } }
-interface Step { id: string; text: Key; press: Press[]; /** where the mark stands */ at?: () => P3 | null; /** the way Nuvok flies to show it: x, height over the meadow, z */ way?: [number, number, number][]; ok: (s: Since) => boolean; /** no longer needed, for example because he is already there */ past?: () => boolean; /** without the suit */ human?: boolean }
+interface Step { id: string; text: Key; press: Press[]; /** where the mark stands */ at?: () => P3 | null; /** the way Nuvok flies to show it: x, height over the meadow, z */ way?: [number, number, number][]; ok: (s: Since) => boolean; /** he has to do that step again first: he fell down */ back?: () => string | false; /** no longer needed, for example because he is already there */ past?: () => boolean; /** without the suit */ human?: boolean }
 /** what the teacher needs from the game */
 export interface Class {
   me: Player; world: World; device: () => Device; /** which button an action has on the screen */ pads: Partial<Record<Action, string>>;
@@ -43,7 +43,7 @@ export class Guide {
       { id: 'kick', text: 'g_kick', press: [{ a: 'kick' }], at: () => p3(BARREL.x, Y + 1.8, BARREL.z), ok: s => s.kicked > 0 },
       { id: 'slide', text: 'g_slide', press: [{ a: 'crouch', hold: true }], at: () => p3(TUNNEL.x, Y + 1, me.p.z > 19 ? 19.4 : 11), way: [[-4.2, 1.3, 24], [-4.2, .55, 19], [-4.2, .5, 11], [-4.2, 1.4, 6]], ok: s => { if (Math.abs(me.p.x - TUNNEL.x) < 1.6 && Math.abs(me.p.z - 15) < 3) s.in = true; return s.in && Math.abs(me.p.z - 15) > 3.6; }, past: () => up() },
       { id: 'climb', text: 'g_climb', press: [{ a: 'jump' }, { a: 'jump' }, { a: 'jump' }], at: () => p3(TOP.x, TOP.y + 1.6, TOP.z), way: [[1, 1.2, 13], [4, 3.6, 12.5], [8, 2.6, 12], [11.5, 6, 10.5], [14.5, 4.6, 9], [17.5, 9, 7], [20.5, 7.2, 5]], ok: () => on(TOP), past: () => up() && me.p.z < 4 },
-      { id: 'long', text: 'g_long', press: [{ a: 'crouch', hold: true }, { a: 'jump' }], at: () => up() ? p3(OVER.x, OVER.y + 1.6, OVER.z) : p3(FIRST.x, FIRST.y + 1.6, FIRST.z), way: [[20.5, 7.2, 3], [20.5, 7, -6.5], [20.5, 10, -12], [20.5, 7.2, -19]], ok: () => me.grounded && me.p.y > Y + 5 && me.p.z < -16.4 && Math.abs(me.p.x - 20.5) < 8 },
+      { id: 'long', text: 'g_long', press: [{ a: 'crouch', hold: true }, { a: 'jump' }], at: () => up() ? p3(OVER.x, OVER.y + 1.6, OVER.z) : p3(FIRST.x, FIRST.y + 1.6, FIRST.z), way: [[20.5, 7.2, 3], [20.5, 7, -6.5], [20.5, 10, -12], [20.5, 7.2, -19]], ok: () => me.grounded && me.p.y > Y + 5 && me.p.z < -16.4 && Math.abs(me.p.x - 20.5) < 8, back: () => me.grounded && me.p.y < Y + 3 && 'climb' },
       { id: 'view', text: 'g_view', press: [{ a: 'view' }], ok: () => me.fp },
       { id: 'fire', text: 'g_fire', press: [{ a: 'look' }, { a: 'fire' }], at: aim, ok: s => s.downed > 1 },
       { id: 'guard', text: 'g_guard', press: [{ a: 'guard', hold: true }], ok: s => s.held > 2 },
@@ -59,6 +59,7 @@ export class Guide {
   end() { this.i = -1; this.shown = ''; this.el.className = ''; this.light([]); this.sparks = []; this.hold = null; }
   /** shows it once in this game (or every time, with `again`) */
   tip(id: string, text: Key, press: Press[], ok: (s: Since) => boolean, sec = 8, again = false) { const H = this.c.seen; if (H.includes(id) && !again || this.tips.some(x => x.S.id === id)) return false; if (!H.includes(id)) H.push(id); this.tips = [{ S: { id, text, press, ok }, left: sec }]; this.ts = new Since(); return true; } private ts = new Since();
+  /** an advice stands there right now */ get busy() { return this.tips.length > 0; }
   drop(id: string) { if (this.tips[0]?.S.id === id) this.tips = []; }
   private open() { this.s = new Since(); this.rest = .5; this.fly = 0; this.lead = 0; this.shown = ''; if (this.step) this.c.began(this.step.id); }
   private next(did: boolean) { const id = this.step!.id, last = this.i === this.steps.length - 1; this.el.classList.add('did'); if (did || last) this.c.done(id, last); if (last) { this.i = -1; this.light([]); this.hold = null; setTimeout(() => { if (!this.on) this.el.className = ''; }, 900); return; } this.i++; this.open(); this.rest = did ? 1.15 : .1; }
@@ -74,7 +75,7 @@ export class Guide {
     this.throw(dt, quiet); const e = this.el, S = this.step; if (!S || quiet) { if (this.shown) { this.shown = ''; e.className = ''; this.light([]); } this.hold = null; if (S && quiet && S.ok(this.s)) this.next(true); return; }
     const me = this.c.me, s = this.s; if (S.human === me.suit) { /* the suit came or went in another way */ if (S.human) { this.i = this.steps.findIndex(x => !x.human); this.open(); } else { this.i = 0; this.open(); } return; }
     if (this.rest > 0 && (this.rest -= dt) > 0) return; s.t += dt; if (me.speed > 5.2) s.ran += dt; if (me.state === 'glide') s.glided += dt;
-    if (S.ok(s)) return this.next(true); if (S.past?.()) return this.next(false); this.draw(S); this.show(dt, S);
+    if (S.ok(s)) return this.next(true); if (S.past?.()) return this.next(false); const b = s.t > 1 && S.back?.(); if (b) { this.i = this.steps.findIndex(x => x.id === b); this.open(); return; } this.draw(S); this.show(dt, S);
   }
   /** the line at the top, the buttons, and how far he is */
   private draw(S: Step, tip = false) {
@@ -98,7 +99,7 @@ export class Guide {
       const L: number[] = [0]; for (let i = 1; i < W.length; i++) L.push(L[i - 1] + Math.hypot(W[i][0] - W[i - 1][0], W[i][1] - W[i - 1][1], W[i][2] - W[i - 1][2])); const all = L[L.length - 1]; this.fly += dt; const T = all / 8.5, u = this.fly % (T + 1.6), d = Math.min(all, u * 8.5); let i = 1; while (i < W.length - 1 && L[i] < d) i++; const k = (d - L[i - 1]) / Math.max(.01, L[i] - L[i - 1]), e = k * k * (3 - 2 * k), A = W[i - 1], B = W[i]; this.hold = p3(A[0] + (B[0] - A[0]) * e, Y + A[1] + (B[1] - A[1]) * e, A[2] + (B[2] - A[2]) * e); return;
     }
     // a light that flies ahead of him, always in sight, never faster than he can follow
-    this.lead += ((me.speed > 1 ? 1 : .55) - this.lead) * Math.min(1, 2 * dt); const l = Math.max(.1, far), r = Math.min(l, 4 + this.lead * 4.5), x = me.p.x + (a.x - me.p.x) / l * r, z = me.p.z + (a.z - me.p.z) / l * r; if (far > 7) this.hold = p3(x, Math.max(surface(x, z), waterAt(x, z), me.p.y - 1) + 1.5 + .25 * Math.sin(this.s.t * 3.1), z);
+    this.lead += ((me.speed > 1 ? 1 : .55) - this.lead) * Math.min(1, 2 * dt); const l = Math.max(.1, far), q = this.c.shell(), by = Math.hypot(me.p.x - q.x, me.p.z - q.z) < 9, r = Math.min(l, by ? 3.6 : 4 + this.lead * 4.5), dx = (a.x - me.p.x) / l, dz = (a.z - me.p.z) / l; let x = me.p.x + dx * r, z = me.p.z + dz * r; { /* around the broken shell, not through it, on the side on which he stands */ const k = (x - q.x) * dx + (z - q.z) * dz, c = (me.p.x - q.x) * dz - (me.p.z - q.z) * dx, w = 5.2; if (Math.abs(k) < w && Math.abs(c) < w) { const out = Math.sqrt(w * w - k * k) * (c < 0 ? -1 : 1); if (Math.abs(c) < Math.abs(out)) { x += dz * (out - c); z -= dx * (out - c); } } } if (far > 7) this.hold = p3(x, Math.max(surface(x, z), waterAt(x, z), me.p.y - 1) + 1.5 + .25 * Math.sin(this.s.t * 3.1), z);
   }
 
   /** the flying targets answer with sparks. They are there to be caught: they never take the last strength */

@@ -27,7 +27,7 @@ export class Opening {
   update(dt: number, me: Player, pos: THREE.Vector3, /** where the camera looks */ view: number): boolean {
     if (!this.on) return false; const T = this.clock += dt, far = Math.hypot(pos.x - this.at.x, pos.z - this.at.z), chest = V().set(pos.x, pos.y + 1.25, pos.z), h = Math.min(dt, 1 / 30);
     this.light.intensity = 26 + 8 * Math.sin(T * 2.2); const rest = V().copy(this.at).add(V().set(0, 1.55 + .12 * Math.sin(T * 1.4), 0));
-    if (this.t < 0) { this.buddy.hold = rest; if ((this.said -= dt) < 0) { this.said = far < 40 ? 4.5 : 9; this.say(far < 40 ? 'call' : 'far', far); } if (far < 5.2 && me.grounded) { this.t = 0; this.say('curious', 0); } }
+    if (this.t < 0) { this.buddy.hold = rest; if ((this.said -= dt) < 0) { this.said = far < 40 ? 4.5 : 9; this.say(far < 40 ? 'call' : 'far', far); } if (far < 6 && me.grounded) { this.t = 0; this.say('curious', 0); } }
     else {
       const t0 = this.t, t = this.t += dt, once = (a: number) => t0 < a && t >= a;
       // shy look from both sides, a circle around the stranger, a moment of quiet, then in

@@ -50,6 +50,8 @@ export const TEMPLE = { x: -94, z: -341, r: 27, bed: MIRROR - 28.4 };
   M(3.0, 38, -30, -25.6, 3.7, 13, .5); M(2.5, 47, -30, -26, 4.2, 8, -.4); M(4.4, 40, -30, -25.8, 3.8, 11, 1.1); M(.7, 41, -30.5, -26.3, 3.8, 9, .8);
   for (const s of [-1, 1]) M(5.35 + s * .13, 47, -32, -12, 4, 4); M(5.35, 46.6, -12.4, -9.4, 5, 17); for (const [a, r, y] of [[1.2, 45, -21], [1.75, 52, -24], [3.6, 50, -18], [4.0, 58, -25], [.2, 50, -16], [5.95, 56, -23], [2.1, 60, -20]]) { M(a, r, -32, -27, 5.4, 5.4); M(a, r, -28, y, 3.4, 3.4); } }
 export { blocks };
+/** The broken shell in which Nuvok fell from the sky, as simple boxes around BUDDY: direction, distance and height of the foot over the ground, then width, height, depth */
+export const SHELL: number[][] = [[150, 1.02, 0, .95, 2.75, .40], [195, 1.08, 0, .95, 2.75, .42], [240, 1.18, 0, 1.05, 2.8, .46], [285, 1.62, 0, .95, 2.75, .95], [97, 1.65, 0, 1.1, 2.7, 1.25], [27, 1.6, 0, .8, .5, 1.3], [27, 2.85, .1, .8, 1.7, 1.0], [54, 2.9, 0, .85, .45, 3.9], [56, 5.0, 0, .8, 1.3, .4]].map(([a, ...b]) => [a * Math.PI / 180, ...b]);
 
 function rng(seed: number) { let s = seed; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; let t = s ^ (s >>> 13); t = Math.imul(t, 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; }; }
 

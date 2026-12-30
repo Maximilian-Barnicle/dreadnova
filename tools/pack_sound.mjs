@@ -6,7 +6,7 @@
 // A file is a list of names (its length in four bytes, then JSON) and after it the mp3 bytes of all of them. vite.config.ts calls this by itself whenever a source is newer.
 import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
 /** needed at once, or so often that they must never be late */
-const NEAR = ['shot', 'shot3', 'step', 'stepgrass', 'steprock', 'jump', 'land', 'wind', 'ui', 'hitworld', 'hitmark', 'b_far', 'b_drop', 'flip', 'switch', 'guardon', 'block', 'parry', 'guardbreak', 'throwback', 'plunge', 'emerge'];
+const NEAR = ['shot', 'shot3', 'charged', 'starburst', 'ready', 'chargeup', 'chargeloop', 'step', 'stepgrass', 'steprock', 'jump', 'land', 'wind', 'ui', 'hitworld', 'hitmark', 'b_far', 'b_drop', 'flip', 'switch', 'guardon', 'block', 'parry', 'guardbreak', 'throwback', 'plunge', 'emerge'];
 const NINE = /^(slam|servo|roar|beam|beamcharge|beamstart|nova|novacharge|warn|swing|machine|collapse|salvo|mpop|saw\w+|magnet|bloom|bell|doom\w*|sunout|bigboom|rocket|ping)$/, TOW = /^u_/, BOTH = /^(swarm|fall|crit|armor|hush|name)$/;
 const group = n => NEAR.includes(n) ? 'near' : BOTH.test(n) ? 'both' : NINE.test(n) ? 'nine' : TOW.test(n) ? 'tow' : 'world';
 

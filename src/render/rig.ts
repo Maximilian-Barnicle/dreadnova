@@ -15,9 +15,9 @@ const loose = (g: THREE.BufferGeometry) => { const c = g.clone(); for (const k o
 export const stamp = (g: THREE.BufferGeometry, name: string, v: number[]) => { const n = g.attributes.position.count, a = new Float32Array(n * v.length); for (let i = 0; i < n; i++) a.set(v, i * v.length); return g.setAttribute(name, new THREE.BufferAttribute(a, v.length)); };
 
 /** Pieces with plain colours: what their materials say is written into the points, so one material serves all of them.
- *  heat (0..1) turns them into hot liquid metal */
-export function plainMaterial(heat: any = null, hot = [1, 1, 1]) {
-  const m = new THREE.MeshStandardNodeMaterial(), tint = varying(attribute('tint', 'vec4')) as any, lit = varying(attribute('lit', 'vec4')) as any; m.colorNode = tint.xyz; m.roughnessNode = tint.w; m.metalnessNode = lit.w; m.emissiveNode = heat ? mix(lit.xyz, vec3(...(hot as [number, number, number])), heat) : lit.xyz; m.name = 'plain'; return m;
+ *  heat (0..1) turns them into hot liquid metal, glow makes their lights stronger or gives them another colour */
+export function plainMaterial(heat: any = null, hot = [1, 1, 1], glow: any = null) {
+  const m = new THREE.MeshStandardNodeMaterial(), tint = varying(attribute('tint', 'vec4')) as any, lit = varying(attribute('lit', 'vec4')) as any, own = glow ? lit.xyz.mul(glow) : lit.xyz; m.colorNode = tint.xyz; m.roughnessNode = tint.w; m.metalnessNode = lit.w; m.emissiveNode = heat ? mix(own, vec3(...(hot as [number, number, number])), heat) : own; m.name = 'plain'; return m;
 }
 export function plain(g: THREE.BufferGeometry, from: THREE.Material) {
   const m = from as THREE.MeshStandardMaterial, n = g.attributes.position.count, c = m.vertexColors ? g.attributes.color : null, t = new Float32Array(n * 4), E = m.emissive, k = m.emissiveIntensity;

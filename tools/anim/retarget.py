@@ -1,5 +1,5 @@
 """Motion capture recordings (CMU, BVH) -> clips for the hero.
-usage: python3 tools/anim/retarget.py [clip names]     (recordings in $CMU or /tmp/cmu/m; writes public/anim/moves.json)
+usage: python3 tools/anim/retarget.py [clip names]     (recordings in $CMU or /tmp/cmu/m; writes assets/anim/moves.json)
 Steps: 1 transfer the recording to the hero's bones, 2 smooth and edit, 3 clean the feet, 4 take out travel, 5 sample and write."""
 import os, sys, json, base64
 import numpy as np
@@ -10,7 +10,7 @@ from mocap import *
 from rig import *
 from cuts import CUTS, NEUTRAL
 
-CMU = os.environ.get('CMU', '/tmp/cmu/m'); OUT = os.path.join(HERE, '../../public/anim/moves.json'); FPS = 120
+CMU = os.environ.get('CMU', '/tmp/cmu/m'); OUT = os.path.join(HERE, '../../assets/anim/moves.json'); FPS = 120
 SLOW = {'75', '88', '89', '141', '143', '87_03', '87_04', '90_08', '90_09', '90_11'}   # really recorded at 60 frames per second (found with free fall), the files say 120
 RIG = Rig(); X, Y, Z = np.eye(3)
 THIGH, CALF = np.linalg.norm(RIG.t[B['calf_l']]), np.linalg.norm(RIG.t[B['foot_l']]); LEG = THIGH + CALF

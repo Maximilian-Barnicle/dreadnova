@@ -115,10 +115,16 @@ export function fromGltf(rig: Rig, anims: AnimationClip[], from: string, name: s
   for (let f = 0; f < n; f++) { const t = Math.min(t1, a + (loop ? f / n * (t1 - a) : f / fps)); data.set(rig.rest, f * LEN); it.forEach((q, i) => { if (q) data.set(q.evaluate(t), f * LEN + i * 4); }); if (pi) data.set(pi.evaluate(t), f * LEN + PP); }
   return finish(rig, { name, n, fps: loop ? n / (t1 - a) : fps, dur: t1 - a, loop, speed: 0, stride: 0, marks: {}, foot: new Float32Array(n * 2), data }, floor);
 }
+/** the recordings as they come over the net (tools/moves.mjs), back into numbers frame after frame */
+export function unpack(p: { list: any; of: (from: number, long: number) => ArrayBuffer }) {
+  const { list } = p, lo = new Uint8Array(p.of(0, list.n)), hi = new Uint8Array(p.of(list.n, list.n)), W = 91;
+  for (const c of Object.values<any>(list.clips)) { const d = c.data = new Int16Array(c.n * W); for (let k = 0, o = c.at; k < W; k++) for (let f = 0, v = 0; f < c.n; f++, o++) { const z = lo[o] | hi[o] << 8; d[f * W + k] = v = (v + (z & 1 ? -(z + 1 >> 1) : z >> 1)) << 16 >> 16; } }
+  return list;
+}
 /** the file with the recordings of real people */
 export function readClips(rig: Rig, j: any): Record<string, Clip> {
   const out: Record<string, Clip> = {}, order = NAMES.map(n => (j.bones as string[]).indexOf(n)); for (const [name, c] of Object.entries<any>(j.clips)) {
-    const s = atob(c.data), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const I = new Int16Array(u.buffer), data = new Float32Array(c.n * LEN); for (let f = 0; f < c.n; f++) { for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) data[f * LEN + i * 4 + k] = I[f * 91 + order[i] * 4 + k] / 32767; for (let k = 0; k < 3; k++) data[f * LEN + PP + k] = I[f * 91 + 88 + k] / 8192; }
+    const I = typeof c.data === 'string' ? new Int16Array(Uint8Array.from(atob(c.data), s => s.charCodeAt(0)).buffer) : c.data as Int16Array, data = new Float32Array(c.n * LEN); for (let f = 0; f < c.n; f++) { for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) data[f * LEN + i * 4 + k] = I[f * 91 + order[i] * 4 + k] / 32767; for (let k = 0; k < 3; k++) data[f * LEN + PP + k] = I[f * 91 + 88 + k] / 8192; }
     out[name] = finish(rig, { name, n: c.n, fps: j.fps, dur: (c.loop ? c.n : c.n - 1) / j.fps, loop: !!c.loop, speed: c.speed ?? 0, stride: c.stride ?? 0, marks: c.marks ?? {}, foot: new Float32Array(c.n * 2), data });
   } return out;
 }

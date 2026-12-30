@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { property, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
+import { property, positionGeometry, ivec2, int, sqrt, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
 import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth, scar } from '../sim/terrain';
 import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
@@ -22,12 +22,13 @@ function rock(t: Tex, detail: number, scale: number, n: any) {
   return { c, b };
 }
 
+/** shape and colours of the land, read from the pictures of its squares */ interface Skin { position: any; normal: any; mask: any; land: any }
 /** yard: also paints the concrete floor of the factory; only squares that touch it use this version */
-export function groundMaterial(t: Tex, detail: number, trample: Trample | null, yard = false) {
+function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: Skin, yard = false) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-  const mask = varying(attribute('mask', 'vec4')) as any;         // x grass, y snow, z near water, w shade in hollows
-  const land = varying(attribute('land', 'vec4')) as any;        // x sand, y rust or ash, z forest floor, w under water
-  const n0 = normalWorldGeometry;
+  const mask = skin.mask;        // x grass, y snow, z near water, w shade in hollows
+  const land = skin.land;        // x sand, y rust or ash, z forest floor, w under water
+  const n0 = normalize(skin.normal); m.positionNode = skin.position;
   const bentN = property('vec3', 'groundN'), rough = property('float', 'groundR');     // filled by the colour pass below
   const parts = Fn(() => {
     const n = n0.toVar(), xz = positionWorld.xz, away = length(positionWorld.sub(cameraPosition)), wide = smoothstep(120, 700, away).toVar();
@@ -76,61 +77,98 @@ export function groundMaterial(t: Tex, detail: number, trample: Trample | null, 
   return m;
 }
 
-/** The land and its water as a tree of squares: small and fine near the player, large and coarse far away. */
-interface Node { l: number; i: number; j: number; g: THREE.Mesh | null; w: THREE.Mesh | null; s: THREE.Mesh | null; used: number; busy: boolean }
-const dull = new THREE.MeshBasicMaterial();
+/** The land and its water as a tree of squares: small and fine near the player, large and coarse far away.
+ *  Every square lies in a few big pictures (height, slope, what grows there, depth of the water). So one flat grid, drawn once for all squares together, takes its shape from them:
+ *  two or three drawing steps for the whole land instead of one for each square. */
+interface Node { l: number; i: number; j: number; at: Slot | null; pools: { at: Slot; level: number }[]; low: number; high: number; yard: boolean; used: number; busy: boolean; far: number }
+/** where a square lies in the pictures */ interface Slot { layer: number; x: number; y: number; kind: number }
+const dull = new THREE.MeshBasicNodeMaterial();
 const TOP = 6, ORIGIN = [X0, Z0];
+/** a list of squares that are drawn together */
+interface Batch { mesh: THREE.Mesh; tile: THREE.InstancedBufferAttribute; spot: THREE.InstancedBufferAttribute; n: number }
+
 export class Ground {
-  group = new THREE.Group(); private nodes = new Map<number, Node>(); private queue: Node[] = []; private job: Generator | null = null; private frame = 0; private shown = new Set<Node>(); private mat: THREE.Material; private ymat: THREE.Material; private wmat: THREE.Material; pending = 0; private fine = true;
-  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, private cells: number, private near: number) { this.fine = detail > 0; this.mat = groundMaterial(t, detail, trample); this.ymat = groundMaterial(t, detail, trample, true); this.wmat = waterMaterial(t, clock); scene.add(this.group);
-    // open sea to the horizon, outside the map
-    const o: number[] = [], d: number[] = [], ix: number[] = [], cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2, S = WORLD / 2 - 1, q = [[-S, -S], [S, -S], [S, S], [-S, S]]; for (const k of [1, 9]) for (const [x, z] of q) { o.push(cx + x * k, SEA, cz + z * k); d.push(SEA - 80); } for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; ix.push(k, n, k + 4, n, n + 4, k + 4); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); g.setAttribute('bed', new THREE.Float32BufferAttribute(d, 1)); g.setIndex(ix); const m = new THREE.Mesh(g, this.wmat); m.renderOrder = 1; m.frustumCulled = false; scene.add(m);
+  group = new THREE.Group(); private nodes = new Map<number, Node>(); private queue: Node[] = []; private job: Generator | null = null; private frame = 0; private shown: Node[] = []; pending = 0; private fine: boolean;
+  /** the pictures: height, slope and lowest ground around; grass, snow, wet, shade; sand, rust or ash, forest, under water; depth of the water */
+  private high: THREE.DataArrayTexture; private mask: THREE.DataArrayTexture; private land: THREE.DataArrayTexture; private depth: THREE.DataArrayTexture; private side: number; private free: Slot[][] = [[], []];
+  private flat: Batch[] = []; private water: Batch; private shade: Batch[] = []; private box = new THREE.Box3(); private view = new THREE.Frustum(); private pv = new THREE.Matrix4();
+  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, private cells: number, private near: number, private cast: number) {
+    this.fine = detail > 0; scene.add(this.group); const e = [TC + 1, cells + 1], S = this.side = this.fine ? 2 * Math.max(e[0], e[1]) : Math.max(e[0], 2 * e[1]), many = [Math.ceil(40 * near ** 1.5 + 24), Math.ceil(170 * near ** 1.15 + 60)]; let layers = 0;
+    many.forEach((n, kind) => { const w = Math.floor(S / e[kind]); for (let left = n; left > 0; layers++) for (let y = 0; y < w; y++) for (let x = 0; x < w; x++, left--) this.free[kind].push({ layer: layers, x: x * e[kind], y: y * e[kind], kind }); this.free[kind].reverse(); });
+    const pic = (d: any, f: THREE.PixelFormat, k: THREE.TextureDataType, soft = false) => { const x = new THREE.DataArrayTexture(d, S, S, layers); x.format = f; x.type = k; x.minFilter = x.magFilter = soft ? THREE.LinearFilter : THREE.NearestFilter; x.generateMipmaps = false; x.needsUpdate = true; return x; }, N = S * S * layers;
+    this.high = pic(new Float32Array(N * 4), THREE.RGBAFormat, THREE.FloatType); this.mask = pic(new Uint8Array(N * 4), THREE.RGBAFormat, THREE.UnsignedByteType); this.land = pic(new Uint8Array(N * 4), THREE.RGBAFormat, THREE.UnsignedByteType); this.depth = pic(new Uint16Array(N), THREE.RedFormat, THREE.HalfFloatType, true);
+    // what every point reads: tile = corner x and z, size of a cell, layer; spot = place in the layer
+    const tile = attribute('tile', 'vec4') as any, spot = attribute('spot', 'vec4') as any, grid = positionGeometry, at = ivec2(spot.xy.add(grid.xy)), layer = int(tile.w), read = (x: THREE.Texture) => TS.textureLoad(x, at).depth(layer), H = read(this.high).toVar();
+    const place = (y: any) => vec3(tile.x.add(grid.x.mul(tile.z)), y, tile.y.add(grid.y.mul(tile.z))), skin: Skin = { position: place(H.x.sub(grid.z.mul(tile.z).mul(2.2))), normal: varying(vec3(H.y, sqrt(max(float(1).sub(H.y.mul(H.y)).sub(H.z.mul(H.z)), 0)), H.z), 'vLandN'), mask: varying(read(this.mask).mul(vec4(1, 1, 1, 1.25)), 'vLandM'), land: varying(read(this.land).mul(vec4(1, 2, 1, 1)).sub(vec4(0, 1, 0, 0)), 'vLandL') };
+    const mat = groundMaterial(t, detail, trample, skin), yard = groundMaterial(t, detail, trample, skin, true), grids = [this.grid(TC, 1, true), this.grid(cells, 1, true)]; if (!this.fine) grids.push(this.grid(TC, 2, true));
+    // 0 near squares, 1 far ones, 2 near ones with half the points; the same again for squares with the yard of the factory on them
+    for (const m of [mat, yard]) for (const g of grids) this.flat.push(this.batch(g, m, 700));
+    for (const b of this.flat) { b.mesh.receiveShadow = true; b.mesh.renderOrder = 1; }
+    // shadows come from a coarser grid that only the shadow maps see; every corner takes the lowest ground around it, so it never shades itself
+    dull.positionNode = place(H.w); this.shade = (this.fine ? [this.grid(TC, 2, false), this.grid(cells, 2, false)] : [this.grid(TC, 4, false)]).map(g => this.batch(g, dull, 260)); for (const b of this.shade) { b.mesh.castShadow = true; b.mesh.layers.set(CAST); }
+    // water: tile = corner and size, spot = place in the layer, layer, height; one flat square is enough, its depth stands in the picture. The open sea around the map belongs to it
+    { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), cell = attribute('cell', 'float') as any, u = positionGeometry.xz, q = varying(spot.xy.add(.5).add(u.mul(cell)).div(S), 'vPoolQ'), lay = varying(spot.z, 'vPoolL'), m = waterMaterial(t, clock, mix(float(80), TS.texture(this.depth, q).depth(int(max(lay, 0).add(.5))).r, step(-.5, lay))); m.positionNode = vec3(tile.x.add(u.x.mul(tile.z)), spot.w, tile.y.add(u.y.mul(tile.w)));
+      this.water = this.batch(g, m, 700, true); this.water.mesh.renderOrder = 2; }
   }
-  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) this.nodes.set(k, n = { l, i, j, g: null, w: null, s: null, used: 0, busy: false }); return n; }
+  /** a flat square of points (place in the picture, 1 = lowered edge that hides the seam to the next square) */
+  private grid(c: number, step: number, skirt: boolean) {
+    const n = c / step + 1, P: number[] = [], I: number[] = [], id = (a: number, b: number) => b * n + a; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) P.push(a * step, b * step, 0); for (let b = 0; b < n - 1; b++) for (let a = 0; a < n - 1; a++) I.push(id(a, b), id(a, b + 1), id(a + 1, b), id(a + 1, b), id(a, b + 1), id(a + 1, b + 1));
+    if (skirt) for (let q = 0; q < 4; q++) { const edge = (k: number) => q === 0 ? id(k, 0) : q === 1 ? id(k, n - 1) : q === 2 ? id(0, k) : id(n - 1, k), v = P.length / 3; for (let k = 0; k < n; k++) { const o = edge(k) * 3; P.push(P[o], P[o + 1], 1); } for (let k = 0; k < n - 1; k++) { const o = edge(k), o2 = edge(k + 1); q === 0 || q === 3 ? I.push(o, o2, v + k, o2, v + k + 1, v + k) : I.push(o, v + k, o2, o2, v + k, v + k + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, k) => k % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g;
+  }
+  private batch(from: THREE.BufferGeometry, m: THREE.Material, most: number, pool = false): Batch {
+    const g = new THREE.InstancedBufferGeometry(), tile = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute, spot = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index); g.setAttribute('tile', tile); g.setAttribute('spot', spot); if (pool) g.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(most), 1).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0;
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; this.group.add(mesh); return { mesh, tile, spot, n: 0 };
+  }
+  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) { const size = TILE * 2 ** l, Y = YARD + 14, x0 = ORIGIN[0] + i * size, z0 = ORIGIN[1] + j * size; this.nodes.set(k, n = { l, i, j, at: null, pools: [], low: 0, high: 0, yard: x0 < ARENA.x + Y && x0 + size > ARENA.x - Y && z0 < ARENA.z + Y && z0 + size > ARENA.z - Y, used: 0, busy: false, far: 0 }); } return n; }
+  /** a free place in the pictures; if there is none, the square that nobody needed for the longest time has to go */
+  private room(kind: number): Slot | null {
+    const f = this.free[kind]; if (!f.length) { let old: Node | null = null, key = 0; for (const [k, n] of this.nodes) if (n.at && n.at.kind === kind && n.used < this.frame - 1 && (!old || n.used < old.used)) { old = n; key = k; } if (old) this.drop(key, old); } return f.pop() ?? null;
+  }
+  private drop(key: number, n: Node) { if (n.at) this.free[n.at.kind].push(n.at); for (const p of n.pools) if (p.at.kind < 2) this.free[p.at.kind].push(p.at); this.nodes.delete(key); }
   private *make(n: Node): Generator {
-    const size = TILE * 2 ** n.l, c = n.l ? this.cells : TC, s = size / c, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, k = c + 3, h = new Float32Array(k * k), T = n.l ? null : tile(n.i, n.j); if (T) yield;
+    const size = TILE * 2 ** n.l, kind = n.l ? 1 : 0, c = n.l ? this.cells : TC, s = size / c, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, k = c + 3, h = new Float32Array(k * k), T = n.l ? null : tile(n.i, n.j); if (T) yield;
     for (let b = 0; b < k; b++) { for (let a = 0; a < k; a++) { const p = a - 1, q = b - 1; h[b * k + a] = T && p >= 0 && q >= 0 && p <= c && q <= c ? T[q * (TC + 1) + p] : height(x0 + p * s, z0 + q * s); } if ((b & 3) === 3) yield; }
-    const e = c + 1, V = e * e + 4 * e, pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), msk = new Float32Array(V * 4), lnd = new Float32Array(V * 4), H = (a: number, b: number) => h[(b + 1) * k + a + 1]; let low = 1e9, any = false; const wet = new Uint8Array(e * e), lev = new Float32Array(e * e);
+    const e = c + 1, geo = new Float32Array(e * e * 4), msk = new Uint8Array(e * e * 4), lnd = new Uint8Array(e * e * 4), H = (a: number, b: number) => h[(b + 1) * k + a + 1], lev = new Float64Array(e * e), levels: number[] = [], u8 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))); let low = 1e9, high = -1e9;
     for (let b = 0; b < e; b++) { for (let a = 0; a < e; a++) {
-      const o = b * e + a, y = H(a, b), x = x0 + a * s, z = z0 + b * s, nx = H(a - 1, b) - H(a + 1, b), nz = H(a, b - 1) - H(a, b + 1), r = 1 / Math.hypot(nx, 2 * s, nz), ny = 2 * s * r, W = waterAt(x, z), L = landAt(x, z); low = Math.min(low, y);
-      pos[o * 3] = x - x0; pos[o * 3 + 1] = y; pos[o * 3 + 2] = z - z0; nor[o * 3] = nx * r; nor[o * 3 + 1] = ny; nor[o * 3 + 2] = nz * r;
+      const o = b * e + a, y = H(a, b), x = x0 + a * s, z = z0 + b * s, nx = H(a - 1, b) - H(a + 1, b), nz = H(a, b - 1) - H(a, b + 1), r = 1 / Math.hypot(nx, 2 * s, nz), ny = 2 * s * r, W = waterAt(x, z), L = landAt(x, z); low = Math.min(low, y); high = Math.max(high, y); geo[o * 4] = y; geo[o * 4 + 1] = nx * r; geo[o * 4 + 2] = nz * r;
       const flat = Math.min(1, ny + n.l * .035), round = (H(a - 1, b) + H(a + 1, b) + H(a, b - 1) + H(a, b + 1)) / 4 - y, shade = Math.min(1.18, Math.max(.6, 1 - round * .55 / s)), under = smooth(W + .7, W - .1, y);
-      msk[o * 4] = Math.max(grassAt(x, z, y, flat, L), n.l > 1 ? L.forest * .9 * smooth(.6, .8, flat) * (y > W + 1 ? 1 : 0) : 0); msk[o * 4 + 1] = snowAt(x, z, y, flat, L); msk[o * 4 + 2] = smooth(W + 2.2, W + .9, y); msk[o * 4 + 3] = shade;
-      lnd[o * 4] = Math.max(L.sand * smooth(W + 5, W + 2.2, y), W === SEA ? smooth(W + 5, W + 2, y) : 0); lnd[o * 4 + 1] = L.rust - Math.min(1, L.ash + L.lava + scar(x, z) * .8); lnd[o * 4 + 2] = L.forest; lnd[o * 4 + 3] = under; lev[o] = W; if (y < W + .5) { wet[o] = 1; any = true; }
+      msk[o * 4] = u8(Math.max(grassAt(x, z, y, flat, L), n.l > 1 ? L.forest * .9 * smooth(.6, .8, flat) * (y > W + 1 ? 1 : 0) : 0)); msk[o * 4 + 1] = u8(snowAt(x, z, y, flat, L)); msk[o * 4 + 2] = u8(smooth(W + 2.2, W + .9, y)); msk[o * 4 + 3] = u8(shade / 1.25);
+      lnd[o * 4] = u8(Math.max(L.sand * smooth(W + 5, W + 2.2, y), W === SEA ? smooth(W + 5, W + 2, y) : 0)); lnd[o * 4 + 1] = u8((L.rust - Math.min(1, L.ash + L.lava + scar(x, z) * .8)) * .5 + .5); lnd[o * 4 + 2] = u8(L.forest); lnd[o * 4 + 3] = u8(under); lev[o] = W; if (y < W + .5 && !levels.includes(W)) levels.push(W);
     } if ((b & 3) === 3) yield; }
-    // skirts hide the seams between fine and coarse squares
-    const ix: number[] = []; for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; ix.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
-    let v = e * e; const drop = s * 2.2; for (let q = 0; q < 4; q++) for (let a = 0; a < e; a++, v++) { const o = q === 0 ? a : q === 1 ? c * e + a : q === 2 ? a * e : a * e + c; for (let d = 0; d < 3; d++) { pos[v * 3 + d] = pos[o * 3 + d]; nor[v * 3 + d] = nor[o * 3 + d]; } pos[v * 3 + 1] -= drop; for (let d = 0; d < 4; d++) { msk[v * 4 + d] = msk[o * 4 + d]; lnd[v * 4 + d] = lnd[o * 4 + d]; } if (a < c) { const o2 = q < 2 ? o + 1 : o + e; q === 0 || q === 3 ? ix.push(o, o2, v, o2, v + 1, v) : ix.push(o, v, o2, o2, v, v + 1); } }
-    // weak devices draw the finest squares with half the points once they are some way off; the skirts stay
-    const full = ix.length; if (!this.fine && !n.l) { for (let b = 0; b < c; b += 2) for (let a = 0; a < c; a += 2) { const o = b * e + a; ix.push(o, o + 2 * e, o + 2, o + 2, o + 2 * e, o + 2 * e + 2); } for (let i = c * c * 6; i < full; i++) ix.push(ix[i]); }
-    const geo = new THREE.BufferGeometry(); geo.setDrawRange(0, full); geo.userData = { full, half: ix.length - full }; geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('mask', new THREE.BufferAttribute(msk, 4)); geo.setAttribute('land', new THREE.BufferAttribute(lnd, 4)); geo.setIndex(ix); geo.computeBoundingSphere();
-    const Y = YARD + 14, w1 = s * c, m = new THREE.Mesh(geo, x0 < ARENA.x + Y && x0 + w1 > ARENA.x - Y && z0 < ARENA.z + Y && z0 + w1 > ARENA.z - Y ? this.ymat : this.mat); m.position.set(x0, 0, z0); m.receiveShadow = true; m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
-    // its shadow comes from a coarser copy that only the shadow maps see; every corner takes the lowest ground around it, so it never shades itself
-    if (n.l < (this.fine ? 2 : 1)) {
-      const st = n.l ? 2 : this.fine ? 2 : 4, C = c / st, E = C + 1, sp = new Float32Array(E * E * 3), si: number[] = []; for (let b = 0; b < E; b++) for (let a = 0; a < E; a++) { let y = 1e9; for (let v = -st + 1; v < st; v++) for (let u = -st + 1; u < st; u++) { const i = a * st + u, j = b * st + v; if (i >= 0 && j >= 0 && i <= c && j <= c) y = Math.min(y, H(i, j)); } sp.set([a * st * s, y - .04, b * st * s], (b * E + a) * 3); if (a < C && b < C) { const o = b * E + a; si.push(o, o + E, o + 1, o + 1, o + E, o + E + 1); } }
-      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setIndex(si); sg.computeBoundingSphere(); const sm = new THREE.Mesh(sg, dull); sm.position.copy(m.position); sm.castShadow = true; sm.layers.set(CAST); sm.visible = false; sm.matrixAutoUpdate = false; sm.updateMatrix(); this.group.add(sm); n.s = sm;
-    }
-    if (any) {
-      const wi: number[] = [], P = new Float32Array(e * e * 3), B = new Float32Array(e * e); for (let b = 0; b < c; b++) for (let a = 0; a < c; a++) { const o = b * e + a; if ((wet[o] || wet[o + 1] || wet[o + e] || wet[o + e + 1]) && lev[o] === lev[o + e + 1] && lev[o + 1] === lev[o + e] && lev[o] === lev[o + 1]) wi.push(o, o + e, o + 1, o + 1, o + e, o + e + 1); }
-      for (let o = 0; o < e * e; o++) { P[o * 3] = pos[o * 3]; P[o * 3 + 1] = lev[o]; P[o * 3 + 2] = pos[o * 3 + 2]; B[o] = pos[o * 3 + 1]; }
-      if (wi.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('bed', new THREE.BufferAttribute(B, 1)); g.setIndex(wi); g.computeBoundingSphere(); const w = new THREE.Mesh(g, this.wmat); w.position.copy(m.position); w.renderOrder = 2; w.visible = false; w.matrixAutoUpdate = false; w.updateMatrix(); this.group.add(w); n.w = w; }
-    } n.g = m;
+    if (n.l < (this.fine ? 2 : 1)) { const st = n.l || this.fine ? 2 : 4; for (let b = 0; b < e; b += st) for (let a = 0; a < e; a += st) { let y = 1e9; for (let v = -st + 1; v < st; v++) for (let u = -st + 1; u < st; u++) { const i = a + u, j = b + v; if (i >= 0 && j >= 0 && i <= c && j <= c) y = Math.min(y, H(i, j)); } geo[(b * e + a) * 4 + 3] = y - .04; } }
+    // into the pictures. Water of a second height in the same square (a lake over the sea) gets a place of its own
+    const at = this.room(kind); if (!at) { n.busy = false; return; } const S = this.side, put = (to: Slot, x: THREE.DataArrayTexture, from: ArrayLike<number>, k: number) => { const D = x.image.data as any; for (let b = 0; b < e; b++) D.set((from as any).subarray(b * e * k, (b + 1) * e * k), ((to.layer * S + to.y + b) * S + to.x) * k); x.addLayerUpdate(to.layer); x.needsUpdate = true; };
+    put(at, this.high, geo, 4); put(at, this.mask, msk, 4); put(at, this.land, lnd, 4);
+    levels.sort((a, b) => a - b).forEach((L, i) => { const to = i ? this.room(kind) : at; if (!to) return; const d = new Uint16Array(e * e); for (let o = 0; o < e * e; o++) d[o] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(200, lev[o] === L ? L - geo[o * 4] : Math.min(-1, L - geo[o * 4])))); put(to, this.depth, d, 1); if (i) n.pools.push({ at: to, level: L }); else n.pools.push({ at: { ...to, kind: 2 }, level: L }); });
+    n.low = low - s * 2.2; n.high = Math.max(high, ...levels); n.at = at;
   }
-  private want(n: Node) { n.used = this.frame; if (!n.g && !n.busy) { n.busy = true; this.queue.push(n); } return !!n.g; }
+  private want(n: Node) { n.used = this.frame; if (!n.at && !n.busy) { n.busy = true; this.queue.push(n); } return !!n.at; }
   private pick(n: Node, x: number, z: number, y: number) {
     const size = TILE * 2 ** n.l, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, d = Math.hypot(Math.max(x0 - x, 0, x - x0 - size), Math.max(z0 - z, 0, z - z0 - size), Math.max(0, y) * .6); this.want(n);
-    if (n.l && d < size * this.near) { const kids = [0, 1, 2, 3].map(q => this.node(n.l - 1, n.i * 2 + (q & 1), n.j * 2 + (q >> 1))); let all = true; for (const q of kids) if (!this.want(q)) all = false; if (all || !n.g) { for (const q of kids) this.pick(q, x, z, y); return; } }
-    if (n.g) { this.shown.add(n); const g = n.g.geometry, u = g.userData; if (u.half) d < 34 ? g.setDrawRange(0, u.full) : g.setDrawRange(u.full, u.half); }
+    if (n.l && d < size * this.near) { const kids = [0, 1, 2, 3].map(q => this.node(n.l - 1, n.i * 2 + (q & 1), n.j * 2 + (q >> 1))); let all = true; for (const q of kids) if (!this.want(q)) all = false; if (all || !n.at) { for (const q of kids) this.pick(q, x, z, y); return; } }
+    if (n.at) { n.far = d; this.shown.push(n); }
   }
   /** picks what to show around a place and works a few milliseconds on missing squares */
-  update(p: { x: number; y: number; z: number }, over: number, ms: number) {
-    this.frame++; for (const n of this.shown) { n.g!.visible = false; if (n.w) n.w.visible = false; if (n.s) n.s.visible = false; } this.shown.clear(); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) this.pick(this.node(TOP, i, j), p.x, p.z, over);
-    for (const n of this.shown) { n.g!.visible = true; if (n.w) n.w.visible = true; if (n.s) n.s.visible = true; }
+  update(p: { x: number; y: number; z: number }, over: number, ms: number, cam: THREE.PerspectiveCamera) {
+    this.frame++; this.shown.length = 0; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) this.pick(this.node(TOP, i, j), p.x, p.z, over); this.lay(cam);
     const end = performance.now() + ms; this.pending = this.queue.length + (this.job ? 1 : 0);
     if (this.queue.length > 1) this.queue.sort((a, b) => this.rank(a, p) - this.rank(b, p));
     while (performance.now() < end) { if (!this.job) { let n = this.queue.shift(); while (n && n.used < this.frame - 30) { n.busy = false; n = this.queue.shift(); } if (!n) break; this.job = this.make(n); } if (this.job.next().done) this.job = null; }
-    if (this.frame % 240 === 0) for (const [k, n] of this.nodes) if (n.used < this.frame - 900 && !n.busy || n.g && n.used < this.frame - 900) { for (const m of [n.g, n.w, n.s]) if (m) { this.group.remove(m); m.geometry.dispose(); } this.nodes.delete(k); }
+    if (this.frame % 240 === 0) for (const [k, n] of this.nodes) if (!n.busy && !n.at && n.used < this.frame - 900) this.nodes.delete(k);
+  }
+  /** writes the lists of what is drawn: only what the camera can see, near things first */
+  private lay(cam: THREE.PerspectiveCamera) {
+    this.view.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem); this.shown.sort((a, b) => a.far - b.far); const F = this.flat, half = this.fine ? 0 : 2, k = F.length / 2, W = this.water, cell = W.mesh.geometry.attributes.cell as THREE.InstancedBufferAttribute; for (const b of F) b.n = 0; for (const b of this.shade) b.n = 0; W.n = 0;
+    const put = (b: Batch, a0: number, a1: number, a2: number, a3: number, s0: number, s1: number, s2: number, s3: number) => { const A = b.tile.array as Float32Array, B = b.spot.array as Float32Array, o = b.n * 4; if (o >= A.length) return -1; A[o] = a0; A[o + 1] = a1; A[o + 2] = a2; A[o + 3] = a3; B[o] = s0; B[o + 1] = s1; B[o + 2] = s2; B[o + 3] = s3; return b.n++; };
+    for (const n of this.shown) {
+      const size = TILE * 2 ** n.l, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, c = n.l ? this.cells : TC, q = n.at!; if (n.l < this.shade.length && n.far < this.cast) put(this.shade[n.l], x0, z0, size / c, q.layer, q.x, q.y, 0, 0);
+      this.box.min.set(x0, n.low, z0); this.box.max.set(x0 + size, n.high + 2, z0 + size); if (!this.view.intersectsBox(this.box)) continue;
+      put(F[(n.yard ? k : 0) + (n.l ? 1 : n.far < 34 ? 0 : half)], x0, z0, size / c, q.layer, q.x, q.y, 0, 0); for (const w of n.pools) { const i = put(W, x0, z0, size, size, w.at.x, w.at.y, w.at.layer, w.level); if (i >= 0) cell.array[i] = c; }
+    }
+    const M = WORLD / 2 - 1, cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2, f = 9 * M; for (const [x, z, w, d] of [[-f, -f, 2 * f, f - M], [-f, M, 2 * f, f - M], [-f, -M, f - M, 2 * M], [M, -M, f - M, 2 * M]]) put(W, cx + x, cz + z, w, d, 0, 0, -1, SEA);
+    cell.needsUpdate = true; for (const b of [...F, ...this.shade, W]) { b.mesh.visible = b.n > 0; (b.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = b.n; if (b.n) b.tile.needsUpdate = b.spot.needsUpdate = true; }
   }
   private rank(n: Node, p: { x: number; z: number }) { const s = TILE * 2 ** n.l; return Math.hypot(ORIGIN[0] + (n.i + .5) * s - p.x, ORIGIN[1] + (n.j + .5) * s - p.z) / s - n.l * .8; }
 }

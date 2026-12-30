@@ -1,5 +1,8 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Dreadnova</title>
+<html lang="en"><head><meta charset="utf-8"><script>
+/* ?reset in the address takes everything off the device before anything of the game is loaded, so it helps even if a stored copy of the program is broken */
+if (/[?&]reset(?=&|$)/.test(location.search)) { stop(); (async () => { try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* there was nothing */ } location.replace(location.pathname + location.search.replace(/([?&]reset)(?=&|$)/, '$1=done') + location.hash); })(); }
+</script><title>Dreadnova</title>
 <meta name="claude:search" content="Dreadnova, a playable 3D browser game test. Run, slide, dive and somersault across a chain of islands in third person, then switch to first person for stronger dual plasma pistols. Works with touch, controller, keyboard and mouse, in English and German.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#14252b">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dreadnova"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

@@ -50,7 +50,7 @@ export class Sound {
     for (const n of L) { this.size -= weight(this.buf.get(n)!); this.buf.delete(n); if (this.size <= this.room) return; }
   }
   /** a guardian is near ('' = nobody): all of his sounds are decoded before the fight */
-  async near(who: string) { if (this.stage === who) return; this.stage = who; if (!who) return; try { for (const f of SETS[who]) await this.bring(f); if (this.stage === who) await this.set(SETS[who]); } catch { /* no connection: once more in a moment */ setTimeout(() => { if (this.stage === who) this.stage = ''; }, 3000); } }
+  async near(who: string) { if (!this.c || this.stage === who) return; this.stage = who; if (!who) return; try { for (const f of SETS[who]) await this.bring(f); if (this.stage === who) await this.set(SETS[who]); } catch { /* no connection: once more in a moment */ setTimeout(() => { if (this.stage === who) this.stage = ''; }, 3000); } }
   volume() { if (this.c) { this.out.gain.value = settings.volume; this.mouth.gain.value = VOICE * settings.voices; } }
   // ---- spoken lines: one file for each language, made by tools/voice
   private tongue = ''; private book: Pack | null = null; private said = new Map<string, AudioBuffer>(); private open: { s: AudioBufferSourceNode; v: GainNode }[] = []; private turn = 0;

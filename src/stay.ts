@@ -7,5 +7,5 @@ export async function stay() {
     /* mine = every file of this version, had = those that this device has loaded */ w?.postMessage({ mine: [...every().map(abs), ...own], had, page: location.origin + location.pathname }); (window as any).STAY = 1; /* for the test */
   } catch (e) { console.warn('stay', e); /* private windows and old browsers: it loads as usual */ }
 }
-/** ?reset in the address: takes everything off the device again, in case a copy is broken */
-export async function leave() { try { for (const r of await navigator.serviceWorker?.getRegistrations() ?? []) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch { /* there was nothing */ } }
+/** after trouble the next start asks the network again, in case a stored copy is broken (?reset does the same and more, see index.html) */
+export const drop = async () => { try { await Promise.race([caches.delete('dreadnova'), new Promise(r => setTimeout(r, 800))]); } catch { /* there was nothing */ } };

@@ -1,11 +1,12 @@
-import { settings, Action } from './settings';
+import { settings, keysOf, ACTIONS, type Action } from './options';
 export type Device = 'keys' | 'pad' | 'touch';
 /** Collects keyboard, mouse, controller and touch into one set of actions. `once` holds presses until the simulation has used them. */
 export class Input {
   once = new Set<Action>(); held = new Set<Action>(); mx = 0; my = 0; lookX = 0; lookY = 0; device: Device; private down = new Set<string>(); private pad: boolean[] = []; private bHold = 0; private bLong = false; touchHeld = new Set<Action>(); stick = { x: 0, y: 0 }; onMenu = () => {}; capture: ((code: string) => void) | null = null; active = false; padHeld = new Set<Action>();
+  /** pressed once and still on, for everything that is set to tap */ private latch = new Set<Action>(); /** seconds in which he still has to stand up, because the button was let go during a slide */ private owes = 0; private was = new Set<Action>(); /** he crouches on the ground right now */ low = () => false;
   constructor(public canvas: HTMLElement, touch: boolean) {
     this.device = touch ? 'touch' : 'keys';
-    const press = (code: string) => { this.down.add(code); for (const [a, k] of Object.entries(settings.keys)) if (k === code) this.once.add(a as Action); };
+    const press = (code: string) => { this.down.add(code); for (const a of ACTIONS) if (keysOf(a).includes(code)) this.once.add(a); };
     addEventListener('keydown', e => { if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; } if (e.code === 'Escape') { if (!document.pointerLockElement) this.onMenu(); return; } if (!this.active) return; if (!e.repeat) press(e.code); this.device = 'keys'; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
     addEventListener('keyup', e => this.down.delete(e.code)); addEventListener('blur', () => { this.down.clear(); });
     canvas.addEventListener('mousedown', e => { if (!this.active || this.device === 'touch') return; this.device = 'keys'; if (!document.pointerLockElement) { try { (canvas.requestPointerLock() as any)?.catch?.(() => {}); } catch { /* drag still works */ } } press('Mouse' + e.button); });
@@ -15,29 +16,36 @@ export class Input {
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.active && this.device === 'keys') this.onMenu(); });
   }
   poll(dt: number, fp: boolean, air: boolean) {
-    this.held.clear(); for (const [a, k] of Object.entries(settings.keys)) if (this.down.has(k)) this.held.add(a as Action); for (const a of this.touchHeld) this.held.add(a);
-    let x = (this.held.has('right') ? 1 : 0) - (this.held.has('left') ? 1 : 0), y = (this.held.has('forward') ? 1 : 0) - (this.held.has('backward') ? 1 : 0); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    if (this.stick.x || this.stick.y) { x = this.stick.x; y = this.stick.y; if (Math.hypot(x, y) > .93) this.held.add('sprint'); }
+    this.held.clear(); for (const a of ACTIONS) if (keysOf(a).some(k => this.down.has(k))) this.held.add(a); for (const a of this.touchHeld) this.held.add(a);
+    let full = false, x = (this.held.has('right') ? 1 : 0) - (this.held.has('left') ? 1 : 0), y = (this.held.has('forward') ? 1 : 0) - (this.held.has('backward') ? 1 : 0); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    if (this.stick.x || this.stick.y) { x = this.stick.x; y = this.stick.y; if (Math.hypot(x, y) > .93) full = true; }
     const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p && p.connected) : null;
     if (g) {
-      const dz = (v: number, w: number) => { const m = Math.hypot(v, w); return m < .16 ? 0 : v / m * Math.min(1, (m - .16) / .8); }, sx = dz(g.axes[0], g.axes[1]), sy = dz(g.axes[1], g.axes[0]), rx = dz(g.axes[2], g.axes[3]), ry = dz(g.axes[3], g.axes[2]); if (sx || sy) { x = sx; y = -sy; this.device = 'pad'; }
-      const c = (v: number) => v * Math.abs(v); this.lookX += c(rx) * dt * 3.6; this.lookY += c(ry) * dt * 2.3;
+      const dz = (v: number, w: number) => { const m = Math.hypot(v, w); return m <= settings.deadIn ? 0 : v / m * Math.min(1, (m - settings.deadIn) / Math.max(.05, 1 - settings.deadIn - settings.deadOut)); }, sx = dz(g.axes[0], g.axes[1]), sy = dz(g.axes[1], g.axes[0]), rx = dz(g.axes[2], g.axes[3]), ry = dz(g.axes[3], g.axes[2]); if (sx || sy) { x = sx; y = -sy; this.device = 'pad'; }
+      const c = (v: number) => Math.sign(v) * Math.abs(v) ** settings.curve; this.lookX += c(rx) * dt * 3.6; this.lookY += c(ry) * dt * 2.3;
       const b = g.buttons.map(q => q.pressed || q.value > .4), edge = (i: number) => b[i] && !this.pad[i], lb = b[4]; if (b.some(q => q)) this.device = 'pad'; const o = (a: Action) => this.once.add(a), h = (a: Action) => this.held.add(a);
-      if (b[7]) { h('fire'); } if (b[6]) h(fp && lb ? 'guard' : 'zoom'); if (edge(11)) o('view'); if (edge(10)) this.padHeld.has('sprint') ? this.padHeld.delete('sprint') : this.padHeld.add('sprint'); if (Math.hypot(sx, sy) < .3) this.padHeld.delete('sprint'); if (this.padHeld.has('sprint')) h('sprint'); if (edge(9)) this.onMenu();
+      if (b[7]) { h('fire'); } if (b[6]) h(fp && lb ? 'guard' : 'zoom'); if (edge(11)) o('view'); if (edge(10)) this.padHeld.has('sprint') ? this.padHeld.delete('sprint') : this.padHeld.add('sprint'); if (Math.hypot(sx, sy) < .3) this.padHeld.delete('sprint'); if (this.padHeld.has('sprint')) full = true; if (edge(9)) this.onMenu();
       if (lb) { if (fp) { if (edge(0)) o('blast'); if (edge(1)) o('bounce'); if (b[2]) h('charge'); if (edge(3)) o('fan'); } else { if (edge(0)) o('flip'); if (edge(1)) o('prone'); if (edge(2)) o('dive'); if (edge(3)) o('roll'); } }
       else { if (edge(0)) o('jump'); if (b[0]) h('jump'); if (edge(2)) o('kick'); if (edge(3)) o(fp ? 'fan' : air ? 'dive' : 'flip'); if (edge(5)) o(fp ? 'blast' : 'roll'); if (edge(1)) { o('crouch'); this.bHold = 0; this.bLong = false; } if (b[1]) { h('crouch'); this.bHold += dt; if (this.bHold > .42 && !this.bLong && !air) { this.bLong = true; o('prone'); } } }
       this.pad = b;
     }
-    this.mx = x; this.my = y;
+    this.modes(dt); if (full) this.held.add('sprint'); this.mx = x; this.my = y;
   }
-  /** what is pressed on the controller at this moment was meant for the menu */ sync() { const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p?.connected) : null; if (g) this.pad = g.buttons.map(q => q.pressed || q.value > .4); }
+  /** hold or tap: a tap switches on until the next tap; crouching is the other way round, there "hold" lets him stand up again */
+  private modes(dt: number) {
+    for (const [a, m] of [['zoom', settings.holdZoom], ['guard', settings.holdGuard], ['sprint', settings.holdSprint]] as const) { const now = this.held.has(a), old = this.was.has(a); now ? this.was.add(a) : this.was.delete(a); if (m === 'hold') { this.latch.delete(a); continue; } if (now && !old) this.latch.has(a) ? this.latch.delete(a) : this.latch.add(a); this.latch.has(a) ? this.held.add(a) : this.held.delete(a); }
+    { const now = this.held.has('crouch'), old = this.was.has('crouch'); now ? this.was.add('crouch') : this.was.delete('crouch'); if (settings.holdCrouch === 'hold') { if (now) this.owes = 0; else if (old) this.owes = 1.2; if (this.owes > 0) { this.owes -= dt; if (this.low()) { this.owes = 0; this.once.add('crouch'); } } } }
+  }
+  /** how fast he looks around, across and up, for each way of seeing */
+  speed(fp: boolean, zoom: number) { const S = settings, k = (a: number, b: number) => a + (b - a) * zoom; this.lookX *= fp ? k(S.fpSens, S.zoomSens) : S.sens; this.lookY *= fp ? k(S.fpUp, S.zoomUp) : S.sensUp; }
+  /** what is pressed on the controller at this moment was meant for the menu */ sync() { const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p?.connected) : null; if (g) this.pad = g.buttons.map(q => q.pressed || q.value > .4); this.latch.clear(); this.was.clear(); }
   take(a: Action) { const h = this.once.has(a); this.once.delete(a); return h; }
 }
 /** On-screen buttons. A button can react to a tap, a hold and swipes in different ways. */
 export interface Btn { el: HTMLElement; down?: Action; /** an action that starts with the touch and lasts as long as the finger stays, if there is one at this moment; otherwise tap and long press count */ now?: () => Action | undefined; hold?: Action; tap?: Action; long?: Action; up?: Action; dn?: Action; left?: Action; right?: Action; look?: boolean }
 export function touchControls(inp: Input, zone: HTMLElement, knob: HTMLElement, base: HTMLElement, get: () => Btn[], look = .0052) {
   let mid = -1, lid = -1, ox = 0, oy = 0, lx = 0, ly = 0; const R = 52;
-  zone.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; inp.device = 'touch'; e.preventDefault(); if (e.clientX < innerWidth * .42 && mid < 0) { mid = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.transform = `translate(${ox}px,${oy}px)`; base.classList.add('on'); knob.style.transform = ''; } else if (lid < 0) { lid = e.pointerId; lx = e.clientX; ly = e.clientY; } try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic */ } });
+  zone.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; inp.device = 'touch'; e.preventDefault(); if ((settings.mirror ? innerWidth - e.clientX : e.clientX) < innerWidth * .42 && mid < 0) { mid = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.transform = `translate(${ox}px,${oy}px)`; base.classList.add('on'); knob.style.transform = ''; } else if (lid < 0) { lid = e.pointerId; lx = e.clientX; ly = e.clientY; } try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic */ } });
   zone.addEventListener('pointermove', e => { if (e.pointerId === mid) { let x = e.clientX - ox, y = e.clientY - oy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; } knob.style.transform = `translate(${x}px,${y}px)`; const k = l < 7 ? 0 : 1; inp.stick.x = x / R * k; inp.stick.y = -y / R * k; } else if (e.pointerId === lid) { inp.lookX += (e.clientX - lx) * look; inp.lookY += (e.clientY - ly) * look; lx = e.clientX; ly = e.clientY; } });
   const end = (e: PointerEvent) => { if (e.pointerId === mid) { mid = -1; inp.stick.x = inp.stick.y = 0; base.classList.remove('on'); } else if (e.pointerId === lid) lid = -1; }; zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   for (const b of get()) {

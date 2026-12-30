@@ -1,5 +1,5 @@
 import './menu.css';
-import { IDS, PAGES, REMARKS, LEVELS, ACTIONS, option, settings, put, undo, changed, mine, setLevel, setKey, resetKeys, keysChanged, waiting, heavy, phone, line, paste, on, type Id, type Page, type QualityName, type Slide, type Action } from '../options';
+import { IDS, PAGES, REMARKS, LEVELS, ACTIONS, option, settings, put, undo, changed, mine, setLevel, setKey, resetKeys, isTouch, keysChanged, waiting, heavy, phone, line, paste, on, type Id, type Page, type QualityName, type Slide, type Action } from '../options';
 import { t, type Key } from '../i18n';
 import { word, type Word } from './words';
 import { Nav } from './nav';
@@ -8,7 +8,7 @@ import { Nav } from './nav';
 export interface Host {
   panel: HTMLElement; body: HTMLElement; /** the small click */ click(): void; /** waits for the next key or mouse button */ listen(f: (code: string) => void): void;
   /** builds the first page of the menu */ home(): void; /** goes on playing, if there is a game */ resume(): void; restart(): void; /** he wants a level that is too heavy for a phone */ dare(l: QualityName): void;
-  /** finds out how strong this computer is */ measure(): Promise<{ level: QualityName; ms: number } | null>; /** something changed its size */ laid(): void;
+  /** finds out how strong this computer is */ measure(): Promise<{ level: QualityName; ms: number } | null>; /** something changed its size */ laid(): void; /** he moves the touch buttons, then the menu comes back */ move(): void; /** tilting was chosen, but the device does not allow it */ tiltless(): boolean;
 }
 type Where = Page | 'overview'; type Kid = Node | string | null | false | undefined;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Kid[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k): k is Node | string => !!k)); return e; };
@@ -46,7 +46,7 @@ export class Menu {
   private fill() {
     const L = this.list, p = this.at!; this.reset = null; L.replaceChildren(); L.scrollTop = 0; if (this.asked) return this.found(this.asked);
     if (p === 'overview') { this.quick(); L.append(el('h3', '', this.w('often')), ...IDS.filter(i => option(i).first).map(i => this.row(i)), this.share()); return; }
-    if (PICTURE.includes(p) && p !== 'picture') L.append(this.which()); L.append(...IDS.filter(i => option(i).page === p).map(i => this.row(i))); if (REMARKS[p]) L.append(el('p', 'say', this.two(REMARKS[p]!))); if (p === 'controls') this.keys();
+    if (PICTURE.includes(p) && p !== 'picture') L.append(this.which()); L.append(...IDS.filter(i => option(i).page === p).map(i => this.row(i))); if (REMARKS[p]) L.append(el('p', 'say', this.two(REMARKS[p]!))); if (p === 'controls') { if (isTouch) this.list.append(this.button(this.w('move'), () => { this.shut(); this.h.move(); }, 'plain')); this.keys(); }
     this.reset = this.button(this.w('resetPage'), () => { undo(...IDS.filter(i => option(i).page === p)); if (p === 'controls') resetKeys(); this.again(); }, 'plain'); L.append(this.reset); this.touched();
   }
   private reset: HTMLElement | null = null; /** the button that puts the page back is only there when there is something to put back */ private touched() { if (this.reset) this.reset.hidden = !(IDS.some(i => option(i).page === this.at && changed(i)) || this.at === 'controls' && keysChanged()); }
@@ -89,13 +89,13 @@ export class Menu {
   private through(r: HTMLElement) { const P = this.h.panel; for (const x of P.querySelectorAll('.now')) if (x !== r) x.classList.remove('now'); r.classList.add('now'); P.classList.add('peek'); clearTimeout(this.peek); this.peek = window.setTimeout(() => P.classList.remove('peek'), 1100); }
 
   // ---- keys
-  private keys() { this.list.append(el('h3', '', this.w('keys')), ...ACTIONS.map(a => { const b = this.button(code(settings.keys[a]), () => this.learn(a, b), 'key'), r = el('div', 'opt', el('div', 'text', el('b', '', t(a as Key))), b); r.dataset.id = 'key_' + a; b.setAttribute('aria-label', `${t(a as Key)}: ${b.textContent}`); return r; })); }
-  private learn(a: Action, b: HTMLElement) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; /* the press that began it is over first */ setTimeout(() => this.h.listen(c => { if (c !== 'Escape') setKey(a, c); setTimeout(() => { this.listening = false; }); if (this.at) this.again(); })); }
+  private keys() { this.list.append(el('h3', '', this.w('keys')), ...ACTIONS.map(a => { const [b, c] = [false, true].map(second => { const k = second ? settings.keys2[a] : settings.keys[a], b = this.button(k ? code(k) : '+', () => this.learn(a, b, second), second ? 'key more' : 'key'); b.setAttribute('aria-label', `${t(a as Key)}${second ? ', ' + this.w('second') : ''}: ${k ? code(k) : '-'}`); return b; }), r = el('div', 'opt', el('div', 'text', el('b', '', t(a as Key))), el('div', 'pair', b, c)); r.dataset.id = 'key_' + a; return r; })); }
+  /** Escape keeps the key; on the second one Delete takes it away */ private learn(a: Action, b: HTMLElement, second = false) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; /* the press that began it is over first */ setTimeout(() => this.h.listen(c => { if (c !== 'Escape') setKey(a, second && (c === 'Delete' || c === 'Backspace') ? '' : c, second); setTimeout(() => { this.listening = false; }); if (this.at) this.again(); })); }
 
   // ---- search
   private found(q: string) {
     const flat = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), W = flat(q).split(/\s+/), hit = (...s: string[]) => { const all = flat(s.join(' ')); return W.every(w => all.includes(w)); };
-    const ids = IDS.filter(i => { const o = option(i); return hit(...o.name, ...o.say, o.also ?? '', ...PAGES[o.page], ...(o.kind === 'pick' ? Object.values(o.of).flat() as string[] : [])); }), keys = ACTIONS.filter(a => hit(t(a as Key), code(settings.keys[a]), this.w('keys')));
+    const ids = IDS.filter(i => { const o = option(i); return hit(...o.name, ...o.say, o.also ?? '', ...PAGES[o.page], ...(o.kind === 'pick' ? Object.values(o.of).flat() as string[] : [])); }), keys = ACTIONS.filter(a => hit(t(a as Key), code(settings.keys[a]), code(settings.keys2[a] ?? ''), this.w('keys')));
     for (const p of this.pages()) { const l = ids.filter(i => option(i).page === p); if (l.length) this.list.append(el('h3', '', this.title(p)), ...l.map(i => this.row(i))); if (p === 'controls' && keys.length) { this.keys(); for (const r of this.list.querySelectorAll<HTMLElement>('[data-id^=key_]')) if (!keys.includes(r.dataset.id!.slice(4) as Action)) r.remove(); } }
     if (!ids.length && !keys.length) this.list.append(el('p', 'say', this.w('nothing')));
   }

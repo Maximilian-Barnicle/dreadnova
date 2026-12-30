@@ -4,7 +4,7 @@ const BEATS = [1 / 240, 1 / 165, 1 / 144, 1 / 120, 1 / 90, 1 / 75, 1 / 60, 1 / 5
 export class Pace {
   /** seconds between two pictures of the screen */ beat = 1 / 60; private L: number[] = []; private last = -1; private debt = 0; private sure = false;
   /** 0 to 1: how much of the full sharpness is used right now */ fine: number; private n = 0; private late = 0; private t = 0; private lid = 1; private lidT = 0; private stuck = 0; private was = 0;
-  /** what the display shows: pictures per second, longest wait and the parts of the work, over the last seconds */ private R: number[] = []; private W: Record<string, number> = {}; private slowBy: Record<string, number> = {}; private wn = 0; private part = ''; private t0 = 0; text = ''; private tt = 0; private f: Record<string, number> = {};
+  /** what the display shows: pictures per second, longest wait and the parts of the work, over the last seconds */ private R: number[] = []; private W: Record<string, number> = {}; private slowBy: Record<string, number> = {}; private wn = 0; private part = ''; private t0 = 0; private f: Record<string, number> = {};
   constructor(private low: number, private store: (v?: number) => number) { this.fine = Math.max(low, Math.min(1, store() || low + (1 - low) * .35)); }
   /** real milliseconds in, seconds for the game out */
   next(now: number) {
@@ -24,8 +24,9 @@ export class Pace {
   /** marks the beginning of a part of the work */
   on(p: string) { const n = performance.now(); if (this.part) { const d = n - this.t0; this.W[this.part] = (this.W[this.part] ?? 0) + d; this.f[this.part] = (this.f[this.part] ?? 0) + d; } this.part = p; this.t0 = n; if (!p) { this.wn++; this.prev = this.f; this.f = {}; } } private prev: Record<string, number> = {};
   private blame(raw: number) { let b = 'graphics', m = 0, s = 0; for (const k in this.prev) { s += this.prev[k]; if (this.prev[k] > m) { m = this.prev[k]; b = k; } } if (s < raw * 450) b = 'other'; this.slowBy[b] = (this.slowBy[b] ?? 0) + 1; }
-  show(dt: number, more: () => string) {
-    if ((this.tt -= dt) > 0) return this.text; this.tt = .5; const R = this.R, n = R.length || 1, s = R.reduce((a, b) => a + b, 0), late = R.filter(r => r > this.beat * 1.5).length, W = Object.entries(this.W).map(([k, v]) => `${k} ${(v / Math.max(1, this.wn)).toFixed(1)}`).join('  '), B = Object.entries(this.slowBy).map(([k, v]) => `${k} ${v}`).join('  ');
-    this.text = `${Math.round(n / s)} fps  (${Math.round(1 / this.beat)} Hz)  late ${late} of ${n}  worst ${Math.round(Math.max(0, ...R) * 1000)} ms\nms: ${W}\nlate by: ${B || '-'}\n${more()}`; if (this.wn > 240) { this.W = {}; this.wn = 0; } return this.text;
+  /** the last pictures, in seconds */ last180() { return this.R.slice(-180); }
+  numbers() {
+    const R = this.R, n = R.length || 1, s = R.reduce((a, b) => a + b, 0), r = { fps: Math.round(n / s) || 0, hz: Math.round(1 / this.beat), late: `${R.filter(r => r > this.beat * 1.5).length} of ${n}`, worst: Math.round(Math.max(0, ...R) * 1000), parts: Object.entries(this.W).map(([k, v]) => `${k} ${(v / Math.max(1, this.wn)).toFixed(1)}`).join('  '), by: Object.entries(this.slowBy).map(([k, v]) => `${k} ${v}`).join('  ') || '-' };
+    if (this.wn > 240) { this.W = {}; this.wn = 0; } return r;
   }
 }

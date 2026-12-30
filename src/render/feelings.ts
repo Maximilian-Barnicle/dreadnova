@@ -19,7 +19,7 @@ export class Feelings {
   heard(mood: string, story: number) { this.buddy.speak(TALK[mood] ?? .6); if (story < 0) return; if (mood === 'curious') this.do('scratch'); else if (mood === 'happy') { this.buddy.feel('wow', null, .7); this.do('wave'); } else if (mood === 'think') { this.buddy.feel('yes'); this.do('think'); } else if (mood === 'yes') this.do('flex'); }
   on(e: Ev, me: Player, boss: Colossus) {
     const b = this.buddy, head = boss.parts.head.p; switch (e.t) {
-      case 'bosswake': case 'roar': b.feel('fear', head); break;
+      case 'bosshush': case 'bosswake': case 'roar': b.feel('fear', head); break;
       case 'final': if (e.step === 'start') b.feel('fear', head); else if (e.step === 'safe') { b.feel('joy', null, 1); this.say('happy'); } break;
       case 'bossphase': b.feel('wow', head); break; case 'bossbreak': case 'bossfall': b.feel('joy', null, .6); break;
       case 'parry': case 'shake': b.feel('yes'); break; case 'throw': if (e.n > 5) b.feel('joy', null, .5); break; case 'guardbreak': b.feel('no'); break;

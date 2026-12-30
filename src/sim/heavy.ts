@@ -9,14 +9,14 @@ export type Side = 'R' | 'L';
 export const SIDES = ['R', 'L'] as const;
 export const add = (a: V3, b: V3, k = 1) => v3(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k), sub = (a: V3, b: V3) => v3(a.x - b.x, a.y - b.y, a.z - b.z), dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z, len = (a: V3) => Math.hypot(a.x, a.y, a.z), nrm = (a: V3) => { const l = len(a) || 1; return v3(a.x / l, a.y / l, a.z / l); }, cross = (a: V3, b: V3) => v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, span = (t: number, a: number, b: number) => ease((t - a) / (b - a));
-const qx = (a: number): Q => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), qz = (a: number): Q => ({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) });
+export const qx = (a: number): Q => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), qz = (a: number): Q => ({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) });
 /** rotation whose axes are x, y, z */
-function basis(x: V3, y: V3, z: V3): Q { const t = x.x + y.y + z.z; let q: Q; if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = { w: s / 4, x: (y.z - z.y) / s, y: (z.x - x.z) / s, z: (x.y - y.x) / s }; } else if (x.x > y.y && x.x > z.z) { const s = Math.sqrt(1 + x.x - y.y - z.z) * 2; q = { w: (y.z - z.y) / s, x: s / 4, y: (y.x + x.y) / s, z: (z.x + x.z) / s }; } else if (y.y > z.z) { const s = Math.sqrt(1 + y.y - x.x - z.z) * 2; q = { w: (z.x - x.z) / s, x: (y.x + x.y) / s, y: s / 4, z: (z.y + y.z) / s }; } else { const s = Math.sqrt(1 + z.z - x.x - y.y) * 2; q = { w: (x.y - y.x) / s, x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: s / 4 }; } return q; }
+export function basis(x: V3, y: V3, z: V3): Q { const t = x.x + y.y + z.z; let q: Q; if (t > 0) { const s = Math.sqrt(t + 1) * 2; q = { w: s / 4, x: (y.z - z.y) / s, y: (z.x - x.z) / s, z: (x.y - y.x) / s }; } else if (x.x > y.y && x.x > z.z) { const s = Math.sqrt(1 + x.x - y.y - z.z) * 2; q = { w: (y.z - z.y) / s, x: s / 4, y: (y.x + x.y) / s, z: (z.x + x.z) / s }; } else if (y.y > z.z) { const s = Math.sqrt(1 + y.y - x.x - z.z) * 2; q = { w: (z.x - x.z) / s, x: (y.x + x.y) / s, y: s / 4, z: (z.y + y.z) / s }; } else { const s = Math.sqrt(1 + z.z - x.x - y.y) * 2; q = { w: (x.y - y.x) / s, x: (z.x + x.z) / s, y: (z.y + y.z) / s, z: s / 4 }; } return q; }
 /** limb parts hang along their own -Y with the front at -Z */
-const limb = (dir: V3, front: V3): Q => { const y = v3(-dir.x, -dir.y, -dir.z), f = nrm(add(front, y, -dot(front, y))), z = v3(-f.x, -f.y, -f.z); return basis(cross(y, z), y, z); };
+export const limb = (dir: V3, front: V3): Q => { const y = v3(-dir.x, -dir.y, -dir.z), f = nrm(add(front, y, -dot(front, y))), z = v3(-f.x, -f.y, -f.z); return basis(cross(y, z), y, z); };
 
 // ---------------------------------------------------------------- key poses
-type T3 = [number, number, number];
+export type T3 = [number, number, number];
 /** One key pose. Heights and places in metres in his own space: x to his right, y up, z behind him. Angles in radians: lean and hx minus = forward and down, roll plus = his right side goes up, twist and hy plus = to his left.
  *  R and L are the wrists as if he stood upright: they hang on the shoulders and move with them. fR, fL: 1 = the fist points at the ground. */
 export interface Key { h?: number; x?: number; z?: number; lean?: number; twist?: number; roll?: number; hip?: number; hx?: number; hy?: number; hz?: number; fR?: number; fL?: number; R?: T3; L?: T3 }
@@ -33,17 +33,17 @@ function mirror(a: Float64Array) { const b = a.slice(); for (const i of FLIP) b[
 export interface Move { t: number[]; k: Float64Array[]; m: Float64Array[]; way: Way[]; end: number }
 /** what a key does not name stays as in the key before */
 export function move(rows: Row[], from: Key = {}): Move { let last: Required<Key> = { ...STAND, ...from }; const t: number[] = [], k: Float64Array[] = [], way: Way[] = []; for (const [at, key, w] of rows) { last = { ...last, ...key }; t.push(at); k.push(vec(last)); way.push(w ?? 'io'); } return { t, k, m: k.map(mirror), way, end: t[t.length - 1] }; }
-const WAY: Record<Way, (u: number) => number> = { io: u => u * u * u * (u * (u * 6 - 15) + 10), in: u => Math.pow(u, 2.7), out: u => 1 - Math.pow(1 - u, 2.7), lin: u => u };
+export const WAY: Record<Way, (u: number) => number> = { io: u => u * u * u * (u * (u * 6 - 15) + 10), in: u => Math.pow(u, 2.7), out: u => 1 - Math.pow(1 - u, 2.7), lin: u => u };
 /** legs and arms: lengths of thigh, shin, upper arm, forearm */
 const UA = 2.75, FA = 2.85, TH = 3.1, SH = 3.1, ANKLE = .72;
 /** where the shoulder is while he stands upright, so that wrist places in the keys follow the real shoulder */
 const SHOULDER = (() => { const pz = -Math.sin(STAND.lean) * 1.15, tq = qx(STAND.lean), a = rot(qx(STAND.lean * .35), v3(0, .95, 0)), s = rot(tq, v3(3.1, 3, .05)); return v3(3.1, STAND.h + a.y + s.y, pz + a.z + s.z); })();
 
 /** A wrist does not go straight from one place to the other: it swings around its shoulder, past the front and the outside of the body, never through the chest. */
-function arc(a: Float64Array, b: Float64Array, u: number, o: number, side: number, out: Float64Array) {
-  const sx = SHOULDER.x * side, ax = a[o] - sx, ay = a[o + 1] - SHOULDER.y, az = a[o + 2] - SHOULDER.z, bx = b[o] - sx, by = b[o + 1] - SHOULDER.y, bz = b[o + 2] - SHOULDER.z, la = Math.hypot(ax, ay, az) || 1, lb = Math.hypot(bx, by, bz) || 1, an = Math.acos(clamp((ax * bx + ay * by + az * bz) / la / lb, -1, 1)), s = Math.sin(an);
+export function arc(a: Float64Array, b: Float64Array, u: number, o: number, side: number, out: Float64Array, sh = SHOULDER) {
+  const sx = sh.x * side, ax = a[o] - sx, ay = a[o + 1] - sh.y, az = a[o + 2] - sh.z, bx = b[o] - sx, by = b[o + 1] - sh.y, bz = b[o + 2] - sh.z, la = Math.hypot(ax, ay, az) || 1, lb = Math.hypot(bx, by, bz) || 1, an = Math.acos(clamp((ax * bx + ay * by + az * bz) / la / lb, -1, 1)), s = Math.sin(an);
   if (u <= 0 || u >= 1 || an < .05) { const k = clamp(u, 0, 1); for (let i = 0; i < 3; i++) out[o + i] = a[o + i] + (b[o + i] - a[o + i]) * k; return; }
-  const p = s > .02 ? Math.sin((1 - u) * an) / s : 1 - u, q = s > .02 ? Math.sin(u * an) / s : u, w = Math.sin(Math.PI * u) * 1.5 * (an / Math.PI) ** 2; let x = ax / la * p + bx / lb * q + side * .45 * w, y = ay / la * p + by / lb * q, z = az / la * p + bz / lb * q - w; const l = Math.hypot(x, y, z) || 1, r = la + (lb - la) * u; out[o] = sx + x / l * r; out[o + 1] = SHOULDER.y + y / l * r; out[o + 2] = SHOULDER.z + z / l * r;
+  const p = s > .02 ? Math.sin((1 - u) * an) / s : 1 - u, q = s > .02 ? Math.sin(u * an) / s : u, w = Math.sin(Math.PI * u) * 1.5 * (an / Math.PI) ** 2; let x = ax / la * p + bx / lb * q + side * .45 * w, y = ay / la * p + by / lb * q, z = az / la * p + bz / lb * q - w; const l = Math.hypot(x, y, z) || 1, r = la + (lb - la) * u; out[o] = sx + x / l * r; out[o + 1] = sh.y + y / l * r; out[o + 2] = sh.z + z / l * r;
 }
 const TMP = new Float64Array(N);
 /** how fast each part of the pose answers, times `rate`: hips first, then chest, the head snaps like a machine */
@@ -174,7 +174,7 @@ export class Heavy {
 function newFoot(): Foot { return { p: v3(), from: v3(), to: v3(), t: 1, T: .6, yaw: 0, pitch: 0, lift: 1, down: 1 }; }
 const REST = vec(STAND);
 /** two bones to a point. `last` remembers to which side the joint pointed and only lets it turn by `most` each step, so an elbow never flips over */
-function ik(S: V3, T: V3, a: number, b: number, pole: V3, last?: V3, most = 1) {
+export function ik(S: V3, T: V3, a: number, b: number, pole: V3, last?: V3, most = 1) {
   const d = sub(T, S), l = clamp(len(d), .8, (a + b) * .996), n = nrm(d), ca = clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1); let o = nrm(add(pole, n, -dot(pole, n)));
   if (last) { const p = add(last, n, -dot(last, n)), m = len(p); if (m > .05) { const q = v3(p.x / m, p.y / m, p.z / m), c = clamp(dot(q, o), -1, 1), an = Math.acos(c); if (an > most) { let r = add(o, q, -c); if (len(r) < .02) r = cross(n, q); r = nrm(r); o = add(v3(q.x * Math.cos(most), q.y * Math.cos(most), q.z * Math.cos(most)), r, Math.sin(most)); } } last.x = o.x; last.y = o.y; last.z = o.z; }
   return { E: add(add(S, n, a * ca), o, a * Math.sqrt(1 - ca * ca)), W: add(S, n, l) };

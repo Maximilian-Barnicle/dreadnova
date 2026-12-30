@@ -30,8 +30,8 @@ export const scenes: Record<string, Scene> = {
   runjump: { setup: flat, drive: (t, i) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = true; }, from: .65, to: 2.05, every: .05 },
   // every jump from the run, the second ones of a chain and the ones from the spot by themselves
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map(k => ['run' + k, { setup: flat, suit: k < 5, ready: force(k), drive: (t: number, i: Intent) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = true; }, from: .66, to: 1.98, every: .11, view: 3.0 }])),
-  ...Object.fromEntries([0, 1].map(k => ['two' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent, me: Player) => { run(t, i); i.jumpHeld = true; if (t > .5 && t < 2 && me.grounded) i.jump = true; }, from: 1.5, to: 3.0, every: .11, view: 3.0 }])),
-  ...Object.fromEntries([0, 1].map(k => ['spot' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent) => { i.jump = press(t, .1); i.jumpHeld = true; }, from: .1, to: 1.42, every: .11, view: 3.0 }])),
+  ...Object.fromEntries([0, 1, 2].map(k => ['two' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent, me: Player) => { run(t, i); i.jumpHeld = true; if (t > .5 && t < 2 && me.grounded) i.jump = true; }, from: 1.5, to: 3.0, every: .11, view: 3.0 }])),
+  ...Object.fromEntries([0, 1, 2].map(k => ['spot' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent) => { i.jump = press(t, .1); i.jumpHeld = true; }, from: .1, to: 1.42, every: .11, view: 3.0 }])),
   sprintjump: { setup: flat, drive: (t, i) => { run(t, i, true); i.jump = press(t, .7); i.jumpHeld = true; }, from: .65, to: 2.05, every: .05 },
   triple: { setup: flat, drive: (t, i, me) => { run(t, i, true); i.jumpHeld = true; if (t > .5 && me.grounded) i.jump = true; }, from: 1.4, to: 4.2, every: .1 },
   tap: { setup: flat, drive: (t, i) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = t < .75; }, from: .65, to: 1.4, every: .0333 },
@@ -47,6 +47,8 @@ export const scenes: Record<string, Scene> = {
   crouch: { setup: flat, drive: (t, i) => { i.crouch = press(t, .1); if (t > .7) i.mz = -1; }, from: .05, to: 2.0, every: .08 },
   prone: { setup: flat, drive: (t, i) => { i.prone = press(t, .1); if (t > .9) i.mz = -1; }, from: .05, to: 2.6, every: .1 },
   ledge: { setup: at(-3, BASE + .3, -12.6), drive: (t, i) => { i.mz = t < 1.3 || t > 2.3 ? -1 : 0; i.jump = press(t, .5) || press(t, 2.6); i.jumpHeld = true; }, from: .45, to: 3.3, every: .1 },
+  // over a wall and up onto a block without stopping, each way by itself
+  ...Object.fromEntries(([[0, 1.0, .35], [1, 1.0, .35], [2, 1.0, .35], [3, .62, .35], [10, 1.05, 6], [11, .65, 6]] as const).map(([k, h, d]) => ['way' + k, { setup: flat, boxes: [[-14, 7.5 - d / 2, -1, 1 + h, 5, d]], ready: (me: Player) => { (me as any).way = () => k; }, drive: (t: number, i: Intent) => run(t, i, true), from: .40, to: 1.30, every: .0333, view: 3.0 }])),
   vault: { setup: at(6, BASE + .3, 31), drive: (t, i) => { run(t, i); i.jump = press(t, .25); i.jumpHeld = t < .3; }, from: .2, to: 1.3, every: .05 },
   wall: { setup: at(9.35, BASE + .3, -21, Math.PI / 2), drive: (t, i, me) => { const s = (globalThis as any).SIDE ??= { v: -1, l: 0 }; if (t < .02) { s.v = -1; s.l = 0; } i.mx = s.v; i.jumpHeld = true; if (me.state === 'ground' && t > .4 && me.p.y < BASE + 2) i.jump = true; if (me.state === 'wall' && t - s.l > .5 && me.t > .3) { i.jump = true; s.l = t; s.v = -s.v; } }, from: .4, to: 3, every: .1 },
   shoot: { setup: flat, drive: (t, i, me, tr) => { tr.fire = t > .2; }, aim: t => [t * .9, .1], from: .1, to: 3, every: .125, fixed: true, view: 2.4 },

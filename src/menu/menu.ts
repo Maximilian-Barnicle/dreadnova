@@ -90,7 +90,7 @@ export class Menu {
 
   // ---- keys
   private keys() { this.list.append(el('h3', '', this.w('keys')), ...ACTIONS.map(a => { const b = this.button(code(settings.keys[a]), () => this.learn(a, b), 'key'), r = el('div', 'opt', el('div', 'text', el('b', '', t(a as Key))), b); r.dataset.id = 'key_' + a; b.setAttribute('aria-label', `${t(a as Key)}: ${b.textContent}`); return r; })); }
-  private learn(a: Action, b: HTMLElement) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; /* the press that began it is over first */ setTimeout(() => this.h.listen(c => { if (c !== 'Escape') setKey(a, c); setTimeout(() => { this.listening = false; }); if (this.at) this.again(); })); }
+  private learn(a: Action, b: HTMLElement) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; this.h.listen(c => { this.listening = false; if (c !== 'Escape') setKey(a, c); if (this.at) this.again(); }); }
 
   // ---- search
   private found(q: string) {

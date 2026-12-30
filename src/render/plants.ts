@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { positionGeometry, Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
+import { bool, clamp, dot, screenCoordinate, positionGeometry, Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, texture, mix, smoothstep, fract, floor, sin, cos, uniform, time, step, varying, max, length, cameraPosition, cameraViewMatrix, uniformArray, Loop, normalLocal, uv, modelWorldMatrix } from './tsl';
 import * as TT from 'three/tsl';
 const mx_noise_float = (TT as any).mx_noise_float;
 import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
@@ -11,6 +11,16 @@ import type { Quality } from '../config';
 
 const FL = [-.12, .14];
 export const center = uniform(new THREE.Vector3());
+/** where the camera is, and how much leaves in front of the hero dissolve (0 in first person) */
+export const see = uniform(new THREE.Vector4(0, -99, 0, 0));
+/** Gives a material of leaves the rule "never hide the hero": what hangs between him and the camera, or right in front of the lens, dissolves into fine dots. */
+export function inSight(m: THREE.NodeMaterial) {
+  m.maskNode = Fn(() => {
+    const a = (see as any).xyz, d = vec3(center).add(vec3(0, 1.15, 0)).sub(a), p = positionWorld.sub(a), t = clamp(dot(p, d).div(max(dot(d, d), .01)), 0, 1), r = length(p.sub(d.mul(t))), w = mix(float(.5), float(1.05), t);
+    const between = smoothstep(w.mul(1.4), w.mul(.7), r).mul(smoothstep(.97, .84, t)), lens = smoothstep(1.7, .9, length(p)), grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(.06711056, .00583715)))));
+    return grain.greaterThanEqual(max(between, lens).mul((see as any).w));
+  })() as any; m.maskShadowNode = bool(true) as any;     // the shadow of the leaves stays
+}
 export const pushers = uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, -99, 0, 1)));   // things that push grass aside right now
 /** height and grass density around the player for the vertex shader; the picture wraps around, so only new rows are filled in.
  *  Height is split into a coarse and a fine part, because half precision is too rough for tall mountains. */
@@ -108,7 +118,7 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
   const geo = mergeGeometries(parts.map(g => g.toNonIndexed()))!, p = geo.attributes.position, nn = geo.attributes.normal;     // round normals make the crown read as one soft volume
   for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), (p.getY(i) - H * .32) * .42, p.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .85, metalness: 0, alphaTest: .42 }), bark = varying(attribute('bark', 'float')) as any;
-  const depth = varying(length(positionGeometry.xz).div(3.2), 'vDepth') as any;
+  const depth = varying(length(positionGeometry.xz).div(3.2), 'vDepth') as any; inSight(m);
   m.positionNode = Fn(() => { const l = positionGeometry, sway = sin(time.mul(1.1).add(l.y.mul(.25))).mul(.012).mul(l.y).add(sin(time.mul(2.7).add(l.x.mul(2)).add(l.z.mul(1.7))).mul(.05).mul(length(l.xz))); return positionLocal.add(vec3(sway, sway.mul(.3), sway.mul(.4))); })();
   m.colorNode = Fn(() => { const c = texture(t.fir, uv()), g = c.rgb.mul(vec3(.86, 1.16, .66)).mul(smoothstep(0, .9, depth).mul(1.05).add(.38)).mul(1.25); return vec4(mix(g, vec3(.12, .085, .06).mul(texture(t.rock_c, vec2(positionGeometry.x.add(positionGeometry.z).mul(1.5), positionGeometry.y.mul(.35))).g.mul(1.8).add(.35)), bark), max(c.a, bark)); })();
   m.normalNode = (Fn(() => cameraViewMatrix.mul(vec4(modelWorldMatrix.mul(vec4(normalLocal, 0)).xyz, 0)).xyz.normalize())() as any);
@@ -122,7 +132,7 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
   // island trees: scanned ones cut into clumps of leaves, and a palm of our own; uv.x below 0 means wood
   const shape: Record<string, THREE.BufferGeometry> = {}; flora.updateMatrixWorld(true); flora.traverse(o => { const k = o as THREE.Mesh; if (k.isMesh) shape[k.name] = k.geometry; });
   for (const [i, name] of ['jaca', 'island', 'palm'].entries()) {
-    const mt = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .8, metalness: 0, alphaTest: .40 }), H1 = [13, 7.5, 9.4][i], wood = varying(step(attribute('uv', 'vec2').x, -.5), 'vWood') as any;
+    const mt = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .8, metalness: 0, alphaTest: .40 }), H1 = [13, 7.5, 9.4][i], wood = varying(step(attribute('uv', 'vec2').x, -.5), 'vWood') as any; inSight(mt);
     mt.positionNode = Fn(() => { const l = positionGeometry, q = l.y.div(H1), far = length(l.xz); return positionLocal.add(vec3(1, .3, .4).mul(sin(time.mul(i === 2 ? .8 : 1.0).add(positionLocal.x.mul(.11)).add(l.y.mul(.2))).mul(q.mul(q)).mul(i === 2 ? .16 : .07).add(sin(time.mul(2.6).add(l.x.mul(1.4)).add(l.z.mul(1.3))).mul(far).mul(.018).mul(float(1).sub(wood)).mul(q)))); })();
     mt.colorNode = Fn(() => {
       const c = texture(t[name], uv()), l = positionGeometry, g = c.rgb.mul([vec3(1.10, 1.22, .72), vec3(1.05, 1.20, .70), vec3(1.10, 1.15, .75)][i]).toVar();

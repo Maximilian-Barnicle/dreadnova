@@ -12,6 +12,10 @@ let ri = 0; export function ring(x: number, z: number, now: number, s: number) {
 export const now = { value: 0 };
 /** the middle of the hero: the water between him and the camera is clear, so that he can be read just below the surface */ export const swimmer = TS.uniform(new THREE.Vector3(0, -999, 0)) as any;
 
+/** how much higher the water stands for a moment: the first scene sends bigger waves */ export const lap = TS.uniform(0) as any;
+/** Small waves: every surface rises and sinks by a few centimetres, so that its edge runs up the beach and back. Close to the camera's own height it lies still, so nobody looks through it from the side. p = place, t = time, y = height of the calm water */
+export const swell = (p: any, t: any, y: any) => sin(t.mul(1.25).add(p.x.mul(.021)).add(p.y.mul(.013))).mul(.030).add(sin(t.mul(.71).sub(p.x.mul(.012)).add(p.y.mul(.025))).mul(.018)).add(lap).mul(smoothstep(.05, .22, abs(cameraPosition.y.sub(y))));
+
 /** every lake and the sea */
 /** deep: how deep the water is at this point, in metres */
 export function waterMaterial(t: Tex, clock: any, bed: any) {

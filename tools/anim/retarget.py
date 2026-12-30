@@ -1,5 +1,5 @@
 """Motion capture recordings (CMU, BVH) -> clips for the hero.
-usage: python3 tools/anim/retarget.py [clip names]     (recordings in $CMU or /tmp/cmu/m; writes assets/anim/moves.json)
+usage: python3 tools/anim/retarget.py [--into] [clip names]     (--into puts them into the file with all the others; recordings in $CMU or /tmp/cmu/m; writes assets/anim/moves.json)
 Steps: 1 transfer the recording to the hero's bones, 2 smooth and edit, 3 clean the feet, 4 take out travel, 5 sample and write."""
 import os, sys, json, base64
 import numpy as np
@@ -351,6 +351,8 @@ def write(clips, out=OUT):
     os.makedirs(os.path.dirname(out), exist_ok=True); s = json.dumps(d, separators=(',', ':')); open(out + '.tmp', 'w').write(s); os.replace(out + '.tmp', out); print(f'{out}: {len(clips)} clips, {len(s) / 1e6:.2f} MB')
 
 if __name__ == '__main__':
-    want = sys.argv[1:] or list(CUTS); clips = {}
+    into = '--into' in sys.argv; names = [x for x in sys.argv[1:] if x != '--into']; want = names or list(CUTS); clips = {}   # --into: only these are made anew, all others in the file stay
     for n in want: clips[n] = cut(n, CUTS[n]); print(n.ljust(12), clips[n]['n'], 'frames', clips[n]['speed'], 'm/s', clips[n]['marks'])
-    if not sys.argv[1:]: write(clips)
+    if not names: write(clips)
+    elif into:
+        old = json.load(open(OUT)); write(clips, OUT + '.new'); new = json.load(open(OUT + '.new')); os.remove(OUT + '.new'); old['clips'].update(new['clips']); s = json.dumps(old, separators=(',', ':')); open(OUT, 'w').write(s); print(f'{OUT}: {len(old["clips"])} clips, {len(s) / 1e6:.2f} MB')

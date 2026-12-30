@@ -272,6 +272,21 @@ def _(i): return M((0, S('water_splash-0%d.flac' % [1, 4, 5, 2][i], [.34, .40, .
 def _(i): return room(M((0, S('swosh-19.flac', .5, gain=.6, lp=1800)), (0, S('loop_bubbles_1.ogg', 1.5, at=.4 + i, dur=.9, gain=.9, fade=.7, trim=False)), (0, T(210, 46, .4, .8)), (0, S('launch.wav', 1.2, dur=.6, gain=.5, lp=1200, fade=.4))), .9, .2, 1500, 60)
 @snd('breathe', -18, 2, True)
 def _(i): return M((0, bub(18, .5, 80 + i, .4)), (0, S('loop_bubbles_02.ogg', 1.3, at=1 + i, dur=.7, gain=.5, atk=.05, fade=.4, trim=False)), (.05, S('breath.ogg', .9, dur=.8, gain=.35, lp=2600, fade=.3)))
+# ---------- waking up on the beach: first inside his own head, then outside ----------
+@snd('d_heart', -15)
+def _(i): th = lambda f, g: M((0, T(f, f * .5, .17, g * .55, 5, decay=3.4, atk=.006)), (0, T(f * 2.3, f * 1.3, .15, g * .85, 5, decay=3.6, atk=.005)), (0, T(f * 4.6, f * 2.5, .12, g * .5, 5, decay=4, atk=.004)), (.003, N(.09, g * .30, 1100, 260, 5, .004, 3))); return M((0, th(86, 1)), (.25, th(70, .68)))
+@snd('d_wave', -21, 2, True)
+def _(i): return M((0, S(['wave_02_cc0-18363__jasinski__alkaibeach.flac', 'wave_03_cc0-18363__jasinski__alkaibeach.flac'][i], .80, dur=2.8, gain=.8, atk=.8, fade=1.6, trim=False)), (.55, S('water_splash-04.flac', .42, dur=.9, gain=.22, atk=.12, fade=.6, lp=5200)), (.9, S('loop_rain.ogg', .7, at=1 + i, dur=1.7, gain=.10, atk=.4, fade=1.2, hp=900, trim=False)))
+@snd('d_breath', -19)
+def _(i): return M((0, S('breath.ogg', .92, gain=.9, hp=180, atk=.03, fade=.2)), (.05, S('cloth2.ogg', .7, gain=.14, lp=3000)))
+@snd('d_claw', -20, 1, True)
+def _(i): return M(*[(k * .045, st(S(n, .62 + .07 * k, gain=.5, lp=7500, hp=260, atk=.05, fade=.14).mean(1), .1)) for k, n in enumerate(['Fantozzi-SandL1.flac', 'Fantozzi-SandR1.flac', 'Fantozzi-SandL3.flac', 'Fantozzi-SandR2.flac'])], (.10, S('gravel.ogg', 1.5, dur=.35, gain=.25, hp=700, atk=.05, fade=.2)))
+@snd('d_cough', -14, 3)
+def _(i): return M((0, S(['cough_01.ogg', 'cough_02.ogg', 'cough_03.ogg'][i], [.95, .97, .94][i], gain=.9, hp=110, fade=.05)), (0, S('cloth%d.ogg' % (i + 1), .85, gain=.12)))
+@snd('d_push', -20, 1, True)
+def _(i): return M((0, S('cloth1.ogg', .72, gain=.5)), (.04, S('Fantozzi-SandR3.flac', .55, gain=.6, lp=6000, atk=.03, fade=.15)), (.12, S('water_splash-04.flac', .62, dur=1.2, gain=.35, atk=.08, fade=.8, lp=6000)), (.45, S('Fantozzi-SandL3.flac', .7, gain=.35, lp=6000, fade=.12)), (.5, S('loop_rain.ogg', 1.2, at=2, dur=.9, gain=.12, atk=.1, fade=.7, hp=700, trim=False)))
+@snd('d_shake', -18, 1, True)
+def _(i): return M(*[(k * .135, st(S('cloth%d.ogg' % (k % 4 + 1), 1.35 - .05 * k, dur=.16, gain=.5 - .06 * k, fade=.08).mean(1), [-.3, .3][k % 2])) for k in range(6)], (.05, S('loop_rain.ogg', 1.4, at=1, dur=.9, gain=.45, atk=.06, fade=.6, hp=500, trim=False)), (.02, S('swish-6.wav', 1.1, gain=.12)), (.27, S('swish-2.wav', 1.2, gain=.10)))
 # ---------- Undertow: whale song, water and glass; much of it runs backwards ----------
 def rv(x): return x[::-1].copy()
 def whale(f, dur, gain=1, bend=.5, seed=1, buzz=.25):

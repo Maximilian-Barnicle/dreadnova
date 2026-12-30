@@ -1,11 +1,12 @@
 # Asset sources
 
-Everything below is CC0 1.0 (public domain). Files were read through public GitHub mirrors; the original source is listed.
+Everything below is CC0 1.0 (public domain), except the recorded human movements, which are free to use with the note under the table. Files were read through public GitHub mirrors; the original source is listed.
 
 | Used for | Asset | Original source | Read from |
 |---|---|---|---|
 | Hero body, face, hair | Universal Base Characters (Standard) | Quaternius, quaternius.com | github.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender |
 | Hero animations | Universal Animation Library 1 and 2 (Standard) | Quaternius, quaternius.com | same |
+| Hero animations: walking, jogging, falls, rolls, gestures | Recorded human movements, cut and fitted to the hero with tools/anim/retarget.py | Carnegie Mellon University Graphics Lab Motion Capture Database, mocap.cs.cmu.edu | github.com/una-dinosauria/cmu-mocap |
 | Cliff texture | Rock051 | ambientCG, ambientcg.com | github.com/zuujis-cc0/ambientcg-materials-rock-3 |
 | Meadow texture | Grass004 | ambientCG | github.com/zuujis-cc0/ambientcg-materials-grass |
 | Shore texture | Ganges River Pebbles | Poly Haven, polyhaven.com | github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2 |
@@ -17,7 +18,9 @@ Everything below is CC0 1.0 (public domain). Files were read through public GitH
 | Factory yard | Modular Factory Facade, Overhead Crane, Modular Industrial Pipes 01, Barrel 01, Barrel 02, Concrete Road Barrier 02, Old Tyre, Old Military Compressor | Poly Haven | api.polyhaven.com |
 | Yard floor, rubble, steel | Concrete Floor Damaged 01, Cracked Concrete 02, Concrete Debris, Rusty Metal 04 | Poly Haven | api.polyhaven.com |
 
-Made for this game: hero clothing and gear, plasma pistols, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+Made for this game: jumps, flips, climbing, gliding and many other key poses of the hero, hero clothing and gear, plasma pistols, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
 Libraries: three.js (MIT), Rapier (Apache-2.0).
 
 ## Sounds and music

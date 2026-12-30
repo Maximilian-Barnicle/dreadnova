@@ -69,7 +69,7 @@ export class Hero {
       T.lerpVectors(tp, fpT, fpK); G.slerpQuaternions(gq, fq, fpK); this.solve(A, sp, T, G, w, fpK);
     });
     this.root.updateMatrixWorld(true); this.arms.forEach(A => A.tip.getWorldPosition(this.muzzles[A.s > 0 ? 0 : 1]));
-    this.scarf(dt, me, fpK < .72); this.streak(dt, fpK);
+    this.scarf(dt, me, fpK < .72, camera); this.streak(dt, fpK);
   }
   /** the trail of a kicking foot: blue plasma from the suit, a breath of air without it */
   private streak(dt: number, fpK: number) {
@@ -92,11 +92,13 @@ export class Hero {
     if (fpK > .5) { const hp = A.hand.getWorldPosition(V()); A.hand.position.add(A.lo.worldToLocal(wrist.clone()).sub(A.lo.worldToLocal(hp))); A.hand.updateMatrixWorld(true); } else A.hand.position.copy(A.hand.userData.rest ??= A.hand.position.clone());
   }
   /** Two short ends of cloth. The wind of his own movement carries them backwards, waves run down to the tips, and they never rise over his shoulders far enough to hide the head. */
-  private tame = 1; private scarf(dt: number, me: Player, show: boolean) {
+  private tame = 1; private scarf(dt: number, me: Player, show: boolean, cam: THREE.Camera) {
     const nk = this.bones.neck_01, base = this.bones.spine_03.getWorldPosition(V()), back = V().set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), right = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), up = nk.getWorldPosition(V()).sub(base).normalize(), t = performance.now() * .001, st = Math.min(dt, 1 / 30), wild = !me.onFeet && !!me.spinRate || me.state === 'roll' && !me.onFeet || me.state === 'dive' || me.state === 'belly' || me.state === 'swim';
     this.tame = wild ? 0 : Math.min(1, this.tame + dt / .20); /* after a roll they come down softly */
     // how high the ends may point: flat behind him when he runs, half way up in a long fall
     const fall = clamp((-me.v.y - 4) / 14, 0, 1) * (me.grounded ? 0 : 1); this.lift += ((.10 + .85 * fall) - this.lift) * (1 - Math.exp(-dt * 6)); const pace = clamp(me.speed / 9, 0, 1);
+    // seen by the player the ends never stand higher than the neck: in a jump the camera is below him, and cloth that lies flat behind him would cover the head
+    const E = cam.getWorldPosition(V()), F = V().set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(Qn())), U = V().set(0, 1, 0).applyQuaternion(cam.getWorldQuaternion(Qn())), high = (x: THREE.Vector3) => { const z = Math.max(.3, (x.x - E.x) * F.x + (x.y - E.y) * F.y + (x.z - E.z) * F.z); return ((x.x - E.x) * U.x + (x.y - E.y) * U.y + (x.z - E.z) * U.z) / z; };
     for (const T of this.tail) {
       T.mesh.visible = show; if (!show) { T.p.forEach(p => p.copy(base)); T.o.forEach(p => p.copy(base)); continue; }
       const out = V().crossVectors(right, up).normalize(); if (out.dot(back) < 0 && !me.spinRate) out.negate(); const a = base.clone().addScaledVector(up, .19).addScaledVector(out, .115).addScaledVector(right, T.side ? .05 : -.045), n = T.p.length, L = T.side ? .062 : .050;
@@ -104,10 +106,10 @@ export class Hero {
       // air that stands still brakes the cloth, sideways waves run from the neck to the tips and grow on the way
       const gx = this.gust.x, gz = this.gust.z, gust = this.gust.length(), sx = Math.exp(-st * 7), sy = Math.exp(-st * 4);
       for (let i = 1; i < n; i++) { const p = T.p[i], o = T.o[i], f = i / (n - 1), vx = (p.x - o.x) * sx, vy = (p.y - o.y) * sy, vz = (p.z - o.z) * sx, w = Math.sin(t * (7 + 9 * pace) - i * .95 + T.side * 1.9) * (1.5 + 26 * pace + 16 * fall) * f, h = Math.sin(t * (5.3 + 8 * pace) - i * .7 + T.side) * (.8 + 9 * pace) * f; o.copy(p); p.x += vx + (right.x * w + .5) * st * st; p.y += vy + (h - 9.8) * st * st; p.z += vz + right.z * w * st * st; if (gust > .03) { const g = 46 + 26 * Math.sin(t * 31 + i * 1.7 + T.side * 2); p.x += gx * g * st * st; p.z += gz * g * st * st; p.y += (9 + 16 * Math.sin(t * 37 + i * 1.3 + T.side)) * gust * st * st; } }
-      T.p[0].copy(a); const c = base.clone().addScaledVector(up, -.10).addScaledVector(out, .06);
+      T.p[0].copy(a); const /* in a roll they stay below the highest part of his back */ ends = Math.max(base.y, this.bones.pelvis.getWorldPosition(V()).y) + .10, neck = high(a) - .006, c = base.clone().addScaledVector(up, -.10).addScaledVector(out, .06);
       for (let k = 0; k < 5; k++) for (let i = 1; i < n; i++) {
         const p = T.p[i], q2 = T.p[i - 1], d = p.clone().sub(q2), l = d.length() || 1; d.multiplyScalar((l - L) / l); i === 1 ? p.sub(d) : (p.addScaledVector(d, -.5), q2.addScaledVector(d, .5)); const e = p.clone().sub(c), el = e.length(); if (el < .27) p.addScaledVector(e, (.27 - el) / (el || 1));
-        if (!wild) { const y = p.y - a.y, b2 = (p.x - a.x) * back.x + (p.z - a.z) * back.z, top = this.lift * Math.max(0, b2) + .02; if (y > top) { const over = (y - top) * this.tame; p.y -= over; p.x += back.x * over * .8; p.z += back.z * over * .8; } }
+        if (me.state === 'roll' && p.y > ends) p.y += (ends - p.y) * .6; if (!wild) { const y = p.y - a.y, b2 = (p.x - a.x) * back.x + (p.z - a.z) * back.z, top = this.lift * Math.max(0, b2) + .02; if (y > top) { const over = (y - top) * this.tame; p.y -= over; p.x += back.x * over * .8; p.z += back.z * over * .8; } const o2 = high(p) - neck; if (o2 > 0) p.y -= o2 * p.distanceTo(E) * this.tame; }
         T.p[0].copy(a);
       }
       const P = T.mesh.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < n; i++) {   // five points across: soft folds that travel down the cloth, and an end cut at a slant

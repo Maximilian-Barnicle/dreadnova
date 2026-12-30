@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { QUALITY, type Quality, type QualityName } from './config';
-import { settings, save, isTouch } from './settings'; import { leave } from './stay';
+import { settings, save, isTouch } from './settings';
 /** Opens the picture, whatever the device says, and makes sure that no choice in the settings can ever lock anybody out.
  *  Some systems hand out a graphics context that is already dead, others crash in one of the two ways to draw, and phones simply close a page that is too heavy.
  *  So every way to draw gets a canvas of its own, a start that never got steady makes the next one lighter, and everything is written down for the page that shows what went wrong. */
@@ -15,7 +15,7 @@ const drawer = (s: () => Storage) => ({ get(k: string) { try { return s().getIte
 /** made for strong computers */ export const heavy = (n: string) => ['medium', 'high', 'ultra', 'melt'].includes(n), usual: QualityName = phone ? 'phone' : 'medium';
 const LIGHTER: Record<QualityName, QualityName> = { melt: 'high', ultra: 'high', high: 'medium', medium: 'low', low: 'lite', phone: 'lite', lite: 'lite' };
 function pick(): { name: QualityName; why: Why } {
-  if (u.has('reset')) { void leave(); keep.set('dn-open', ''); keep.set('dn-ok', ''); keep.set('dn-try', ''); keep.set('dn-way', ''); visit.set('dn-not', ''); settings.quality = usual; save(); u.delete('reset'); history.replaceState(null, '', location.pathname + (u.size ? '?' + u : '')); return { name: usual, why: 'reset' }; }
+  if (u.has('reset')) { keep.set('dn-open', ''); keep.set('dn-ok', ''); keep.set('dn-try', ''); keep.set('dn-way', ''); visit.set('dn-not', ''); settings.quality = usual; save(); u.delete('reset'); history.replaceState(null, '', location.pathname + (u.size ? '?' + u : '')); return { name: usual, why: 'reset' }; }
   if (u.has('light')) return { name: 'lite', why: 'light' }; const want = settings.quality in QUALITY ? settings.quality : usual, fell = keep.get('dn-open') as QualityName;
   const to = (name: QualityName, why: Why) => { settings.quality = name; save(); keep.set('dn-try', ''); return { name, why }; };
   if (fell in QUALITY) { /* even the lightest level fell: the other way to draw may hold */ if (fell === 'lite') keep.set('dn-way', keep.get('dn-way') ? '' : 'webgl'); return to(phone && heavy(fell) ? 'phone' : LIGHTER[fell], 'crash'); }

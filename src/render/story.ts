@@ -19,6 +19,7 @@ export class Opening {
   }
   begin() { this.on = true; this.t = -1; worn.value = 0; for (const d of this.drops) { d.m.visible = true; d.m.position.copy(d.home); d.mine = -1; } }
   end() { this.on = false; this.t = -1; worn.value = 1; this.buddy.hold = null; this.buddy.pour = false; this.light.intensity = 0; for (const d of this.drops) d.m.visible = false; }
+  /** the player has seen enough: the suit is there at once */ skip() { if (this.t >= 0) this.t = Math.max(this.t, 9.6); }
   /** 0..1 how far the suit has formed; true when the scene has just finished */
   update(dt: number, me: Player, pos: THREE.Vector3, /** where the camera looks */ view: number): boolean {
     if (!this.on) return false; const T = this.clock += dt, far = Math.hypot(pos.x - this.at.x, pos.z - this.at.z), chest = V().set(pos.x, pos.y + 1.25, pos.z), h = Math.min(dt, 1 / 30);

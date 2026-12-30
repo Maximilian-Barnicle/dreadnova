@@ -136,7 +136,8 @@ def build(name):
     V, F, _, _ = marching_cubes(D, 0); V = V * v + np.array(lo); h = v * .7; S = lambda q: f([c.astype(np.float32) for c in q.T]); G = np.stack([S(V + e)[0] - S(V - e)[0] for e in np.eye(3) * h], 1); G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-9
     _, b, l, t = S(V); ao = np.clip(sum((S(V + G * k)[0] / k) for k in (.12, .3, .7)) / 3, 0, 1); F = F[:, ::-1] if ((np.cross(V[F[:200, 1]] - V[F[:200, 0]], V[F[:200, 2]] - V[F[:200, 0]]) * G[F[:200, 0]]).sum(1).mean() < 0) else F
     return name, V.astype(np.float32), F.astype(np.uint32), G.astype(np.float32), np.stack([b, l, 1 - ao, t], 1).clip(0, 1).astype(np.float32), tris, skins(name)
-if __name__ == '__main__':
+def run():
+    global blob
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(2) as ex: R = list(ex.map(build, PARTS))
     blob = b''; acc = []; views = []; meshes = []; nodes = []
@@ -148,3 +149,4 @@ if __name__ == '__main__':
         meshes.append(dict(name=n, primitives=[dict(attributes=dict(POSITION=put(V, 5126, 'VEC3', 34962, True), NORMAL=put(G, 5126, 'VEC3', 34962), COLOR_0=put(C, 5126, 'VEC4', 34962)), indices=put(F.reshape(-1), 5125, 'SCALAR', 34963), material=1 if n.endswith('_fin') else 0)], extras=dict(tris=t))); nodes.append(dict(name=n, mesh=len(meshes) - 1)); print(n, len(V), len(F), '->', t)
     j = json.dumps(dict(asset=dict(version='2.0', generator='build_undertow.py'), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, materials=[dict(name='skin'), dict(name='fin', doubleSided=True)], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))])).encode(); j += b' ' * (-len(j) % 4); blob += b'\0' * (-len(blob) % 4)
     import struct; open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(blob), 0x004E4942) + blob); print(os.path.getsize(out) >> 20, 'MB')
+if __name__ == '__main__': run()

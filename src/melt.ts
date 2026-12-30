@@ -22,7 +22,7 @@ export class Melting {
     const e = this.box = document.createElement('div'), b = (main: boolean, f: () => void) => { const x = document.createElement('button'); x.type = 'button'; if (main) x.className = 'main'; x.onclick = f; return x; }; e.className = 'melting'; e.setAttribute('role', 'alertdialog'); e.setAttribute('aria-label', this.w('melts'));
     const go = b(true, () => this.back()), on = b(false, () => this.stay()); on.textContent = this.w('meltsOn'); const h = document.createElement('b'), p = document.createElement('p'); h.textContent = this.w('melts'); e.append(h, p, go, on); document.body.append(e); if (document.pointerLockElement) document.exitPointerLock(); this.say(fps); go.focus();
   }
-  private say(fps: number) { const e = this.box!; e.children[1].textContent = this.w('meltsSay', fps < 1 ? fps.toFixed(1) : String(Math.round(fps)), this.name()); e.children[2].textContent = this.w('meltsBack', this.name(), String(Math.max(1, Math.ceil(this.left)))); }
+  private say(fps: number) { const e = this.box!; e.children[1].textContent = this.w('meltsSay', fps < 1 ? fps.toFixed(1).replace('.', settings.lang === 'de' ? ',' : '.') : String(Math.round(fps)), this.name()); e.children[2].textContent = this.w('meltsBack', this.name(), String(Math.max(1, Math.ceil(this.left)))); }
   private stay() { this.asked = true; set('dn-melt', ''); this.shut(); }
   /** with a controller: the lower button goes back, the right one stays */ private pad() { const g = [...navigator.getGamepads?.() ?? []].find(p => p?.connected); if (g?.buttons[0]?.pressed) this.back(); else if (g?.buttons[1]?.pressed) this.stay(); }
   private shut() { this.box?.remove(); this.box = null; }

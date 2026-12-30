@@ -27,7 +27,7 @@ export interface Scene { boss: Colossus; nine: Colossus; tow: Undertow; me: Play
 
 export class Talk {
   private cur: { id: LineId; left: number; prio: number } | null = null; private queue: { id: LineId; o: Opt; wait: number }[] = []; private cools = new Map<string, number>(); private clock = 0; private quiet = 0; private subT = 0; private nuT = 0; private old = { dead: -1, final: -1, meet: -1 }; private idle = 0; private count = ''; private fresh = new Set<string>(); /** half the width of what Nuvok says */ private half = 60; private heads: Record<string, () => P3 | null>;
-  private say$ = document.getElementById('say')!; private nu$ = document.getElementById('nuvok')!;
+  private say$ = document.getElementById('say')!; private nu$ = document.getElementById('nuvok')!; private name$ = document.getElementById('name')!;
   constructor(private snd: Sound, /** Nuvok makes a sound that takes so many seconds */ private beep: (mood: string, s: number) => void, private s: () => Scene) { const at = (b: () => Colossus) => () => b().parts.head.p; this.heads = { nine: at(() => this.s().nine), tow: at(() => this.s().tow) }; }
   static text(id: LineId) { const l = LINES[id] as Line; return l.key ? t(l.key as Key) : l[langNow()]!; }
   /** how long a line takes; without its sound the subtitle still stays long enough to read */
@@ -88,6 +88,6 @@ export class Talk {
     if (S.feels === 'fear' && !boss.active && !this.cur) this.feel('scared', 45);
     this.idle = me.speed < .3 && me.grounded && !boss.active && S.suit ? this.idle + dt : 0; if (this.idle > 16) { this.idle = -30; this.feel('bored', 60); }
     if ((this.subT -= dt) < 0 || !settings.subs) this.say$.classList.remove('on'); if ((this.nuT -= dt) < 0 || !settings.subs) this.nu$.classList.remove('on');
-    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(.26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
+    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(/* never over a big title */ this.name$.classList.contains('on') ? .58 : .26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
   }
 }

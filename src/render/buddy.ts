@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Player } from '../sim/player';
 import { surface, waterAt } from '../sim/terrain';
-import { stir } from './suit'; import { ease, spring, sm } from './motion';
+import { Aside } from './aside'; import { stir } from './suit'; import { ease, spring, sm } from './motion';
 const { Fn, If, vec3, float, positionGeometry, mx_worley_noise_float, normalView, mx_noise_float, mx_noise_vec3, smoothstep, uniform, dot, positionViewDirection, pow, max, mix, varying, cross, normalize, abs, transformNormalToView } = TSL as any;
 const V = () => new THREE.Vector3(), TAU = Math.PI * 2;
 /** joy: he hops and circles you. fear: hides behind your back. wow: stands tall and swells. yes, no: nods, shakes. sad: hangs like a drop. mad: spikes. look: flies ahead and points at a place. loop: copies your somersault */
@@ -12,7 +12,7 @@ export class Buddy {
   /** a place to be instead of the hero's shoulder, for scenes */ hold: THREE.Vector3 | null = null; /** 1 = he is pouring into the suit */ pour = false; metal!: THREE.Material;
   /** everything he is made of; it hops and shakes inside `root` */ private all = new THREE.Group(); private glow = uniform(0); private spike = uniform(0); private axis = uniform(new THREE.Vector3(0, 1, 0)); private squash = uniform(0); private tip = uniform(new THREE.Vector3(0, 0, 1)); private reach = uniform(0);
   root = new THREE.Group(); private body: THREE.Mesh; private drops: THREE.Mesh[] = []; private bits: { m: THREE.Mesh; a: THREE.Vector3; w: THREE.Vector3; r: number }[] = [];
-  private v = V(); private flow = uniform(0); private wild = uniform(.2); private seed = 0; private k = 1; private stretch = 0; private q = new THREE.Quaternion(); private to = V(); private dir = V();
+  private v = V(); private flow = uniform(0); private wild = uniform(.2); private seed = 0; private k = 1; private room = 0; private stretch = 0; private q = new THREE.Quaternion(); private to = V(); private dir = V();
   /** 0..1: in a fight he makes himself small and stays out of the view */
   shy = 0; /** he is the shield right now */ away = false;
   constructor(scene: THREE.Scene, detail: number) {
@@ -65,16 +65,17 @@ export class Buddy {
     if (this.word > 0) { this.word -= dt; const s = this.seed * 6.1, b = Math.max(0, Math.sin(s * 3.1) * .6 + Math.sin(s * 1.7 + 1) * .4) * Math.min(1, this.word * 5); w.grow += .13 * b; w.glow += .8 * b; w.sq += .10 * Math.sin(s * 2.3) * Math.min(1, this.word * 5); w.y += .02 * b; }
     const c = this.ch; for (const n of ['x', 'y', 'z', 'grow', 'glow', 'spike', 'tip'] as const) ease(c[n], w[n], m === 'fear' || m === 'mad' ? .025 : .05, dt); spring(c.sq, w.sq, 21, .42, dt); /* he is soft: every squeeze swings back */
   }
+  /** who flies with the hero never flies across him */ aside = new Aside();
   /** fp: 0 third person … 1 first person. He pours into the suit for first person and comes back out. */
-  update(dt: number, me: Player, p: THREE.Vector3, yaw: number, fp: number, clock: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw), inside = this.hold ? this.pour : me.fp || this.away || me.state === 'glide' || me.state === 'board' || me.state === 'roll' || !!me.spinRate, R = this.root.position;
-    this.k += ((inside ? 0 : 1) - this.k) * Math.min(1, (inside ? 16 : 6) * dt); this.root.visible = this.k > .03 && fp < .7; if (!this.root.visible) { R.set(p.x, p.y + 1.2, p.z); this.v.set(0, 0, 0); return; }
-    // floats beside the left shoulder, away from the crosshair, and wanders a little when nothing happens
-    const calm = Math.max(0, 1 - me.speed / 4), sx = -.98 - this.shy * 1.35 - .16 * Math.sin(clock * .7) * calm, sz = .10 + .42 * Math.sin(clock * .43) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + this.shy * -.15 + .13 * Math.sin(clock * 1.3);
-    this.to.set(p.x + (c * sx + s * sz) * this.k, p.y + 1.15 + (y - 1.15) * this.k, p.z + (-s * sx + c * sz) * this.k); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, me.under ? -1e9 : waterAt(this.to.x, this.to.z) + .45);
+  update(dt: number, me: Player, p: THREE.Vector3, cam: THREE.PerspectiveCamera, fp: number, clock: number) {
+    const S = this.aside, turn = S.look(dt, cam, p), c = S.right.x, s = -S.right.z, inside = this.hold ? this.pour : me.fp || this.away || me.state === 'glide' || me.state === 'board' || me.state === 'roll' || !!me.spinRate, R = this.root.position;
+    this.k += ((inside ? 0 : 1) - this.k) * Math.min(1, (inside ? 16 : 6) * dt); this.root.visible = this.k > .03 && fp < .7; if (!this.root.visible) { /* he comes out behind the shoulder, not through the picture of the hero */ S.place(turn, .60, .42, R.set(p.x, p.y + 1.35, p.z)); this.v.set(me.v.x, me.v.y, me.v.z); return; }
+    // floats beside his shoulder in the picture, away from the crosshair, never nearer to the camera than he is, and wanders a little when nothing happens. Kicks and flips get more room
+    const calm = Math.max(0, 1 - me.speed / 4), pull = Math.max(0, (me.v.x * S.right.x + me.v.z * S.right.z) * Math.sign(turn)) * .055 + Math.abs(this.v.x * c - this.v.z * s) * .015; this.room += ((me.kick && me.kick !== 'stomp' ? .55 : me.state === 'air' ? .12 : 0) - this.room) * Math.min(1, 9 * dt); const wide = 1.02 + Math.min(.55, pull) + this.room + this.shy * 1.35 + .14 * Math.sin(clock * .7) * calm, deep = .16 + .26 * (1 + Math.sin(clock * .43)) * calm, y = (me.stance === 'stand' ? 1.62 : 1.05) + this.shy * -.15 + .13 * Math.sin(clock * 1.3);
+    this.to.set(0, 0, 0); S.place(turn, wide, deep, this.to).multiplyScalar(this.k); this.to.set(p.x + this.to.x, p.y + 1.15 + (y - 1.15) * this.k, p.z + this.to.z); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .5, me.under ? -1e9 : waterAt(this.to.x, this.to.z) + .45);
     if (this.hold) this.to.copy(this.hold); const add = V(); this.act(dt, p, me, add); if (!this.hold) this.to.add(add); this.to.y = Math.max(this.to.y, surface(this.to.x, this.to.z) + .35);
     if (R.distanceTo(this.to) > 9) { R.copy(this.to); this.v.set(0, 0, 0); }
-    const h = Math.min(dt, 1 / 30), st = inside ? 420 : 58, dm = inside ? 40 : 10.5; this.dir.copy(this.to).sub(R).multiplyScalar(st * h); const mv = V().set(me.v.x, me.v.y * .8, me.v.z).multiplyScalar(this.hold ? 0 : .9); this.v.add(this.dir).sub(mv).multiplyScalar(Math.exp(-dm * h)).add(mv); R.addScaledVector(this.v, h);
+    const h = Math.min(dt, 1 / 30), st = inside ? 420 : 58, dm = inside ? 40 : 10.5; this.dir.copy(this.to).sub(R).multiplyScalar(st * h); const mv = V().set(me.v.x, me.v.y * .8, me.v.z).multiplyScalar(this.hold ? 0 : .9); this.v.add(this.dir).sub(mv).multiplyScalar(Math.exp(-dm * h)).add(mv); R.addScaledVector(this.v, h); if (!this.hold && !inside) S.push(dt, R, this.v, .92 * this.k + this.room * .5);
     const sp = this.v.length(), wild = Math.min(1, sp * .10 + stir.value * .5 + .12); this.wild.value += (wild - this.wild.value) * Math.min(1, 5 * dt); this.flow.value += dt * (.9 + this.wild.value * 1.6); this.seed += dt;
     // pulls long when it flies, wobbles back round
     this.stretch += (Math.min(.75, sp * .055) - this.stretch) * Math.min(1, 9 * dt); if (sp > .4) { this.q.setFromUnitVectors(V().set(0, 0, 1), this.dir.copy(this.v).normalize()); this.body.quaternion.slerp(this.q, Math.min(1, 8 * dt)); }

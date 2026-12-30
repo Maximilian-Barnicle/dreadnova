@@ -12,6 +12,7 @@ const all = (i: Intent) => { me.step(i); b.step(); w.step(); }, put = (x = 0, y 
 const nan = () => TOW_PARTS.find(n => { const p = b.parts[n], q = p.q; return ![p.p.x, p.p.y, p.p.z, q.x, q.y, q.z, q.w].every(Number.isFinite) || Math.abs(Math.hypot(q.x, q.y, q.z, q.w) - 1) > .02; }) ?? '';
 const go = (i: Intent, x: number, z: number, near = .4) => { const dx = x - me.p.x, dz = z - me.p.z, l = Math.hypot(dx, dz); if (l > near) { const k = Math.min(1, l / 1.5); i.mx = dx / l * k; i.mz = dz / l * k; i.sprint = l > 3; } };
 if (only !== 'duel') {
+  { const n: number[] = []; for (const h of [0, 3, 3.8, 3.333]) { b.reset(1); b.hush = h; w.events.length = 0; b.wake(); let k = 0; for (let i = 0; i < 300; i++) { all(idle()); k += w.events.filter(e => e.t === 'bosswake').length; w.events.length = 0; } n.push(k); } b.hush = 0; b.reset(1); w.events.length = 0; ok('his name appears when he wakes', n.every(x => x === 1), n.join(' ')); }
   put(); ok('the altar carries you', (() => { for (let i = 0; i < 40; i++) { me.step(idle()); w.step(); } return me.grounded; })(), (me.p.y - MIRROR).toFixed(2));
   const near = (r: number) => b.swarm.ms.filter(m => m.live && m.mind !== 'home' && m.mind !== 'lost' && Math.hypot(m.p.x - me.p.x, m.p.y - me.p.y - 1, m.p.z - me.p.z) < r), home = (i: Intent) => go(i, TEMPLE.x, TEMPLE.z, 1);
   const A: Record<string, (i: Intent, t: number, s: number) => void> = {

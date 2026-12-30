@@ -50,13 +50,14 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 **Keep it light**
 - Before the player can press Play the phone loads about 7 MB, and it has to stay that way. Whatever stands away from the start is a `Part` (list `parts` in `src/main.ts`, class `Later` in `src/later.ts`): it builds itself while the game already runs.
 - Models: the .glb goes to `assets/models/`, then `node tools/models.mjs assets/models public/models NAME` makes the two packed files that the game loads with `model('NAME')` from `src/files.ts` (`_s` = phones). Pictures over 100 KB: `node tools/small.mjs public/tex` makes the phone copy.
+- Sounds: the tools write .json files into `assets/sound/`, which are never sent. `tools/pack_sound.mjs` makes the files that the game loads (the dev server and the build call it by themselves): `assets/sound/NAME.json` becomes `NAME.pk` and comes with `snd.bring('NAME')`, a folder with parts of music becomes one file. A sound is decoded when it is heard for the first time and forgotten when memory gets short (one minute of music = 17 MB on a phone). Test: `node tests/sound.mjs`.
 - `?all` in the address loads everything before the start. Use it for tests that look at places far away.
 - Phone level: at most 60,000 more triangles and 10 more draw calls in any place. No new full-screen effect.
 
 **Stay out of the main builder's files.** They change every day:
 - `src/render/`: `hero`, `body`, `moves`, `keys`, `motion`, `feelings`, `buddy`, `boss`, `undertow`, `intro`, `foes`, `swarm`
 - `src/sim/`: `boss`, `heavy`, `ninekeys`, `undertow`, `coil`, `towkeys`, `player`, `foes`, `swarm`, `level`
-- `public/sound/bank.json` (one big file: put new sounds into new files), `assets/models/*` and `public/models/*` that already exist
+- `assets/sound/bank.json` (one big file: put new sounds into new files), `assets/models/*` and `public/models/*` that already exist
 - `src/main.ts`, `index.html`, `src/style.css`, `src/i18n.ts`, `src/settings.ts`: only the few lines your job needs. Put the real work into new files with one clear class, and call it from `main.ts` in one or two lines.
 
 **Tests for every job**
@@ -169,7 +170,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 - Silence is part of it: music for a few minutes, then only nature for a while.
 - It fades out before a guardian wakes and never plays over the fight music (`src/music.ts`).
 
-**Your files:** `tools/sound/build_music_islands.py`, `public/sound/islands/`, `src/score.ts`.
+**Your files:** `tools/sound/build_music_islands.py`, `assets/sound/islands/`, `src/score.ts`.
 **Test:** `tests/loud.py` (as loud as the calm parts of the fight music, no clipping), and a two minute sound film of a walk from the start to the lake.
 
 ## 7 ⬜ Night, northern lights, nebula nights · `night-sky`
@@ -230,7 +231,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 
 ## 12 ⬜ Longer fight music · `longer-fight-music`
 
-**Wanted:** each part of both fights repeats after about 66 seconds. Make it at least 90, better 120 seconds, with new turns of the same tunes, breaks and build-ups. It must still sound like the same piece.
+**Wanted:** each part of both fights repeats after about 66 seconds. Make it 90 to 100 seconds (not more: two parts lie decoded in the memory of the phone), with new turns of the same tunes, breaks and build-ups. It must still sound like the same piece.
 
-**Your files:** `tools/sound/build_music.py`, `tools/sound/build_music_undertow.py`, `public/sound/colossus/`, `public/sound/undertow/`.
+**Your files:** `tools/sound/build_music.py`, `tools/sound/build_music_undertow.py`, `assets/sound/colossus/`, `assets/sound/undertow/`.
 **Test:** `tests/loud.py`, no gap or click where it repeats, and a sound film of each fight.

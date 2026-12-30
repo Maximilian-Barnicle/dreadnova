@@ -7,7 +7,7 @@ export class Nav {
   private held: boolean[] = []; private way: Way | null = null; private next = 0; private run = 0; private steer = () => {};
   constructor(private box: HTMLElement, private to: Turns, /** false while something waits for a key */ private free: () => boolean) {
     /* a frame around the chosen thing is only for people without a mouse or a finger on it */ const steer = (on: boolean) => box.classList.toggle('steer', on); this.steer = () => steer(true); addEventListener('pointerdown', () => steer(false), true);
-    addEventListener('keydown', e => {
+    addEventListener('keydown', e => { /* this key was just learned for the game */ if (e.defaultPrevented) return;
       if (this.run && (e.code === 'Tab' || e.code.startsWith('Arrow'))) steer(true);
       if (!this.run || !this.free() || e.ctrlKey || e.metaKey || e.altKey) return; const a = document.activeElement, w = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as Record<string, Way>)[e.code];
       if (w) { const side = w === 'left' || w === 'right'; if (side && (isRange(a) || isText(a))) return; e.preventDefault(); this.go(w); } else if (e.code === 'PageUp' || e.code === 'PageDown') { e.preventDefault(); this.to.page(e.code === 'PageUp' ? -1 : 1); }

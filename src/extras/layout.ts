@@ -3,7 +3,7 @@ import { word } from '../menu/words';
 /** Where the touch buttons are: larger or smaller, mirrored for left hands, and moved one by one with a finger. The places in ../style.css stay the starting point. */
 export class Layout {
   private all: HTMLElement[]; private bar: HTMLElement | null = null;
-  constructor(private box: HTMLElement) { this.all = [...box.querySelectorAll<HTMLElement>('button')]; for (const n of ['mirror', 'btnSize', 'btnSee'] as const) on(n, () => this.apply()); addEventListener('resize', () => this.apply()); this.apply(); }
+  constructor(private box: HTMLElement) { this.all = [...box.querySelectorAll<HTMLElement>('button')]; for (const n of ['mirror', 'btnSize', 'btnSee'] as const) on(n, () => this.apply()); addEventListener('resize', () => this.apply()); /* also when they show up for the first time */ const seen = new ResizeObserver(() => this.apply()); for (const b of this.all) seen.observe(b); this.apply(); }
   apply() {
     document.body.classList.toggle('mirror', settings.mirror); this.box.style.opacity = this.bar ? '1' : String(settings.btnSee); const W = innerWidth, H = innerHeight, k = settings.btnSize;
     for (const b of this.all) {

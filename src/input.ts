@@ -7,7 +7,7 @@ export class Input {
   constructor(public canvas: HTMLElement, touch: boolean) {
     this.device = touch ? 'touch' : 'keys';
     const press = (code: string) => { this.down.add(code); for (const a of ACTIONS) if (keysOf(a).includes(code)) this.once.add(a); };
-    addEventListener('keydown', e => { if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; } if (e.code === 'Escape') { if (!document.pointerLockElement) this.onMenu(); return; } if (!this.active) return; if (!e.repeat) press(e.code); this.device = 'keys'; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
+    addEventListener('keydown', e => { if (this.capture) { e.preventDefault(); /* still the press that began it */ if (e.repeat) return; const c = this.capture; this.capture = null; c(e.code); return; } if (e.code === 'Escape') { if (!document.pointerLockElement) this.onMenu(); return; } if (!this.active) return; if (!e.repeat) press(e.code); this.device = 'keys'; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); });
     addEventListener('keyup', e => this.down.delete(e.code)); addEventListener('blur', () => { this.down.clear(); });
     canvas.addEventListener('mousedown', e => { if (!this.active || this.device === 'touch') return; this.device = 'keys'; if (!document.pointerLockElement) { try { (canvas.requestPointerLock() as any)?.catch?.(() => {}); } catch { /* drag still works */ } } press('Mouse' + e.button); });
     addEventListener('mousedown', e => { if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c('Mouse' + e.button); } }, true);

@@ -90,7 +90,7 @@ export class Menu {
 
   // ---- keys
   private keys() { this.list.append(el('h3', '', this.w('keys')), ...ACTIONS.map(a => { const [b, c] = [false, true].map(second => { const k = second ? settings.keys2[a] : settings.keys[a], b = this.button(k ? code(k) : '+', () => this.learn(a, b, second), second ? 'key more' : 'key'); b.setAttribute('aria-label', `${t(a as Key)}${second ? ', ' + this.w('second') : ''}: ${k ? code(k) : '-'}`); return b; }), r = el('div', 'opt', el('div', 'text', el('b', '', t(a as Key))), el('div', 'pair', b, c)); r.dataset.id = 'key_' + a; return r; })); }
-  /** Escape keeps the key; on the second one Delete takes it away */ private learn(a: Action, b: HTMLElement, second = false) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; /* the press that began it is over first */ setTimeout(() => this.h.listen(c => { if (c !== 'Escape') setKey(a, second && (c === 'Delete' || c === 'Backspace') ? '' : c, second); setTimeout(() => { this.listening = false; }); if (this.at) this.again(); })); }
+  /** Escape keeps the key; on the second one Delete takes it away */ private learn(a: Action, b: HTMLElement, second = false) { if (this.listening) return; b.textContent = this.w('pressKey'); b.classList.add('wait'); this.listening = true; this.h.listen(c => { this.listening = false; if (c !== 'Escape') setKey(a, second && (c === 'Delete' || c === 'Backspace') ? '' : c, second); if (this.at) this.again(); }); }
 
   // ---- search
   private found(q: string) {

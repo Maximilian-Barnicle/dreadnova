@@ -1,5 +1,5 @@
 """The battle music of Colossus Nine: writes notes, plays them with recorded orchestra and percussion plus modelled guitars.
-usage: python3 tools/sound/build_music.py <folder with VSCO-2-CE, VCSL and the effect packs>   ->  public/sound/colossus/*.mp3 as json"""
+usage: python3 tools/sound/build_music.py <folder with VSCO-2-CE, VCSL and the effect packs>   ->  assets/sound/colossus/*.mp3 as json"""
 import sys, os, json, base64, subprocess, numpy as np
 from functools import lru_cache
 from concurrent.futures import ProcessPoolExecutor
@@ -175,7 +175,7 @@ def sec_end():
     for k, (t, c) in enumerate([(0, [34, 41, 46]), (BAR / 2, [36, 43, 48]), (BAR, [38, 45, 50, 57])]):
         d = BAR / 2 * .92 if k < 2 else 4.5; stab(T, t, c, d, 1); lead(T, [(0, [65, 67, 69][k], d / S16)], t, 1, tpt=True); [T.add(t, dr(x), g) for x, g in (('kick', .9), ('big', .9), ('crash', .6), ('timp', .6))]; k < 2 and [T.add(t + BAR / 4 + i * S16, dr('tom' + str(i % 3)), .7) for i in range(4)]
     T.add(BAR, dr('gong'), .8); pads(T, BAR, D1, 5, .9); g = Track(3, 7.5); guitars(g, 3, [34, 38, 38], ['-', '-', ' '], .8); T.add(0, g.y[:int(BAR * SR)], .4); T.add(BAR, g.y[int(BAR * SR):], .8); T.y = verb(T.y, 3, .35, 4500); return master(T, .12)
-OUT = 'public/sound/colossus'
+OUT = 'assets/sound/colossus'
 SECT = {'sleep': (sec_sleep, 12), 'wake': (sec_wake, 0), 'a': (sec_a, 40), 'b': (sec_b, 40), 'c': (sec_c, 40), 'end': (sec_end, 0)}
 def make(k):
     f, bars = SECT[k]; y = f(); os.makedirs('/tmp/music', exist_ok=True); L = len(y)

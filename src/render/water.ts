@@ -3,7 +3,7 @@ import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, texture, mi
 import { surface, FALL, MIRROR, RIVER } from '../sim/terrain';
 import { skyColor, SUN } from './sky';
 import { murk, wet, level } from './deep';
-import * as TS from 'three/tsl'; const { If } = TS as any;
+import * as TS from 'three/tsl'; const { If, Discard } = TS as any;
 import type { Tex } from './ground';
 
 /** rings on the water: x, z, start time, strength */
@@ -12,15 +12,16 @@ let ri = 0; export function ring(x: number, z: number, now: number, s: number) {
 export const now = { value: 0 };
 /** the middle of the hero: the water between him and the camera is clear, so that he can be read just below the surface */ export const swimmer = TS.uniform(new THREE.Vector3(0, -999, 0)) as any;
 
-/** every lake and the sea; the attribute `bed` is the height of the ground below */
-export function waterMaterial(t: Tex, clock: any) {
-  const bed = varying(attribute('bed', 'float')) as any, m = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false });
+/** every lake and the sea */
+/** deep: how deep the water is at this point, in metres */
+export function waterMaterial(t: Tex, clock: any, bed: any) {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true } as any);
   m.colorNode = Fn(() => {
-    const p = positionWorld.xz, W = (s: number, vx: number, vz: number) => texture(t.pebble_n, p.mul(s).add(vec2(time.mul(vx), time.mul(vz)))).xy.sub(.5);
+    const under = bed.toVar(); Discard(under.lessThanEqual(0)); const p = positionWorld.xz, W = (s: number, vx: number, vz: number) => texture(t.pebble_n, p.mul(s).add(vec2(time.mul(vx), time.mul(vz)))).xy.sub(.5);
     const away = length(positionWorld.sub(cameraPosition)), calm = smoothstep(900, 60, away).mul(.85).add(.15); const w = W(.031, .009, .006).add(W(.083, -.012, .011)).add(W(.21, .018, -.02).mul(.7)).mul(calm).toVar();
     const falls = smoothstep(34, 4, length(p.sub(vec2(FALL.x, FALL.z + 22))));
     Loop(6, ({ i }: any) => { const r = rings.element(i), age = clock.sub(r.z), q = p.sub(r.xy), l = max(length(q), .01), k = l.sub(age.mul(2.6)), a = exp(k.mul(k).mul(-5)).mul(exp(age.mul(-1.1))).mul(r.w).mul(smoothstep(0, .05, age)); w.addAssign(q.div(l).mul(sin(k.mul(9))).mul(a)); });
-    const v = cameraPosition.sub(positionWorld).normalize(), depth = max(positionWorld.y.sub(bed), 0).toVar();
+    const v = cameraPosition.sub(positionWorld).normalize(), depth = max(under, 0).toVar();
     const nn = vec3(w.x.mul(.19), 1, w.y.mul(.19)).normalize(), r = reflect(v.negate(), nn), f = pow(float(1).sub(max(dot(v, nn), 0)), 4).mul(.9).add(.04);
     const deep = mix(vec3(.16, .52, .50), vec3(.012, .115, .20), smoothstep(.2, 6.5, depth)), sky = skyColor(vec3(r.x, max(r.y, .02), r.z).normalize());
     const spark = pow(max(dot(r, vec3(SUN.x, SUN.y, SUN.z)), 0), 420).mul(14);

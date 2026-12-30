@@ -71,7 +71,7 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 11, 'bloom': 5, 'sawthrow': 10, 'u_rain': 15, 'u_dark': 13, 'doomfire': 10, 'f_land': 9, 'f_leap': 5, 'f_growl': 7, 'f_spot': 6, 'f_die': 5, 'f_home': 5, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
+AIR = {'erupt': 8, 'name': 7, 'hush': 6, 'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 11, 'bloom': 5, 'sawthrow': 10, 'u_rain': 15, 'u_dark': 13, 'doomfire': 10, 'f_land': 9, 'f_leap': 5, 'f_growl': 7, 'f_spot': 6, 'f_die': 5, 'f_home': 5, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
@@ -413,6 +413,23 @@ def _(i):
 def _(i): return room(M((0, drop((510, 523), .5, .6)), (0, gl(84, 1.6, .5)), (0, bub(3, .1, 5, .5))), 1.4, .3, 7000, 300)
 @snd('b_dive', -14, 1, True)
 def _(i): return room(M((0, drop((300, 900, 2300), .75, .5)), (0, bub(26, .7, 8, .6)), (.1, S('swosh-19.flac', .6, gain=.4)), (.55, S('water_splash-04.flac', .5, dur=.5, gain=.4, fade=.4))), 1, .25, 6000, 200)
+
+# ---------- the scenes in which a guardian wakes: the world holds its breath, then the name lands. 0 = the iron giant, 1 = Undertow ----------
+def swell(x, dur, gain=1): n = int(dur * SR); y = rv(x[:n]) if len(x) >= n else np.concatenate([np.zeros((n - len(x), 2)), rv(x)]); y[-240:] *= np.linspace(1, 0, 240)[:, None]; return y * gain
+@snd('hush', -13, 2, True)
+def _(i):
+    if i == 0: return M((0, T(92, 30, 1.1, .6, 5, decay=3)), (0, S('stomp.flac', .55, gain=.5, lp=1600, fade=.3)), (.15, swell(S('gong_scrape_mf.wav', .62, dur=2.8, gain=.8, fade=1.6), 2.8)), (.4, swell(S('cast iron clangs - Marker #14.wav', .42, dur=2.5, gain=.55, hp=200, fade=1.2), 2.5)), (.9, S('metal_interaction2.wav', .42, gain=.22, atk=.35, fade=.4)), (2.0, S('MachinePowerOff.ogg', .8, dur=.9, gain=.22, atk=.5, fade=.05)))
+    return M((0, T(70, 27, 1.4, .6, 5, decay=3)), (0, S('water_splash-01.flac', .30, dur=1.4, gain=.5, lp=1200, fade=1)), (.2, swell(S('gong_2_f.wav', .5, dur=3.5, gain=.75, hp=90, fade=2.4), 3.5)), (.6, swell(whale(196, 2.6, .6, .5, 4), 3.1)), (1.2, S('loop_bubbles_1.ogg', .55, dur=2.4, gain=.32, atk=1.2, fade=.08, trim=False)), (2.4, swell(S('wave_03_cc0-18363__jasinski__alkaibeach.flac', .8, at=1, dur=1.3, gain=.5, fade=1), 1.3)))
+@snd('name', -8, 2, True)
+def _(i):
+    if i == 0: return room(sat(M((0, S('gong_fff.wav', .60, dur=4.2, gain=.75, fade=2.6)), (0, S('cannon_hit_cannon_0.ogg', .55, gain=.8, fade=.8)), (0, S('cast iron clangs - Marker #14.wav', .55, dur=2.2, gain=.7, hp=160, fade=1.4)), (0, S('22 Magnum.wav', .5, dur=.4, gain=.5, hp=900, fade=.3)), (0, T(120, 33, 1.6, 1.0, 6, decay=3)), (.13, S('dull_metal_collision_03_44k_32bit_stereo.wav', .5, dur=1.2, gain=.55, fade=.8)), (.13, T(80, 28, 1.4, .6, 5, decay=3))), 1.7), 2.6, .3, 2600, 90, 5)
+    return room(sat(M((0, S('gong_2_f.wav', .52, dur=4.6, gain=.8, fade=3)), (0, S('water_splash-01.flac', .46, gain=.7, fade=.6)), (0, S('water_splash-05.flac', .7, dur=.6, gain=.5, hp=700, fade=.4)), (0, whale(132, 2.8, .8, -.45, 7, .4)), (0, T(96, 27, 2.0, 1.1, 6, decay=3)), (.1, gl(79, 2.4, .20)), (.16, gl(74, 2.6, .16))), 1.4), 3.0, .35, 3000, 80, 6)
+# the burning mountain, two kilometres away: a dull crack, then it rolls through the valleys. A phone has no bass, so the roll carries grit
+@snd('erupt', -11, 1, True)
+def _(i):
+    roll = lambda o, d, g, lp, sd: (o, N(d, g, lp, 150, 2.6, .18, sd) * (1 + .55 * np.sin(np.arange(int(d * SR)) / SR * (7.1 + sd) + sd) * np.sin(np.arange(int(d * SR)) / SR * 2.3 + sd))[:, None])
+    x = room(sat(M((0, S('explosion_somewhere_far.mp3', .8, gain=.9, lp=3200, fade=1.6)), (.03, S('NenadSimic - Muffled Distant Explosion.wav', .62, dur=4.5, gain=.7, hp=70, fade=3)), (0, S('Chunky Explosion.mp3', .42, gain=.6, lp=2200, hp=120, fade=2)), (.02, T(74, 28, 2.2, .5, 4, decay=2.5)), roll(.25, 5.0, .55, 700, 2), roll(.8, 4.2, .34, 1700, 5), (1.1, S('explosion_somewhere_far.mp3', .55, gain=.5, lp=1600, hp=120, fade=2)), (.7, S('bfh1_rock_falling_08.ogg', .42, gain=.3, lp=2400, fade=.8)), (1.9, S('bfh1_rock_falling_02.ogg', .38, gain=.24, lp=2000, fade=.8))), 1.6), 3.6, .42, 1900, 160, 8)
+    x = eq(x, 480, 8, .5); n = int(8.6 * SR); x = x[:n]; x[-2 * SR:] *= np.linspace(1, 0, 2 * SR)[:, None] ** 1.6; return x
 
 def make(job):
     name, i = job; fn, db, n, stereo, kind, length = R[name]; x = fn(i); x = x - x.mean(0)

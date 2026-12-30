@@ -16,6 +16,10 @@ const run = (t: number, i: Intent, s = false) => { i.mz = -1; i.sprint = s; };
 export const scenes: Record<string, Scene> = {
   idle: { setup: flat, to: 12, every: .5, view: Math.PI * .8 },
   walk: { setup: flat, drive: (t, i) => { i.mz = -.42; }, from: .8, to: 2.0, every: .05 },
+  slow: { setup: flat, drive: (t, i) => { i.mz = -.28; }, from: 1, to: 2.15, every: .05 },
+  jog: { setup: flat, drive: (t, i) => { i.mz = -.40; }, from: 1, to: 1.8, every: .0333 },
+  jog2: { setup: flat, drive: (t, i) => { i.mz = -.62; }, from: 1, to: 1.8, every: .0333 },
+  pushing: { setup: flat, drive: (t, i) => { i.mz = -Math.min(1, t * .4); }, from: .3, to: 2.7, every: .1 },
   run: { setup: flat, drive: (t, i) => run(t, i), from: .8, to: 1.55, every: .0333 },
   sprint: { setup: flat, drive: (t, i) => run(t, i, true), from: .8, to: 1.4, every: .0333 },
   start: { setup: flat, drive: (t, i) => { if (t > .1) run(t, i); }, from: .05, to: .85, every: .0333 },

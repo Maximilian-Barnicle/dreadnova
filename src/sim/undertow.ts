@@ -71,14 +71,14 @@ export class Undertow extends Colossus {
     // she remembers the last ten seconds of you
     if (this.state === 'fight') { this.hist.push({ p: { ...me.p }, yaw: me.yaw, fire: this.fired, k: this.tick }); if (this.hist.length > 640) this.hist.shift(); } this.fired = false;
     const L = this.long; L.eye = add(me.p, v3(0, 1, 0)); L.free = 1; L.rate = 5.5; L.tremble = L.float = 0; L.mark = null; L.hurt = 1 - this.hp / this.max; L.stand();
-    if (this.state === 'sleep') { if (near < 34 && !me.dead && me.suit) this.wake(); if ((this.state as string) === 'sleep') { /* nobody can see her, but the lake shows her standing there, watching */ this.th += .05 * DT; this.place(); this.sink = L.sink = 0; L.rate = 3.4; L.idle(); L.step(); this.solve(); return; } }
+    if (this.state === 'sleep') { if (near < (me.grounded ? 16.5 : 9) && !me.dead && me.suit) this.wake(); /* he has to come up on her stones */ if ((this.state as string) === 'sleep') { this.lurk(near, .24); return; } } if (this.state === 'wake' && this.t < 0) { this.lurk(near, 1.5); return; }
     if (this.state === 'gone') return;
     if (this.active && this.state !== 'dead') { this.away = near > this.arena.r + 34 || me.dead > 0 ? this.away + DT : 0; if (this.away > (me.dead > 0 ? 1.7 : 5)) { this.w.emit({ t: 'bossreset' }); this.reset(); return; } }
     this.poise = Math.min(1, this.poise + .012 * DT); let sink = 0, solid = 0, open = 0, turn = .30, fast = 1.9; const to = Math.atan2(me.p.z - TEMPLE.z, me.p.x - TEMPLE.x), at = (T: number) => Math.abs(this.t - T) < DT / 2 + 1e-6, mid = nrm(v3(TEMPLE.x - this.p.x, 0, TEMPLE.z - this.p.z));
     if (this.state === 'wake') {
       // hands first; then only her eyes look over the water; then the lake tears open
-      const t = this.t; sink = t < 1 ? 1 : t < 2.5 ? .42 : 0; this.radius = RAD; if (t < .1) this.th = to + Math.PI; solid = span(t, 1.0, 1.6) * (1 - span(t, 4.9, 6.2)); L.play(WAKE_T, t); L.free = 0; howl(this, t, 3.62, 5.3); if (at(1.22)) this.splash(L.own(v3(7.4, 0, -5.4)), 3); if (at(1.5)) this.splash(L.own(v3(-7.4, 0, -5.4)), 3); if (at(2.62)) this.splash(this.p, 7, true); if (at(3.25)) L.swallow(.5);
-      { const k = span(t, 2.85, 3) * (1 - span(t, 3.3, 3.5)); if (k) { /* shakes the water off */ L.more('hz', Math.sin(t * 40) * .5 * k); L.more('hy', Math.sin(t * 40 + 1) * .25 * k); L.more('bend', Math.sin(t * 40 - 1) * .5 * k); } } if (at(3.6)) this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); if (t > 6.4) { this.state = 'fight'; this.t = 0; this.wait = .4; }
+      const t = this.t; if (this.hush && at(0)) this.w.emit({ t: 'bosswake' }); sink = t < .5 ? 1 : t < 2.5 ? .42 : 0; this.radius = RAD; if (t < .1) this.th = to + Math.PI; solid = span(t, .42, .7) * (1 - span(t, 4.9, 6.2)); L.play(WAKE_T, t); L.free = 0; howl(this, t, 3.62, 5.3); if (at(.6)) this.splash(L.own(v3(7.2, 0, -5)), 2.2); if (at(1.02)) this.splash(L.own(v3(-7.2, 0, -5)), 2.2); if (at(2.62)) this.splash(this.p, 7, true); if (at(3.25)) L.swallow(.5);
+      { const k = span(t, 2.85, 3) * (1 - span(t, 3.3, 3.5)); if (k) { /* shakes the water off */ L.more('hz', Math.sin(t * 40) * .5 * k); L.more('hy', Math.sin(t * 40 + 1) * .25 * k); L.more('bend', Math.sin(t * 40 - 1) * .5 * k); } } if (at(3.6)) this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); if (t > 6.4) { this.state = 'fight'; this.t = 0; this.wait = this.hush ? 1 : .4; }
     } else if (this.state === 'fight') {
       this.wait -= DT * this.speedUp; for (const k in this.cools) this.cools[k] -= DT; this.radius += (RAD - this.radius) * DT;
       if (this.atk) { this.at += DT * this.speedUp; const c = this.mem as Record<string, any>; c.sink = 0; c.solid = 0; c.turn = c.fast = undefined; this.atk.run(this, this.at, this.at <= DT * this.speedUp + 1e-6); if (this.state === 'fight' && this.atk) { sink = c.sink; solid = c.solid; turn = c.turn ?? turn; fast = c.fast ?? fast; if (this.at > this.atk.dur) { this.clear(); this.endFinal(); this.wait = 1.0 - this.phase * .22; if (this.next) { const n = this.next; this.next = null; this.begin(n); } } } }
@@ -100,6 +100,8 @@ export class Undertow extends Colossus {
     for (const n in this.bodies) { const q = this.parts[n], b = this.bodies[n].b; b.setNextKinematicTranslation(q.p); b.setNextKinematicRotation(q.q); }
   }
   private drift = 0;
+  /** nobody can see her, but the lake shows her: she always stands across from you, watching */
+  private lurk(near: number, v: number) { const L = this.long, me = this.me, e = wrap(Math.atan2(me.p.z - TEMPLE.z, me.p.x - TEMPLE.x) + Math.PI - this.th); this.drift += ((near < 120 ? clamp(e * 1.1, -v, v) : .05) - this.drift) * Math.min(1, 2.5 * DT); this.th += this.drift * DT; this.place(); this.sink = L.sink = 0; L.rate = 3.4; L.idle(); L.step(); this.solve(); }
   /** ready to be looked at: she stands, nothing moves any more */
   ready() { this.sink = this.long.sink = 0; this.place(); this.long.eye = add(this.me.p, v3(0, 1, 0)); this.long.reset(); this.solve(); }
   protected solve() {

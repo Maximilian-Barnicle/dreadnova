@@ -39,11 +39,12 @@ export class Colossus {
     this.swarm = new Swarm(w, me, this); w.boss = this; this.reset(1);
   }
   get active() { return this.state !== 'sleep' && this.state !== 'gone'; }
+  /** asleep, or about to wake but still without a move */ get dozing() { return this.state === 'sleep' || this.state === 'wake' && this.t < 0; }
   get gy() { return surface(this.p.x, this.p.z); }
   /** sin and cos of the facing direction; front is -Z like the player */
   get fwd() { return v3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   reset(rank = this.rank) {
-    this.rank = clamp(rank, 1, 5); this.state = 'sleep'; this.t = 0; this.phase = 0; this.max = this.hp = 9600 * (1 + .30 * (this.rank - 1)); this.kneeMax = 1000 * (1 + .25 * (this.rank - 1)); this.knee = { R: this.kneeMax, L: this.kneeMax }; this.p = v3(ARENA.x, 0, ARENA.z - 10); this.yaw = Math.PI; this.beams = []; this.rings = []; this.marks = []; this.dome = null; this.atk = null; this.cools = {}; this.last = ''; this.away = 0; this.poise = 1; this.next = null; this.endFinal(); this.swarm?.clear();
+    this.rank = clamp(rank, 1, 5); this.state = 'sleep'; this.t = 0; this.phase = 0; this.max = this.hp = 9600 * (1 + .30 * (this.rank - 1)); this.kneeMax = 1000 * (1 + .25 * (this.rank - 1)); this.knee = { R: this.kneeMax, L: this.kneeMax }; this.p = v3(ARENA.x, 0, ARENA.z - 10); this.yaw = this.meet(); this.beams = []; this.rings = []; this.marks = []; this.dome = null; this.atk = null; this.cools = {}; this.last = ''; this.away = 0; this.poise = 1; this.next = null; this.endFinal(); this.swarm?.clear();
     this.pose.open = this.want.open = 0; this.skid = false; this.walk = v3(); this.speed = v3(); this.asleep(); this.solve(); for (const n in this.bodies) { const x = this.bodies[n]; x.c.setEnabled(true); x.b.setTranslation(this.parts[n as PartName].p, true); x.b.setRotation(this.parts[n as PartName].q, true); }
   }
   /** on one knee, one fist on the ground */ private asleep() { this.body.reset(SLEEP, { R: { x: 1.9, z: 2.9, kneel: true }, L: { x: -1.75, z: -1.2 } }, { R: this.fist(3.3, -3.0) }); }
@@ -74,7 +75,10 @@ export class Colossus {
   wound(d: number, at: V3) { if (this.state !== 'fight' && this.state !== 'stagger') return; this.hp -= d; this.hurtT = .12; this.w.emit({ t: 'armor', p: { ...at }, level: 1 }); if (this.body) this.body.flinch(at, nrm(sub(this.parts.torso.p, at)), clamp(d / 260, .12, 1), 'torso', this.parts.torso.p); this.shake(d / 1500); this.phases(); }
   /** takes from the white bar; when it is empty he falls */
   shake(k: number) { if (this.state !== 'fight' || this.final || this.hp <= 0) return; this.poise -= k; if (this.poise <= 0) { this.poise = 1; this.w.emit({ t: 'bossfall' }); this.stagger(Math.random() < .5 ? 'R' : 'L'); } }
-  wake() { if (this.state !== 'sleep') return; this.state = 'wake'; this.t = 0; this.w.emit({ t: 'bosswake' }); }
+  /** seconds of silence between the moment he notices you and his first move, for the scene that shows him; 0 = none */ hush = 0;
+  wake() { if (this.state !== 'sleep') return; this.state = 'wake'; this.t = -this.hush; this.w.emit({ t: this.hush ? 'bosshush' : 'bosswake' }); }
+  /** he turns to where the player will come from, as long as nobody can see it */
+  protected meet() { const me = this.me, q = me.dead > 0 ? me.home : me.p, x = q.x - this.p.x, z = q.z - this.p.z; return Math.atan2(-x, -z); }
   protected stagger(s: 'R' | 'L') { this.state = 'stagger'; this.t = 0; this.mem = { s }; this.clear(); this.swarm.scatter(); }
   protected clear() { this.atk = null; this.beams = []; this.marks = this.marks.filter(m => m.kind === 'rocket'); this.dome = null; this.skid = false; const B = this.body; B.pins = {}; B.plant = {}; B.frozen = false; B.tremble = 0; }
   protected endFinal() { this.final = null; this.suns = []; this.ghosts = []; }
@@ -120,11 +124,11 @@ export class Colossus {
     if (this.state === 'gone') return;
     if (this.active && this.state !== 'dead') { this.away = Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z) > ARENA.r + 30 || me.dead > 0 ? this.away + DT : 0; if (this.away > (me.dead > 0 ? 1.7 : 5)) { this.w.emit({ t: 'bossreset' }); this.reset(); return; } }
     this.poise = Math.min(1, this.poise + .012 * DT); for (const q of this.suns) q.hit = Math.max(0, q.hit - DT * 5); this.want.open = 0; this.walk = v3(); this.sharp = false; this.gaze = 1; B.stand(); B.rate = 5 * Math.sqrt(this.speedUp); B.tremble = 0; B.hurt += (this.phase * .5 - B.hurt) * Math.min(1, DT); B.lame.R = this.knee.R <= 0; B.lame.L = this.knee.L <= 0; this.loose = false; const near = (x: number, t = this.t) => Math.abs(t - x) < DT / 2 + 1e-6;
-    if (this.state === 'sleep') { B.play(WAKE, 0); B.more('h', Math.sin(this.w.time * .8) * .05); B.more('lean', Math.sin(this.w.time * .8 + .5) * .012); this.gaze = 0; }
+    if (this.state === 'sleep' || this.state === 'wake' && this.t < 0) { if (this.state === 'sleep' && this.dist > 95 && Math.abs(wrap(this.meet() - this.yaw)) > .3) { this.yaw = this.meet(); this.asleep(); } B.play(WAKE, 0); B.more('h', Math.sin(this.w.time * .8) * .05); B.more('lean', Math.sin(this.w.time * .8 + .5) * .012); this.gaze = 0; }
     else if (this.state === 'wake') {
-      const t = this.t; B.play(WAKE, t); this.gaze = span(t, 1.6, 2.0) * (1 - span(t, 2.3, 2.5)) + span(t, 4.1, 4.5); this.want.open = span(t, 2.6, 2.8) * (1 - span(t, 3.8, 4.1)); if (t > .4 && t < .8) { B.rate = 13; B.tremble = .8; } if (t > 1 && t < 1.7) B.rate = 9; if (t > 2.5 && t < 3) B.rate = 12; if (t > 2.72 && t < 3.9) { B.tremble = 1 - (t - 2.7) * .6; B.more('hy', Math.sin(t * 8.5) * .3 * (1 - span(t, 3.4, 3.9))); }
+      const t = this.t; if (this.hush && near(0)) this.w.emit({ t: 'bosswake' }); B.play(WAKE, t); if (t > 1.9) this.face(1.3); this.gaze = span(t, 1.6, 2.0) * (1 - span(t, 2.3, 2.5)) + span(t, 4.1, 4.5); this.want.open = span(t, 2.6, 2.8) * (1 - span(t, 3.8, 4.1)); if (t > .4 && t < .8) { B.rate = 13; B.tremble = .8; } if (t > 1 && t < 1.7) B.rate = 9; if (t > 2.5 && t < 3) B.rate = 12; if (t > 2.72 && t < 3.9) { B.tremble = 1 - (t - 2.7) * .6; B.more('hy', Math.sin(t * 8.5) * .3 * (1 - span(t, 3.4, 3.9))); }
       if (near(.5)) { B.jolt(1.6); this.servo(1); } if (near(1.0) || near(1.45)) this.servo(.7); if (t > 1.7) { B.pins = t < 4.2 ? { R: { x: 2.2, z: .6, T: .55, lift: 1.1 }, L: { x: -2.2, z: -.5 } } : {}; } if (t > 1.9) B.plant = {};
-      if (near(2.7)) { this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); this.w.quake(this.p, 30, 4); } if (t > 4.5) { this.state = 'fight'; this.t = 0; this.wait = .5; }
+      if (near(2.7)) { this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); this.w.quake(this.p, 30, 4); } if (t > 4.5) { this.state = 'fight'; this.t = 0; this.wait = this.hush ? 1.2 : .5; }
     } else if (this.state === 'fight') {
       this.wait -= DT * this.speedUp; for (const k in this.cools) this.cools[k] -= DT;
       if (this.atk) { this.at += DT * this.speedUp; this.atk.run(this, this.at, this.at <= DT * this.speedUp + 1e-6); if (this.atk && this.at > this.atk.dur) { this.clear(); this.endFinal(); this.wait = .85 - this.phase * .2; this.circle = Math.random() < .5 ? -1 : 1; if (this.next) { const n = this.next; this.next = null; this.begin(n); } } }

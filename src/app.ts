@@ -13,16 +13,16 @@ const box = { get(k: string) { try { return localStorage.getItem(k) ?? ''; } cat
 /** the browser of an Android phone hands over its own question, and only once */ let ask: any = null; if (/Android/.test(navigator.userAgent)) addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; });
 
 export class App {
-  private tip: HTMLElement | null = null; private newer = false; private looked = -1e9; private readonly mine = program([...document.scripts].map(s => s.src).join(' '));
+  private tip: HTMLElement | null = null; private newer = false; private drawn = false; private looked = -1e9; private readonly mine = program([...document.scripts].map(s => s.src).join(' '));
   constructor(private h: AppHost) {
     addEventListener('appinstalled', () => { ask = null; box.set('dn-tip-app', '1'); if (this.tip) { this.tip = null; h.show(); } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void this.look(); }); if (iOS && !alone()) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 4000)))(() => void this.curtain().catch(() => {}));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void this.look(); });
   }
   private w(k: keyof typeof W) { return W[k][+(this.h.lang() === 'de')]; }
 
   /** What belongs under the buttons of the menu right now. `paused` = he has already played, `new_` = the menu has just opened */
   card(paused: boolean, new_: boolean): HTMLElement | null {
-    void this.look(); if (new_) this.tip = null; if (this.newer) { const e = this.box(this.w('fresh'), this.w('freshWhy'), this.w('load'), () => this.h.reload()); e.classList.add('top'); return e; }
+    void this.look(); if (paused && iOS && !this.drawn && !alone()) { this.drawn = true; void this.curtain().catch(() => {}); } if (new_) this.tip = null; if (this.newer) { const e = this.box(this.w('fresh'), this.w('freshWhy'), this.w('load'), () => this.h.reload()); e.classList.add('top'); return e; }
     if (!this.tip && (!paused || !new_ || box.get('dn-tip-app') || alone() || !(iOS || /Android/.test(navigator.userAgent)))) return null; box.set('dn-tip-app', '1'); return this.tip = this.how();
   }
   private how() { if (ask) return this.box(this.w('tip'), this.w('why'), this.w('add'), () => { const a = ask; ask = null; void a.prompt(); }); return this.box(this.w('tip'), this.w('why') + ' ' + this.w(iOS ? 'ios' : 'android')); }
@@ -37,12 +37,12 @@ export class App {
     try { const r = await fetch(location.pathname, { cache: 'no-cache' }); if (!r.ok) return; const p = program(await r.text()); if (p && !this.mine.endsWith(p)) { this.newer = true; this.h.show(); } } catch { /* no network: then there is nothing new either */ }
   }
 
-  /** An iPhone shows a white page while a game from the home screen starts, unless it finds a picture in exactly the size of its screen. It is drawn here, so no phone has to load it */
+  /** An iPhone shows a white page while a game from the home screen starts, unless it finds a picture in exactly the size of its screen. It is drawn here, so no phone has to load it, and only in the first pause, because memory is short while everything loads */
   private async curtain() {
     const d = devicePixelRatio, a = Math.min(screen.width, screen.height) * d, b = Math.max(screen.width, screen.height) * d, icon = new Image(); icon.src = 'icons/512.png'; await icon.decode(); await document.fonts.load('900 80px "Big Shoulders"');
     for (const [w, h, o] of [[a, b, 'portrait'], [b, a, 'landscape']] as const) {
       const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = w; c.height = h; x.fillStyle = '#14252b'; x.fillRect(0, 0, w, h); const s = Math.round(a * .34), y = h / 2 - s * .68; x.save(); x.beginPath(); x.roundRect((w - s) / 2, y, s, s, s * .22); x.clip(); x.drawImage(icon, (w - s) / 2, y, s, s); x.restore(); x.fillStyle = '#f3ead8'; x.textAlign = 'center'; x.font = `900 ${Math.round(a * .15)}px "Big Shoulders",Impact,sans-serif`; x.fillText('DREADNOVA', w / 2, y + s + a * .19);
-      const l = document.createElement('link'); l.rel = 'apple-touch-startup-image'; l.media = `(orientation: ${o})`; l.href = c.toDataURL('image/png'); document.head.append(l);
+      const l = document.createElement('link'); l.rel = 'apple-touch-startup-image'; l.media = `(orientation: ${o})`; l.href = c.toDataURL('image/png'); document.head.append(l); /* gives the memory back at once */ c.width = c.height = 0;
     }
   }
 }

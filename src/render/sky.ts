@@ -29,9 +29,9 @@ const SM = () => mix(vec3(.225, .165, .125), vec3(.050, .125, .145), cold), GL =
 const moody = (d: any) => { const c = skyColor(d).toVar(), l = dot(c, vec3(.25, .6, .15)), sunK = pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 5), smog = exp(max(d.y, 0).mul(-4.2)).mul(.92); const dark = mix(mix(vec3(l), c, .45).mul(mix(vec3(.40, .37, .37), vec3(.22, .36, .40), cold)), SM().add(GL().mul(sunK.mul(.75))), smog); return mix(c, dark, drama); };
 
 /** Clouds that drift: thin ones high up in the sky, and the shadows of all of them on the land. `noise` = any picture with soft patches in its small copies */
-const drift = uniform(0), patches = (n: THREE.Texture, p: any) => { const w = time.mul(.0011), a = texture(n, p.add(vec2(w, w.mul(.35)))).level(4.2).g, b = texture(n, p.mul(2.3).add(vec2(w.mul(1.7), w.mul(-.4)))).level(3.4).g; return a.mul(.66).add(b.mul(.34)); };
-/** 1 in the sun, less in the shadow of a cloud */ export const shadeOfClouds = (n: THREE.Texture) => Fn(() => { const p = positionWorld.xz.sub(vec2(SUN.x, SUN.z).mul(positionWorld.y.sub(900).div(SUN.y))); return mix(float(1), smoothstep(.335, .275, patches(n, p.mul(.00021))).mul(.62).add(.38), drift.min(1)); })();
-const veil = (n: THREE.Texture, d: any) => { const p = d.xz.div(max(d.y, .02).add(.10)), k = patches(n, p.mul(.055)); return smoothstep(.29, .37, k).mul(smoothstep(.03, .22, d.y)).mul(.42).mul(drift); };
+const drift = uniform(0), patches = (n: THREE.Texture, p: any) => { const w = time.mul(.0011), a = texture(n, p.add(vec2(w, w.mul(.35)))).level(4.4).g, b = texture(n, p.mul(2.3).add(vec2(w.mul(1.7), w.mul(-.4)))).level(4).g; return a.mul(.66).add(b.mul(.34)); };
+/** 1 in the sun, less in the shadow of a cloud */ export const shadeOfClouds = (n: THREE.Texture) => Fn(() => { const p = positionWorld.xz.sub(vec2(SUN.x, SUN.z).mul(positionWorld.y.sub(900).div(SUN.y))); return mix(float(1), smoothstep(.216, .172, patches(n, p.mul(.00021))).mul(.54).add(.46), drift.min(1)); })();
+const veil = (n: THREE.Texture, d: any) => { const p = d.xz.div(max(d.y, .02).add(.10)), k = patches(n, p.mul(.055)); return smoothstep(.165, .235, k).mul(smoothstep(.03, .22, d.y)).mul(.36).mul(drift); };
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer, /** for the drifting clouds, if there are any */ noise: THREE.Texture | null = null) {
   drift.value = settings.clouds;
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });

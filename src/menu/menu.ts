@@ -1,6 +1,6 @@
 import './menu.css';
 import { IDS, PAGES, REMARKS, LEVELS, ACTIONS, option, settings, put, undo, changed, mine, setLevel, setKey, resetKeys, isTouch, keysChanged, waiting, heavy, phone, line, paste, on, type Id, type Page, type QualityName, type Slide, type Action } from '../options';
-import { t, type Key } from '../i18n';
+import { shown } from '../render/grade'; import { t, type Key } from '../i18n';
 import { word, type Word } from './words';
 import { Nav } from './nav';
 
@@ -12,13 +12,13 @@ export interface Host {
 }
 type Where = Page | 'overview'; type Kid = Node | string | null | false | undefined;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Kid[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k): k is Node | string => !!k)); return e; };
-const code = (c: string) => c.replace(/^Key|^Digit/, '').replace(/^Mouse(\d)/, (_, n) => 'Mouse ' + (+n + 1)).replace(/^Arrow/, ''), PICTURE: Page[] = ['speed', 'world', 'light', 'picture'];
+const code = (c: string) => c.replace(/^Key|^Digit/, '').replace(/^Mouse(\d)/, (_, n) => 'Mouse ' + (+n + 1)).replace(/^Arrow/, ''), PICTURE: Page[] = ['speed', 'world', 'light', 'water', 'camera', 'picture'];
 
 /** The settings: a first page with the quick choice, a page for every group, search, copy and paste. All of it is made from the table in ../options.ts. */
 export class Menu {
   readonly nav: Nav; private at: Where | null = null; private asked = ''; private list!: HTMLElement; private bar!: HTMLElement; private peek = 0; private listening = false; /** what the last measuring or pasting said */ private news = '';
   constructor(private h: Host) {
-    this.nav = new Nav(h.panel, { back: () => this.back(), page: n => this.turn(n), start: () => h.resume() }, () => !this.listening);
+    for (const n of ['bright', 'punch'] as const) on(n, () => this.live?.()); this.nav = new Nav(h.panel, { back: () => this.back(), page: n => this.turn(n), start: () => h.resume() }, () => !this.listening);
     on('lang', () => this.at && this.open(this.at)); on('*', () => { if (!this.at) return; this.wait(); this.touched(); this.list.querySelector('.which')?.replaceWith(this.which()); });
   }
   private w(k: Word, x?: string | number, y?: string) { return word(settings.lang, k).replace('%', String(x ?? '%')).replace('$', y ?? '$'); }
@@ -69,6 +69,9 @@ export class Menu {
   }
 
   // ---- one option
+  /** the test picture: a sign that is almost black, one in the middle, one that is almost white */
+  private signs() { const box = el('div', 'signs'), draw = () => { box.style.background = grey(.02); box.replaceChildren(...[.055, .42, .90].map((x, i) => { const e = el('i'); e.style.background = i === 2 ? '#fff' : ''; const s = el('b'); s.style.background = grey(x); e.append(s); return e; })); }, grey = (x: number) => { const v = Math.round(shown(x) * 255); return `rgb(${v},${v},${v})`; }; draw(); this.live = draw; return box; }
+  /** draws the test picture again */ private live: (() => void) | null = null;
   private row(id: Id): HTMLElement {
     const o = option(id), name = this.two(o.name), what = el('small', 'say', this.two(o.say)), text = el('div', 'text', el('b', '', name), o.reload && el('span', 'later', this.w('restart')), what), r = el('div', 'opt', text); r.dataset.id = id;
     const mark = () => { text.querySelector('.undo')?.remove(); if (id === 'lang' || !changed(id)) return; const u = this.button('', () => { undo(id); this.again(); }, 'undo'); u.setAttribute('aria-label', this.w('undo', name)); u.title = this.w('undo', name); what.before(u); };
@@ -77,7 +80,7 @@ export class Menu {
       const b = this.button('', () => { put(id, !settings[id] as never); b.setAttribute('aria-checked', String(settings[id])); say(); mark(); }, 'switch'), say = () => { b.textContent = t(settings[id] ? 'on' : 'off'); }; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(settings[id])); b.setAttribute('aria-label', name); say(); r.append(b);
     } else if (o.kind === 'pick') {
       const g = el('div', 'pick'), n = Object.keys(o.of).length; r.classList.toggle('three', n === 3); r.classList.toggle('many', n > 3); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', name); for (const [v, n] of Object.entries(o.of) as [string, readonly [string, string]][]) { const b = this.button(this.two(n), () => { put(id, v as never); if (this.at) this.again(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(settings[id] === v)); g.append(b); } r.append(g);
-    } else r.append(this.slider(id, o, name, r, mark));
+    } else r.append(this.slider(id, o, name, r, mark)); if (id === 'bright') r.append(this.signs());
     mark(); return r;
   }
   private slider(id: Id, o: Slide, name: string, r: HTMLElement, mark: () => void) {

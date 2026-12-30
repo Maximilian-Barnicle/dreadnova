@@ -35,21 +35,22 @@ export class Sound {
   /** fetches a file of sounds; nothing in it is decoded yet */
   bring(n: string): Promise<void> { let p = this.files.get(n); if (!p) { p = pack(`sound/${n}.pk`).then(P => { for (const k in P.list) this.raw.set(k, { ...P.list[k], from: n, p: P }); }); this.files.set(n, p); p.catch(() => this.files.delete(n)); } return p; }
   /** the sounds of the first minute are decoded at once, all others when they are heard for the first time */
-  async load() { await this.bring('near'); for (const [n, s] of this.raw) if (s.from === 'near') await this.get(n); }
+  async load() { await this.bring('near'); await this.set(['near']); }
+  /** decodes whole files, all sounds side by side */ private set(files: string[]) { return Promise.all([...this.raw].filter(([, s]) => files.includes(s.from)).map(([n]) => this.get(n))); }
   /** all other files, one after the other, while the game already runs */
   async rest() { for (const n of ['near', 'world', 'nuvok', 'both', 'nine', 'tow']) await this.bring(n).catch(() => { /* asked for again when it is needed */ }); for (const w in SETS) await this.music?.bring?.(w).catch(() => {}); }
-  /** for films: everything, decoded */ async all() { this.room = Infinity; await this.rest(); for (const n of this.raw.keys()) await this.get(n); for (const w in SETS) await this.music!.all(w); }
+  /** for films: everything, decoded */ async all() { this.room = Infinity; await this.rest(); await Promise.all([...this.raw.keys()].map(n => this.get(n))); for (const w in SETS) await this.music!.all(w); }
   /** decodes one sound */
   get(n: string): Promise<void> {
     const s = this.raw.get(n), was = this.coming.get(n); if (was || !s || this.buf.has(n)) return was ?? Promise.resolve();
-    const p = (async () => { try { const L: AudioBuffer[] = []; for (const [a, l] of s.at) L.push(await this.c!.decodeAudioData(s.p.of(a, l))); this.buf.set(n, L); this.size += weight(L); this.used.set(n, ++this.tick); this.trim(n); } catch (e) { console.warn('sound', n, e); /* a broken one stays silent */ this.raw.delete(n); } this.coming.delete(n); })(); this.coming.set(n, p); return p;
+    const p = (async () => { try { const L = await Promise.all(s.at.map(([a, l]) => this.c!.decodeAudioData(s.p.of(a, l)))); this.buf.set(n, L); this.size += weight(L); this.used.set(n, ++this.tick); this.trim(n); } catch (e) { console.warn('sound', n, e); /* a broken one stays silent */ this.raw.delete(n); } this.coming.delete(n); })(); this.coming.set(n, p); return p;
   }
   private trim(but: string) {
     if (this.size <= this.room) return; const stay = ['near', ...SETS[this.stage] ?? []], L = [...this.buf.keys()].filter(n => n !== but && !this.beds.has(n) && !stay.includes(this.raw.get(n)!.from)).sort((a, b) => this.used.get(a)! - this.used.get(b)!);
     for (const n of L) { this.size -= weight(this.buf.get(n)!); this.buf.delete(n); if (this.size <= this.room) return; }
   }
   /** a guardian is near ('' = nobody): all of his sounds are decoded before the fight */
-  async near(who: string) { if (this.stage === who) return; this.stage = who; if (!who) return; try { for (const f of SETS[who]) await this.bring(f); for (const [n, s] of this.raw) if (SETS[who].includes(s.from)) { if (this.stage !== who) return; await this.get(n); } } catch { /* no connection: once more in a moment */ setTimeout(() => { if (this.stage === who) this.stage = ''; }, 3000); } }
+  async near(who: string) { if (this.stage === who) return; this.stage = who; if (!who) return; try { for (const f of SETS[who]) await this.bring(f); if (this.stage === who) await this.set(SETS[who]); } catch { /* no connection: once more in a moment */ setTimeout(() => { if (this.stage === who) this.stage = ''; }, 3000); } }
   volume() { if (this.c) { this.out.gain.value = settings.volume; this.mouth.gain.value = VOICE * settings.voices; } }
   // ---- spoken lines: one file for each language, made by tools/voice
   private tongue = ''; private book: Pack | null = null; private said = new Map<string, AudioBuffer>(); private open: { s: AudioBufferSourceNode; v: GainNode }[] = []; private turn = 0;

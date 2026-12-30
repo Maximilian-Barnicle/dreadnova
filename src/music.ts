@@ -7,7 +7,7 @@ const PART: Record<Mood, Part | ''> = { off: '', sleep: 'sleep', wake: 'wake', p
 type Piece = { b: AudioBuffer; l: number; bar: number }; type Pieces = Partial<Record<Part, Piece>>;
 /** seconds from waking up to the first beat of the fight */ const WAKE = 4.5;
 export class Music {
-  mood: Mood = 'off'; private part: Part | '' = ''; private buf: Pieces = {}; private who = ''; private files = new Map<string, Promise<Pack>>(); private coming = new Set<string>(); /** films only */ private full: Record<string, Pieces> = {}; private now: { s: AudioBufferSourceNode; g: GainNode; t: number; bar: number; end: number } | null = null; private bus: GainNode;
+  mood: Mood = 'off'; private part: Part | '' = ''; private buf: Pieces = {}; private who = ''; private files = new Map<string, Promise<Pack>>(); private coming = new Map<string, Promise<Piece>>(); /** films only */ private full: Record<string, Pieces> = {}; private now: { s: AudioBufferSourceNode; g: GainNode; t: number; bar: number; end: number } | null = null; private bus: GainNode;
   constructor(private c: BaseAudioContext, to: AudioNode, private snd: Sound) { this.bus = c.createGain(); this.bus.gain.value = 1; this.bus.connect(to); }
   /** fetches the music of a guardian; nothing is decoded yet */
   bring(who: string): Promise<Pack> { let p = this.files.get(who); if (!p) { p = pack(`sound/${who}.pk`); this.files.set(who, p); p.catch(() => this.files.delete(who)); } return p; }
@@ -19,7 +19,7 @@ export class Music {
   /** decodes a part and what may follow it, and forgets the rest */
   private async ready(p: Part) {
     const who = this.who, want = [p, ...NEXT[p]]; if (this.full[who]) return; for (const k of ALL) if (!want.includes(k)) delete this.buf[k];
-    try { const P = await this.bring(who); for (const k of want) { const id = who + k; if (this.who !== who || this.buf[k] || this.coming.has(id)) continue; this.coming.add(id); try { const x = await this.piece(P, k); if (this.who === who && this.mood !== 'off') { this.buf[k] = x; if (PART[this.mood] === k) this.again(); } } finally { this.coming.delete(id); } } } catch (e) { console.warn('music', who, e); }
+    try { const P = await this.bring(who); for (const k of want) { if (this.who !== who) return; if (this.buf[k]) continue; const id = who + k; let x = this.coming.get(id); if (!x) { this.coming.set(id, x = this.piece(P, k)); const over = () => this.coming.delete(id); x.then(over, over); } const y = await x; if (this.who === who && this.mood !== 'off' && !this.buf[k]) { this.buf[k] = y; if (PART[this.mood] === k) this.again(); } } } catch (e) { console.warn('music', who, e); }
   }
   private stop(at: number, fade: number) { const n = this.now; if (!n) return; n.g.gain.cancelScheduledValues(at); n.g.gain.setValueAtTime(GAIN[this.part as Part] ?? 1, at); n.g.gain.linearRampToValueAtTime(0, at + fade); try { n.s.stop(at + fade + .05); } catch { /* already over */ } this.now = null; }
   set(mood: Mood) {

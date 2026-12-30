@@ -2,7 +2,7 @@
 import sys,os,json
 import numpy as np
 from PIL import Image,ImageFilter
-Z,P,B=sys.argv[1:4]; T=P+'/tex'; os.makedirs(T,exist_ok=True); os.makedirs(P+'/models',exist_ok=True)
+Z,P,B=sys.argv[1:4]; T=P+'/tex'; os.makedirs(T,exist_ok=True); GLB=P+'/../assets/models'; os.makedirs(GLB,exist_ok=True)
 def tex(src,name,size,q=82,sat=None,gain=None):
     im=Image.open(src).convert('RGB').resize((size,size),Image.LANCZOS)
     if sat is not None or gain:
@@ -42,5 +42,5 @@ print('sun uv',x/w,1-y/h,'max',lum.max(),'median',np.median(lum[:h//2]))
 M=4.0; top=np.clip(k[:h//2+16]/M,0,1)**(1/2.4)
 Image.fromarray((top*255+.5).astype('uint8')).save(f'{T}/sky.webp',quality=90,method=6)
 json.dump(dict(sunU=x/w,sunV=1-y/h,max=M,gamma=2.4,rows=h//2+16,h=h),open(T+'/sky.json','w'))
-for m in('pistol','boulder_01','coast_rocks_05','coastal_cliff_02'): open(f'{P}/models/{m}.glb','wb').write(open(f'{B}/{m}.glb','rb').read())
-open(f'{P}/models/hero.glb','wb').write(open(B+'/../hero.glb','rb').read())
+for m in('pistol','boulder_01','coast_rocks_05','coastal_cliff_02'): open(f'{GLB}/{m}.glb','wb').write(open(f'{B}/{m}.glb','rb').read())
+open(f'{GLB}/hero.glb','wb').write(open(B+'/../hero.glb','rb').read())

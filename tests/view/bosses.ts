@@ -1,6 +1,5 @@
 /** Shows a guardian alone, driven by the real fight code, as a sheet of pictures: PAGE=bosses node tests/anim.mjs outdir scene, for Undertow PAGE=bosses WHO=tow. Not part of the game. */
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { World, DT, v3, V3 } from '../../src/sim/world';
 import { Player } from '../../src/sim/player';
 import { readMap, surface, ARENA } from '../../src/sim/terrain';
@@ -8,6 +7,7 @@ import { Colossus } from '../../src/sim/boss';
 import { BossView } from '../../src/render/boss';
 import { Fx } from '../../src/render/fx';
 import { grade } from '../../src/render/grade';
+import { bytes, model } from '../../src/files';
 import { scenes as nineScenes, type BossScene } from './bossscenes';
 import { towScenes } from './towscenes';
 import { Undertow } from '../../src/sim/undertow';
@@ -18,9 +18,9 @@ const isTow = new URLSearchParams(location.search).get('who') === 'tow', scenes:
 
 let W = 300, H = 300; const canvas = document.getElementById('c') as HTMLCanvasElement;
 const r = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: true }); await r.init(); r.setPixelRatio(1); r.setSize(W, H, false); r.shadowMap.enabled = true; grade(r);
-const GL = new GLTFLoader(), TL = new THREE.TextureLoader(), tex = async (u: string, srgb = false, rep = true) => { const x = await TL.loadAsync(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; if (rep) x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 4; return x; };
-const T: Record<string, THREE.Texture> = {}; const [cg] = await Promise.all([GL.loadAsync(isTow ? '/models/undertow.glb' : '/models/colossus.glb'), tex('/tex/rock_c.webp', true).then(x => { T.rock_c = x; }), tex('/tex/pebble_n.webp').then(x => { T.pebble_n = x; }), ...(isTow ? [] : ['nine_d', 'nine_n']).map(async n => { T[n] = await tex(`/tex/${n}_s.webp`); T[n].flipY = false; }), ...['puff', 'fire', 'splash'].map(async n => { T[n] = await tex(`/tex/${n}.webp`, false, false); })]);
-await readMap(await (await fetch('/world/map.json')).text());
+const TL = new THREE.TextureLoader(), tex = async (u: string, srgb = false, rep = true) => { const x = await TL.loadAsync(u); if (srgb) x.colorSpace = THREE.SRGBColorSpace; if (rep) x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 4; return x; };
+const T: Record<string, THREE.Texture> = {}; const [cg] = await Promise.all([model(isTow ? 'undertow' : 'colossus'), tex('/tex/rock_c.webp', true).then(x => { T.rock_c = x; }), tex('/tex/pebble_n.webp').then(x => { T.pebble_n = x; }), ...(isTow ? [] : ['nine_d', 'nine_n']).map(async n => { T[n] = await tex(`/tex/${n}_s.webp`); T[n].flipY = false; }), ...['puff', 'fire', 'splash'].map(async n => { T[n] = await tex(`/tex/${n}.webp`, false, false); })]);
+readMap(await bytes('world/map.dn'));
 const world = await World.create(), scene = new THREE.Scene(); scene.background = new THREE.Color(.42, .50, .60);
 const sun = new THREE.DirectionalLight(0xfff0d8, 4.4), rim = new THREE.DirectionalLight(0x88bbff, 1.8); scene.add(sun, sun.target, rim, rim.target, new THREE.HemisphereLight(0xcfe4ff, 0x6a5c4c, 2.6)); sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); { const c = sun.shadow.camera; c.left = c.bottom = -22; c.right = c.top = 22; c.near = 1; c.far = 120; sun.shadow.bias = -.001; sun.shadow.normalBias = .06; }
 { const e = new THREE.Scene(); e.background = new THREE.Color(.55, .65, .8); const pm = new THREE.PMREMGenerator(r); scene.environment = (await (pm as any).fromSceneAsync?.(e) ?? pm.fromScene(e)).texture; scene.environmentIntensity = .8; }

@@ -76,7 +76,8 @@ export class Colossus {
   /** takes from the white bar; when it is empty he falls */
   shake(k: number) { if (this.state !== 'fight' || this.final || this.hp <= 0) return; this.poise -= k; if (this.poise <= 0) { this.poise = 1; this.w.emit({ t: 'bossfall' }); this.stagger(Math.random() < .5 ? 'R' : 'L'); } }
   /** seconds of silence between the moment he notices you and his first move, for the scene that shows him; 0 = none */ hush = 0;
-  wake() { if (this.state !== 'sleep') return; this.state = 'wake'; this.t = -this.hush; this.awake = !this.hush; this.w.emit({ t: this.hush ? 'bosshush' : 'bosswake' }); }
+  /** his body is not there yet: he sleeps on, whatever happens */ deaf = false;
+  wake() { if (this.state !== 'sleep' || this.deaf) return; this.state = 'wake'; this.t = -this.hush; this.awake = !this.hush; this.w.emit({ t: this.hush ? 'bosshush' : 'bosswake' }); }
   /** the silence before the waking is over */ awake = true;
   /** he turns to where the player will come from, as long as nobody can see it */
   protected meet() { const me = this.me, q = me.dead > 0 ? me.home : me.p, x = q.x - this.p.x, z = q.z - this.p.z; return Math.atan2(-x, -z); }

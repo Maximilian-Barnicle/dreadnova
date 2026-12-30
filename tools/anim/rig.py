@@ -4,7 +4,7 @@ import numpy as np
 from mocap import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HERO = os.path.join(HERE, '../../public/models/hero.glb')
+HERO = os.path.join(HERE, '../../assets/models/hero.glb')
 BONES = 'pelvis spine_01 spine_02 spine_03 neck_01 Head clavicle_l upperarm_l lowerarm_l hand_l clavicle_r upperarm_r lowerarm_r hand_r thigh_l calf_l foot_l ball_l thigh_r calf_r foot_r ball_r'.split()
 B = {n: i for i, n in enumerate(BONES)}
 MIRROR = [B[n[:-2] + {'_l': '_r', '_r': '_l'}[n[-2:]]] if n[-2:] in ('_l', '_r') else B[n] for n in BONES]

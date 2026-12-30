@@ -1,0 +1,3 @@
+// node tools/small.mjs public/tex: half-size pictures for phones, name_s.webp (needs sharp in the folder it runs from)
+import sharp from 'sharp'; import fs from 'node:fs';
+const dir = process.argv[2]; for (const n of ['boss_d', 'boss_n', 'fire', 'puff', 'splash']) { const i = sharp(`${dir}/${n}.webp`), m = await i.metadata(), f = `${dir}/${n}_s.webp`; await i.resize(m.width / 2, m.height / 2, { kernel: 'lanczos3' }).webp({ quality: 84, effort: 6 }).toFile(f); console.log(n, m.width, '->', m.width / 2, (fs.statSync(`${dir}/${n}.webp`).size / 1e3).toFixed(0), '->', (fs.statSync(f).size / 1e3).toFixed(0), 'KB'); }

@@ -13,7 +13,7 @@ export const drama = uniform(0);
 export const nova = uniform(.12); export const NOVA = new THREE.Vector3(.52, .36, -.69).normalize(); const nr = new THREE.Vector3(0, 1, 0).cross(NOVA).normalize(), nu = NOVA.clone().cross(nr);
 const star = (d: any) => { const x = dot(d, vec3(nr.x, nr.y, nr.z)), y = dot(d, vec3(nu.x, nu.y, nu.z)), f = smoothstep(.5, .8, dot(d, vec3(NOVA.x, NOVA.y, NOVA.z))), r = vec2(x, y).length().div(nova.mul(.055).add(.0065)).toVar(), beat = time.mul(.7).sin().mul(.06).add(1); const core = smoothstep(1, .45, r), halo = exp(r.mul(-.55)).mul(.55), ray = (p: any, q: any) => exp(p.abs().mul(-190)).mul(exp(q.abs().mul(float(-26).div(nova.mul(3).add(1))))).mul(.8); return mix(vec3(.55, .35, 1.25), vec3(.75, 1.05, 1.9), halo).mul(halo.mul(beat)).add(vec3(2.6, 2.5, 3.1).mul(core)).add(vec3(.8, .75, 1.5).mul(ray(x, y).add(ray(y, x)))).mul(f); };
 let tex: THREE.Texture;
-export async function loadSky(load: (u: string) => Promise<THREE.Texture>) { tex = await load('tex/sky.webp'); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; }
+export async function loadSky(load: () => Promise<THREE.Texture>) { tex = await load(); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; }
 
 /** colour of the sky in a direction, decoded from the packed photograph */
 export const skyColor = Fn(([d]: any[]) => {

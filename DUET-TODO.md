@@ -7,7 +7,7 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 
 | # | Job | Branch | Status |
 |---|---|---|---|
-| 1 | Voices, Nuvok's sounds, subtitles | `voice-lines` | 🔄 |
+| 1 | Voices, Nuvok's sounds, subtitles | `voice-lines` | ✅ |
 | 2 | Big settings: graphics, picture, sound, controls, access, speed test | `settings-plus` | ⬜ |
 | 3 | Automatic checks for every pull request | `checks` | ⬜ |
 | 4 | Play it like an app on the phone | `phone-app` | ⬜ |
@@ -20,7 +20,7 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | 11 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
 | 12 | Longer fight music | `longer-fight-music` | ⬜ |
 
-**The main builder is working on:** loading time, the opening of the story that teaches every move, scenes and movement of the guardians, wild enemies.
+**The main builder is working on:** right now the movement of the hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, the camera in `main.ts`), please leave those alone. After that loading time, the opening of the story that teaches every move, scenes of the guardians, wild enemies.
 
 ## How it works
 

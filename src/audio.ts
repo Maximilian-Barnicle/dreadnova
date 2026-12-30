@@ -82,7 +82,7 @@ export class Sound {
   land(v: number) { const k = Math.min(1, v / 22); this.play('land', { g: .5 + k * .7 }); if (v > 10) this.play('landhard', { g: .4 + k * .7, wet: .2 }); if (this.suited && v > 5) this.play('stepsuit', { g: 1.3, r: .8 }); }
   suited = false;
   step(kind: 'snow' | 'wet' | 'rock' | 'grass', speed = 6) { const g = .62 + Math.min(.6, speed * .045); this.play('step' + kind, { g, pan: Math.random() * .2 - .1, wet: .05 }); if (this.suited) this.play('stepsuit', { g: g * .8, wet: .02 }); }
-  kick(h: boolean) { this.play('flip', { g: .7 }); if (h) this.play('kick', { bus: 'weapon', duck: 2 }); } wings(open: boolean) { this.play(open ? 'wingsout' : 'wingsin', { wet: .2 }); } whoosh(on: boolean) { this.play('flip', { g: .85, r: on ? 1.05 : .95 }); } view(on: boolean) { this.play('switch', { bus: 'ui', r: on ? 1.05 : .92 }); }
+  kick(h: boolean) { h ? this.play('kick', { bus: 'weapon', duck: 2 }) : this.play('flip', { g: .7 }); } wings(open: boolean) { this.play(open ? 'wingsout' : 'wingsin', { wet: .2 }); } whoosh(on: boolean) { this.play('flip', { g: .85, r: on ? 1.05 : .95 }); } view(on: boolean) { this.play('switch', { bus: 'ui', r: on ? 1.05 : .92 }); }
   overheat() { this.play('overheat', { bus: 'weapon', wet: .15 }); } dry() { this.play('dry', { bus: 'weapon', wet: 0 }); } splash(v: number, p?: P3) { this.play('splash', { p, g: Math.min(1.4, .4 + v * .08) }); }
   thud(v: number, p?: P3) { if (v > 1.7) this.play('slam', { p, big: true, bus: 'boss', wet: .35, g: Math.min(1.25, .6 + v * .28), duck: 5 }); this.play('step', { p, big: true, bus: 'boss', wet: .22, g: Math.min(1.3, .55 + v * .45), duck: v > .8 ? 2.5 : 1 }); }
   roar(p?: P3) { this.play('roar', { p, big: true, bus: 'boss', wet: .5, g: 1.2, duck: 9 }); }

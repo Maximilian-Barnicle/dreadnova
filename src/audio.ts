@@ -4,6 +4,7 @@ import { Music } from './music';
  *  direction, distance, echo, five buses and a limiter. The same code renders film sound offline (`at` = film time). */
 type P3 = { x: number; y: number; z: number }; type Bus = 'weapon' | 'boss' | 'world' | 'ui';
 type Opt = { g?: number; r?: number; p?: P3 | null; pan?: number; bus?: Bus; wet?: number; at?: number; dur?: number; duck?: number; i?: number; lp?: number; big?: boolean; dry?: boolean };
+/** spoken lines against everything else */ const VOICE = 1.5;
 /** dB between the buses */
 const LEVEL: Record<Bus, number> = { weapon: .27, boss: .52, world: .5, ui: .5 }, NEAR = ['shot', 'shot3', 'step', 'stepgrass', 'steprock', 'jump', 'land', 'wind', 'ui', 'hitworld', 'hitmark', 'b_far', 'b_drop', 'flip', 'switch', 'guardon', 'block', 'parry', 'guardbreak', 'throwback', 'plunge', 'emerge'];
 const BOSS = /^(slam|servo|roar|beam|beamcharge|beamstart|nova|novacharge|warn|swing|machine|collapse|salvo|swarm|mpop|saw\w+|magnet|bloom|bell|doom\w*|sunout|fall|bigboom|rocket|crit|armor|ping)$/, HERS = /^(u_\w+|swarm|fall|crit|armor)$/;
@@ -13,7 +14,7 @@ export const TUNE = [0, 7, 3, 5, 2, 10, 8, 12];
 const HER: Record<string, [string, object]> = { towroar: ['u_roar', { g: 1.15, wet: .5, duck: 9 }], song: ['u_song', { wet: .5, duck: 4 }], rain: ['u_rain', { duck: 5 }], blade: ['u_blade', { duck: 2 }], burst: ['u_burst', { duck: 4 }], drop: ['u_drop', {}], rise: ['u_song', { r: .5, g: .8, duck: 3 }], shard: ['u_shard', { g: .8, wet: .15 }], pearl: ['u_pearl', { g: 1.2, wet: .4, duck: 9 }], mirror: ['u_mirror', { duck: 6 }], dark: ['u_dark', { g: .8 }], wallrise: ['u_wall', { duck: 6 }], skyrise: ['u_skyrise', { bus: 'boss', big: false, p: undefined, duck: 14 }], skyfall: ['u_skyfall', { p: undefined, big: false, g: 1.2, duck: 18 }], skybreak: ['u_skybreak', { p: undefined, big: false, g: 1.1, duck: 12 }], gold: ['u_gold', { p: undefined, big: false, g: .8 }], towdie: ['u_die', { g: 1.1, wet: .5, duck: 10 }] };
 export class Sound {
   c: BaseAudioContext | null = null; out!: GainNode; at: number | null = null; music: Music | null = null;
-  private bus = {} as Record<Bus, GainNode>; private mus!: GainNode; private wetB!: GainNode; private lid!: BiquadFilterNode; private lidM!: BiquadFilterNode; private down = false; /** under water: how deep, how near the next bubbles are */ sink = 0; ventAt = 99; private valley!: GainNode; private hall!: GainNode; private buf = new Map<string, AudioBuffer[]>(); private raw: Record<string, { l: number; d: string[] }> | null = null; private last = new Map<string, number>(); private beds = new Map<string, { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode }>(); private ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; private busy = new Set<string>(); private birdT = 3;
+  private bus = {} as Record<Bus, GainNode>; private mus!: GainNode; private mouth!: GainNode; private back: GainNode[] = []; private wetB!: GainNode; private lid!: BiquadFilterNode; private lidM!: BiquadFilterNode; private down = false; /** under water: how deep, how near the next bubbles are */ sink = 0; ventAt = 99; private valley!: GainNode; private hall!: GainNode; private buf = new Map<string, AudioBuffer[]>(); private raw: Record<string, { l: number; d: string[] }> | null = null; private last = new Map<string, number>(); private beds = new Map<string, { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode }>(); private ear = { x: 0, y: 0, z: 0, rx: 1, rz: 0 }; private busy = new Set<string>(); private birdT = 3;
   get now() { return this.at ?? this.c!.currentTime; }
   start() {
     if (this.c) { (this.c as AudioContext).resume(); return; } try { this.c = new AudioContext(['low', 'phone'].includes(settings.quality) ? { sampleRate: 32000, latencyHint: 'interactive' } : { latencyHint: 'interactive' }); } catch { return; } this.build(); this.load();
@@ -22,20 +23,38 @@ export class Sound {
   build(c = this.c!) {
     this.c = c; const G = (v: number, to?: AudioNode) => { const g = c.createGain(); g.gain.value = v; to && g.connect(to); return g; };
     this.out = G(settings.volume, c.destination); const clip = c.createWaveShaper(), cv = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 1.5, a = Math.abs(x); cv[i] = Math.sign(x) * (a < .7 ? a : .7 + .18 * Math.tanh((a - .7) / .18)); } clip.curve = cv; clip.connect(this.out);
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14; lim.connect(G(1 / 1.5, clip)); const mix = G(.42, lim), sea = this.lid = c.createBiquadFilter(), high = this.lidM = c.createBiquadFilter(); for (const f of [sea, high]) { f.type = 'lowpass'; f.frequency.value = 21000; f.Q.value = .3; f.connect(mix); }
-    for (const b in LEVEL) this.bus[b as Bus] = G(LEVEL[b as Bus], b === 'ui' ? mix : sea); this.mus = G(1, high); this.wetB = G(.5, mix); this.valley = G(1); this.hall = G(1);
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14; lim.connect(G(1 / 1.5, clip)); const mix = G(.42, lim), sea = this.lid = c.createBiquadFilter(), high = this.lidM = c.createBiquadFilter(); for (const f of [sea, high]) { f.type = 'lowpass'; f.frequency.value = 21000; f.Q.value = .3; const g = G(1, mix); this.back.push(g); f.connect(g); }
+    for (const b in LEVEL) this.bus[b as Bus] = G(LEVEL[b as Bus], b === 'ui' ? mix : sea); this.mus = G(1, high); this.wetB = G(.5, mix); this.mouth = G(VOICE * settings.voices, mix); this.valley = G(1); this.hall = G(1);
     // two echoes: open valley (single far reflections, then a dark tail) and the iron yard of the boss
     const ir = (len: number, taps: [number, number][], tail: number, dark: number, dec: number) => { const n = Math.round(len * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate); let z = 11; for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0; for (let i = 0; i < n; i++) { z = (z * 48271) % 2147483647; const t = i / n; l += (z / 1073741823 - 1 - l) * dark * (1 - t * .7); d[i] = l * tail * Math.min(1, i / (c.sampleRate * .03)) * Math.exp(-dec * t); } for (const [t, v] of taps) { const o = Math.round((t + ch * .011) * c.sampleRate), w = Math.round(.03 * c.sampleRate); let m = 0; for (let i = 0; i < w && o + i < n; i++) { z = (z * 48271) % 2147483647; m += (z / 1073741823 - 1 - m) * .3; d[o + i] += m * v * (1 - i / w); } } } const r = c.createConvolver(); r.normalize = true; r.buffer = b; return r; };
     this.valley.connect(ir(3.2, [[.19, .8], [.43, .5], [.78, .34], [1.3, .2]], .5, .22, 5)).connect(G(.5, mix)); this.hall.connect(ir(1.7, [[.03, .7], [.071, .55], [.12, .4]], .9, .5, 5)).connect(G(.55, mix)); this.music = new Music(c, this.mus, this);
   }
-  async load() { if (this.raw) return; const r = await fetch('sound/bank.json'); this.raw = await r.json(); for (const n of NEAR) await this.get(n); for (const n in this.raw) if (!BOSS.test(n) && !HERS.test(n)) await this.get(n); }
+  async load() { if (this.raw) return; const r = await fetch('sound/bank.json'); this.raw = await r.json(); try { Object.assign(this.raw!, await (await fetch('sound/voice/nuvok.json')).json()); } catch { /* he is only quieter then */ } for (const n of NEAR) await this.get(n); for (const n in this.raw) if (!BOSS.test(n) && !HERS.test(n)) await this.get(n); }
   /** decodes one sound; boss sounds are decoded when the player comes near the arena */
   async get(n: string) {
     if (this.buf.has(n) || this.busy.has(n) || !this.raw?.[n]) return; this.busy.add(n); const L: AudioBuffer[] = [];
     for (const d of this.raw[n].d) { const s = atob(d), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); L.push(await this.c!.decodeAudioData(a.buffer)); } this.buf.set(n, L); this.busy.delete(n);
   }
   async bossReady(who = 'colossus') { const want = who === 'undertow' ? HERS : BOSS; if (this.raw) for (const n in this.raw) if (want.test(n) && !this.buf.has(n)) await this.get(n); }
-  volume() { if (this.c) this.out.gain.value = settings.volume; }
+  volume() { if (this.c) { this.out.gain.value = settings.volume; this.mouth.gain.value = VOICE * settings.voices; } }
+  // ---- spoken lines: one file for each language, made by tools/voice
+  private tongue = ''; private book: Record<string, { s: number; d: string }> | null = null; private said = new Map<string, AudioBuffer>(); private open: { s: AudioBufferSourceNode; v: GainNode }[] = []; private turn = 0;
+  /** loads the lines of one language */
+  async speak(lang: string) { if (this.tongue === lang) return; this.tongue = lang; this.book = null; this.said.clear(); this.asked.clear(); try { const j = await (await fetch(`sound/voice/${lang}.json`)).json(); if (this.tongue === lang) this.book = j; } catch { this.tongue = ''; /* the game works without voices too, the subtitles stay */ } }
+  /** how many seconds a line takes, 0 when it is not there */ lasts(id: string) { return this.book?.[id]?.s ?? 0; }
+  /** true when the line is decoded, or being decoded */ knows(id: string) { return this.said.has(id) || this.asked.has(id); } private asked = new Set<string>();
+  /** decodes a line, so that it can start at once */
+  async learn(id: string) { const b = this.book, l = b?.[id]; if (!l || !this.c || this.said.has(id)) return; this.asked.add(id); const s = atob(l.d), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); const x = await this.c.decodeAudioData(a.buffer); if (this.book === b) this.said.set(id, x); }
+  /** a line, from a place in the world or (without p) from the hero. Everything else steps back while somebody speaks. */
+  voice(id: string, o: { p?: P3 | null; who?: string } = {}) {
+    const c = this.c, l = this.book?.[id]; if (!c || !l || !settings.voices) return; const b = this.said.get(id); if (!b) { const n = this.turn; this.learn(id).then(() => { if (n === this.turn && this.said.has(id)) this.voice(id, o); }, () => { /* a broken line stays silent */ }); return; }
+    const t = this.now, ghost = o.who === 'ghost'; let g = ghost ? .62 : o.who === 'human' ? .8 : 1, pan = 0, far = 0; if (o.p) { const dx = o.p.x - this.ear.x, dz = o.p.z - this.ear.z, d = Math.hypot(dx, o.p.y - this.ear.y, dz); pan = d > .5 ? (dx * this.ear.rx + dz * this.ear.rz) / d * .5 * Math.min(1, d / 8) : 0; far = Math.min(1, d / 120); /* a story has to be heard: far voices get softer, never lost */ g *= 1 - .45 * far; }
+    const s = c.createBufferSource(), v = c.createGain(), q = c.createStereoPanner(); s.buffer = b; v.gain.value = g; q.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(v).connect(q); q.connect(this.mouth); if (o.p) { const w = c.createGain(); w.gain.value = (.16 + .3 * far) * settings.voices; q.connect(w); w.connect(this.inHall ? this.hall : this.valley); }
+    s.start(t); const e = { s, v }; this.open.push(e); s.onended = () => { this.open = this.open.filter(x => x !== e); };
+    if (!ghost) this.back.forEach((f, i) => { const m = f.gain; m.cancelScheduledValues(t); m.setTargetAtTime(i ? .45 : .62, t, .06); m.setTargetAtTime(1, t + l.s, .3); });
+  }
+  /** whoever is speaking stops */
+  hush(fade = .12) { this.turn++; if (!this.c) return; const t = this.now; for (const { s, v } of this.open) { v.gain.setTargetAtTime(0, t, fade / 3); try { s.stop(t + fade * 2); } catch { /* already over */ } } this.open = []; for (const f of this.back) { f.gain.cancelScheduledValues(t); f.gain.setTargetAtTime(1, t, .2); } }
   listen(p: P3, yaw: number) { Object.assign(this.ear, { x: p.x, y: p.y, z: p.z, rx: Math.cos(yaw), rz: -Math.sin(yaw) }); }
   play(name: string, o: Opt = {}) {
     const c = this.c; if (!c) return; const B = this.buf.get(name); if (!B) { this.get(name); return; }

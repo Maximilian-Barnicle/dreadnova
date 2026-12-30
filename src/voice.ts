@@ -41,7 +41,7 @@ export class Talk {
   /** a long line is shown sentence by sentence, each while it is being said */ private rest: { p: string; at: number }[] = [];
   private show(who: string, text: string, s: number) { const e = this.say$, P = text.length > 90 ? text.match(/[^.!?]+[.!?]+\s*/g) ?? [text] : [text]; let n = 0; this.subT = s; this.rest = P.map(p => { const at = s - (s - .5) * n / text.length; n += p.length; return { p: p.trim(), at }; }); text = this.rest.shift()!.p; if (!settings.subs) return; e.className = 'on ' + who; e.firstElementChild!.textContent = who === 'eight' ? t('who_eight') : t(NAMES[who]); e.lastElementChild!.textContent = text; }
   /** drops everything that is waiting or being said */
-  stop() { this.queue = []; this.cur = null; this.subT = 0; this.rest = []; this.count = ''; this.snd.hush(); }
+  stop(/** Nuvok's sounds too */ all = false) { if (all) this.nuT = 0; this.queue = []; this.cur = null; this.subT = 0; this.rest = []; this.count = ''; this.snd.hush(); }
 
   /** the feelings of Nuvok: plays nothing itself, only writes what is heard. `d` = which note of his melody, `feels` = what his body shows */
   nuvok(mood: string, d = 0, feels = '') {

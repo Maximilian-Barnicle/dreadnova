@@ -90,6 +90,6 @@ export class Talk {
     if (S.feels === 'fear' && !boss.active && !this.cur) this.feel('scared', 45);
     this.idle = me.speed < .3 && me.grounded && !boss.active && S.suit ? this.idle + dt : 0; if (this.idle > 16) { this.idle = -30; this.feel('bored', 60); }
     if ((this.subT -= dt) < 0 || !settings.subs) this.say$.classList.remove('on'); if ((this.nuT -= dt) < 0 || !settings.subs) this.nu$.classList.remove('on');
-    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(/* never over a big title */ this.name$.classList.contains('on') ? .58 : .26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
+    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(/* never over a big title */ this.name$.classList.contains('on') ? (innerWidth < innerHeight ? .54 : .68) : .26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
   }
 }

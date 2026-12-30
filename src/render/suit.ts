@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
-const { Fn, vec3, float, positionGeometry, Discard, normalView, mx_noise_float, mx_noise_vec3, smoothstep, time, fract, floor, sin, length, mix, uniform, dot, positionViewDirection, pow, max } = T as any;
+const { attribute, varying, Fn, vec3, float, positionGeometry, Discard, normalView, mx_noise_float, mx_noise_vec3, smoothstep, time, fract, floor, sin, length, mix, uniform, dot, positionViewDirection, pow, max } = T as any;
 /** 0 calm … 1 stirred up: rises when the hero does something wild, so the metal ripples */
 export const stir = uniform(0);
 /** 0 plain clothes … 1 the whole suit: the metal spreads from the chest over the body */
@@ -31,16 +31,16 @@ export const suitGlow = uniform(1);
 /** 0 face free … 1 helmet closed. The metal flows up from the collar and hardens into plates. */
 export const helmet = uniform(0);
 const LO = 1.50, HI = 1.90;
-/** armour of our own design in dark plasma steel; grow: only as much of it exists as the liquid metal has already formed */
-function plate(base: number[], rough: number, grow: boolean, glow = 0) {
+/** every piece of armour: colour, roughness, metal, how much it glows, 1 = part of the helmet */
+export const PLATES: Record<string, number[]> = { armor: [.052, .060, .074, .40, .88, 0, 0], armor2: [.30, .33, .38, .34, .88, 0, 0], glow: [.1, .5, .7, .4, 0, 2.0, 0], helm: [.052, .060, .074, .38, .88, 0, 1], helm2: [.30, .33, .38, .34, .88, 0, 1], helmglow: [.1, .5, .7, .4, 0, 2.2, 1], visor: [.006, .02, .05, .08, .55, 0, 1] };
+/** armour of our own design in dark plasma steel. Of the helmet only as much exists as the liquid metal has already formed */
+function plates() {
+  const P = varying(attribute('plate', 'vec4'), 'vPlate') as any, K = varying(attribute('kind', 'vec3'), 'vKind') as any, cap = K.z, glow = K.y;
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, wear = mx_noise_float(p.mul(vec3(26, 26, 9))).mul(.5).add(mx_noise_float(p.mul(90)).mul(.25));
-  m.metalnessNode = float(glow ? 0 : .88); m.roughnessNode = float(rough).add(wear.mul(.16)); const edge = p.y.sub(mix(float(LO), float(HI), helmet)).add(mx_noise_float(p.mul(16).add(time.mul(.8))).mul(.05)), liquid = grow ? smoothstep(-.07, -.005, edge) : float(0);
-  m.colorNode = Fn(() => { Discard(spread().greaterThan(-.06)); if (grow) Discard(edge.greaterThan(0)); const c = vec3(...(base as [number, number, number])).mul(wear.mul(.30).add(1)); return mix(c, vec3(.05, .25, .75), liquid); })();
-  const pulse = sin(time.mul(1.6).sub(p.y.mul(5))).mul(.12).add(.88); m.emissiveNode = glow ? vec3(.22, .95, 1.6).mul(glow).mul(suitGlow).mul(pulse).mul(stir.mul(.8).add(1)) : vec3(.10, .75, 1.6).mul(liquid).mul(grow ? 1.2 : 0); return m;
+  m.metalnessNode = K.x; m.roughnessNode = P.w.add(wear.mul(.16)); const edge = p.y.sub(mix(float(LO), float(HI), helmet)).add(mx_noise_float(p.mul(16).add(time.mul(.8))).mul(.05)), liquid = smoothstep(-.07, -.005, edge).mul(cap);
+  m.colorNode = Fn(() => { Discard(spread().greaterThan(-.06)); Discard(edge.greaterThan(0).and(cap.greaterThan(.5))); return mix(P.xyz.mul(wear.mul(.30).add(1)), vec3(.05, .25, .75), liquid); })();
+  const pulse = sin(time.mul(1.6).sub(p.y.mul(5))).mul(.12).add(.88); m.emissiveNode = mix(vec3(.10, .75, 1.6).mul(liquid).mul(1.2), vec3(.22, .95, 1.6).mul(glow).mul(suitGlow).mul(pulse).mul(stir.mul(.8).add(1)), glow.greaterThan(.01).select(1, 0)); return m;
 }
 /** the buddy's own heart, seen through the ring in the chest */
 function core() { const m = new THREE.MeshStandardNodeMaterial({ roughness: .1, metalness: .2 }), n = mx_noise_float(positionGeometry.mul(34).add(vec3(0, time.mul(.5), time.mul(.3)))); m.colorNode = Fn(() => { Discard(spread().greaterThan(-.06)); return vec3(.02, .10, .35); })(); m.emissiveNode = mix(vec3(.03, .22, .9), vec3(.55, 1.7, 2.4), smoothstep(-.25, .45, n)).mul(suitGlow).mul(stir.mul(1.2).add(1)); return m; }
-export function suitParts(): Record<string, THREE.Material> {
-  const visor = plate([.006, .02, .05], .08, true); visor.metalnessNode = float(.55);
-  return { suit: suitMaterial(), armor: plate([.052, .060, .074], .40, false), armor2: plate([.30, .33, .38], .34, false), glow: plate([.1, .5, .7], .4, false, 2.0), core: core(), helm: plate([.052, .060, .074], .38, true), helm2: plate([.30, .33, .38], .34, true), helmglow: plate([.1, .5, .7], .4, true, 2.2), visor };
-}
+export function suitParts(): Record<string, THREE.Material> { return { suit: suitMaterial(), plates: plates(), core: core() }; }

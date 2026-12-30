@@ -20,7 +20,7 @@ export class Opening {
   begin() { this.on = true; this.t = -1; worn.value = 0; for (const d of this.drops) { d.m.visible = true; d.m.position.copy(d.home); d.mine = -1; } }
   end() { this.on = false; this.t = -1; worn.value = 1; this.buddy.hold = null; this.buddy.pour = false; this.light.intensity = 0; for (const d of this.drops) d.m.visible = false; }
   /** 0..1 how far the suit has formed; true when the scene has just finished */
-  update(dt: number, me: Player, pos: THREE.Vector3): boolean {
+  update(dt: number, me: Player, pos: THREE.Vector3, /** where the camera looks */ view: number): boolean {
     if (!this.on) return false; const T = this.clock += dt, far = Math.hypot(pos.x - this.at.x, pos.z - this.at.z), chest = V().set(pos.x, pos.y + 1.25, pos.z), h = Math.min(dt, 1 / 30);
     this.light.intensity = 26 + 8 * Math.sin(T * 2.2); const rest = V().copy(this.at).add(V().set(0, 1.55 + .12 * Math.sin(T * 1.4), 0));
     if (this.t < 0) { this.buddy.hold = rest; if ((this.said -= dt) < 0) { this.said = far < 40 ? 4.5 : 9; this.say(far < 40 ? 'call' : 'far', far); } if (far < 5.2 && me.grounded) { this.t = 0; this.say('curious', 0); } }
@@ -37,7 +37,7 @@ export class Opening {
     // drops hover over the ground, join whoever walks by, and melt back into the buddy in the end
     let c = 0; for (const [i, d] of this.drops.entries()) {
       const p = d.m.position, w = .10 + .025 * Math.sin(T * 3 + i * 2); if (d.mine < 0 && p.distanceTo(chest) < 4.2) { d.mine = this.n++; this.say('drop', this.n); }
-      const a = T * 1.7 + d.mine * 2.4, go = d.mine < 0 ? d.home.clone().add(V().set(0, Math.sin(T * 1.6 + i) * .12, 0)) : this.t > 1 ? this.buddy.root.position : /* they play ahead of him and at his sides, never between him and the camera */ chest.clone().add(V().set(-Math.sin(me.yaw + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16), .1 + .45 * Math.sin(a * .7 + d.mine), -Math.cos(me.yaw + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16)));
+      const a = T * 1.7 + d.mine * 2.4, go = d.mine < 0 ? d.home.clone().add(V().set(0, Math.sin(T * 1.6 + i) * .12, 0)) : this.t > 1 ? this.buddy.root.position : /* they play behind him and at his sides as the camera sees him, never in front of him */ chest.clone().add(V().set(-Math.sin(view + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16), .1 + .45 * Math.sin(a * .7 + d.mine), -Math.cos(view + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16)));
       d.v.addScaledVector(V().copy(go).sub(p), (d.mine < 0 ? 12 : 46) * h).multiplyScalar(Math.exp(-(d.mine < 0 ? 3 : 7) * h)); p.addScaledVector(d.v, h); const sp = Math.min(1.2, d.v.length() * .07); d.m.scale.set(w / (1 + sp * .4), w / (1 + sp * .4), w * (1 + sp)); if (sp > .05) d.m.lookAt(p.x + d.v.x, p.y + d.v.y, p.z + d.v.z); if (this.t > 1.4 && p.distanceTo(this.buddy.root.position) < .35) d.m.visible = false; if (d.m.visible) c++;
     } void c; return false;
   }

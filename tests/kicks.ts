@@ -13,7 +13,8 @@ flat(); let far = barrel(0, 2.4, .8); r = run(.8, (t, i) => { i.kick = press(t, 
 flat(); r = run(1.4, (t, i) => { i.kick = press(t, .1) || press(t, .3); }); ok('the second tap is a spin', r.kinds + '' === 'round,spin', r.kinds + '');
 flat(); r = run(2.4, (t, i) => { i.kick = press(t, .1) || press(t, 1.3); }); ok('two slow taps are two round kicks', r.kinds + '' === 'round,round', r.kinds + '');
 flat(); far = barrel(1, -1.5); r = run(1.4, (t, i) => { i.kick = press(t, .1) || press(t, .3); }); ok('the spin hits behind him, too', r.hits.some(h => h.kind === 'spin') && far() > 1.5, JSON.stringify(r.hits) + ' ' + f(far()));
-flat(false); r = run(1.4, (t, i) => { i.kick = press(t, .1) || press(t, .3); }); ok('without the suit no spin', r.kinds + '' === 'round,round', r.kinds + '');
+flat(false); r = run(1.4, (t, i) => { i.kick = press(t, .1) || press(t, .3); }); ok('without the suit the second one comes from the other side', r.kinds + '' === 'round,round', r.kinds + '');
+flat(false); r = run(2.4, (t, i) => { i.kick = press(t, .1) || press(t, .4) || press(t, .7); }); ok('without the suit the third one is the spin', r.kinds + '' === 'round,round,spin', r.kinds + '');
 flat(); r = run(1.6, (t, i) => { i.mz = -1; i.kick = press(t, .5); }); ok('out of the run he flies', r.kinds + '' === 'fly' && r.top > .4 && r.fast > 9 && r.fast < 10, r.kinds + ' top ' + f(r.top) + ' fast ' + f(r.fast));
 flat(); far = barrel(2, 7.5, .3); r = run(1.6, (t, i) => { i.mz = -1; i.kick = press(t, .5); }); ok('and hits the barrel in front of him', r.hits.length === 1 && r.hits[0].kind === 'fly' && far() > 3, JSON.stringify(r.hits) + ' ' + f(far()));
 flat(); far = barrel(3, 7.5, 0); r = run(2, (t, i) => { i.mz = -1; i.kick = press(t, .5); i.jump = r2(t); i.jumpHeld = true; }); function r2(t: number) { return t > .5 && (me as any).coyote > 0 && !me.grounded; } ok('jumps off it', r.moves.includes('jump') && r.top > 2.2, r.moves + ' top ' + f(r.top));

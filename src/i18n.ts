@@ -12,7 +12,7 @@ const T = {
   tipKeys: ['Space jump, C slide, X dive, G somersault, V switches to first person.', 'Leertaste springen, C rutschen, X Hechtsprung, G Salto, V wechselt in die Ich-Perspektive.'],
   m_board: ['Nuvok board', 'Nuvok-Board'], m_hop: ['Hop', 'Sprung'], m_bigwave: ['Big air', 'Hochsprung'], m_boardspin: ['Board spin', 'Board-Drehung'],
   m_spinkick: ['Spin kick', 'Drehkick'], m_flykick: ['Flying kick', 'Sprungkick'], m_stomp: ['Stomp', 'Stampfer'],
-  tipKick: ['Kick twice for a spin. Try it while you run, and high in the air.', 'Tritt zweimal für einen Drehkick. Versuch es auch im Lauf und hoch in der Luft.'],
+  tipKick: ['Keep kicking: a spin ends it. Try it while you run, and high in the air.', 'Tritt weiter: Zum Schluss kommt ein Drehkick. Versuch es auch im Lauf und hoch in der Luft.'],
   tipRide: ['Press kick: Nuvok becomes a board.', 'Drück Treten: Nuvok wird zum Board.'], tipRideTouch: ['Tap KICK: Nuvok becomes a board.', 'Tippe TRITT: Nuvok wird zum Board.'],
   tipBoard: ['Hold crouch for tight curves, then jump: big air.', 'Ducken für enge Kurven, dann springen: extra hoch.'], tipBoardTouch: ['Hold SLIDE for tight curves, then JUMP: big air.', 'DUCKEN für enge Kurven, dann SPRUNG: extra hoch.'],
   m_glide: ['Nuvok wings', 'Nuvok-Flügel'], tipGlide: ['Crouch dives for speed, hold jump to climb.', 'Ducken stürzt, Springen halten steigt.'],

@@ -32,6 +32,7 @@ export class WorldMap {
     this.device(matchMedia('(pointer: coarse)').matches ? 'touch' : [...navigator.getGamepads?.() ?? []].some(p => p?.connected) ? 'pad' : 'keys');
   }
   close() { if (!this.on || this.shut) return; this.h.click(); this.shut = true; this.seen.save(); this.box.classList.remove('there'); }
+  /** closed at once, without the metal flowing over it */ drop() { this.on = this.shut = false; this.box.hidden = true; this.box.classList.remove('there'); this.h.closed(); }
   /** back to where he stands */ home() { const p = this.h.hero(); this.to = { x: p.x, z: p.z, span: Math.min(this.to.span, 2600) }; this.vx = this.vz = 0; } /** the whole world at once */ private whole() { this.to = { x: -OX + WIDE / 2, z: -OZ + WIDE / 2, span: Math.max(WIDE * 1.02, WIDE * 1.02 / (innerWidth / innerHeight)) }; }
   private flip() { this.h.click(); this.compass.toggle(); this.feet(); }
   private device(d: 'keys' | 'pad' | 'touch') { this.hint.textContent = d === 'touch' ? '' : this.w(d); }
@@ -39,7 +40,7 @@ export class WorldMap {
   /** every sign on the map */
   private fill() {
     const L = this.L = [], put = (cls: string, svg: string, x: number, z: number, text = '', more: object = {}) => { const e = el('div', cls); if (svg) e.innerHTML = svg; if (text) e.append(el('span', '', text)); (L as any[]).push({ e, x, z, ...more }); }, de = +(this.h.lang() === 'de'), had = this.h.reached();
-    for (const [x, z, far, ...n] of NAMES) if (this.seen.near(x, z, 450)) put('name', '', x, z, n[de], { far, near: 1700 }); this.h.checkpoints.forEach((c, i) => { if (had.has(i)) put('been', SVG.dot, c[0], c[1], '', { far: 6500 }); }); for (const f of this.h.foes()) put('foe' + (f.beaten ? ' beaten' : ''), SVG.foe, f.x, f.z, f.name, { words: 4800 }); const g = this.h.goal(); if (g) put('aim', SVG.aim, g.x, g.z); const p = this.h.hero(); put('me', SVG.me, p.x, p.z, '', { turn: true });
+    for (const [x, z, far, ...n] of NAMES) if (this.seen.near(x, z, 450)) put('name', '', x, z, n[de], { far, near: 1700 }); this.h.checkpoints.forEach((c, i) => { if (had.has(i)) put('been', SVG.dot, c[0], c[1], '', { far: 6500 }); }); const g = this.h.goal(); for (const f of this.h.foes()) put('foe' + (f.beaten ? ' beaten' : '') + (g && Math.hypot(g.x - f.x, g.z - f.z) < 80 ? ' aimed' : ''), SVG.foe, f.x, f.z, f.name, { words: 4800 }); if (g) put('aim', SVG.aim, g.x, g.z); const p = this.h.hero(); put('me', SVG.me, p.x, p.z, '', { turn: true });
     this.signs.replaceChildren(...this.L.map(l => l.e)); this.bar.replaceChildren(el('i'), el('b')); this.feet(); this.box.setAttribute('aria-label', this.w('map') + ', ' + this.share()); this.bar.title = this.share();
   }
   private share() { return this.w('seen').replace('%', String(Math.max(1, Math.round(this.seen.count / (128 * 128) * 100)))); }
@@ -54,7 +55,7 @@ export class WorldMap {
   frame(dt: number) {
     this.controls(dt); if (!this.fingers.size && (Math.abs(this.vx) + Math.abs(this.vz)) > this.span * .02) { this.shift(this.vx * dt, this.vz * dt); const f = Math.exp(-dt * 5); this.vx *= f; this.vz *= f; }
     const e = 1 - Math.exp(-dt * 9), t = this.to; this.x += (t.x - this.x) * e; this.z += (t.z - this.z) * e; this.span *= Math.pow(t.span / this.span, e);
-    if (this.plate.ready || this.shut) this.k = Math.max(0, Math.min(1, this.k + (this.shut ? -dt / .28 : dt / .5))); if (this.k >= .75 && !this.shut) this.box.classList.add('there'); /* a button that closed the map must not reach the game */ if (this.shut && this.k <= 0 && (!this.held || (this.late += dt) > .6)) { this.on = this.shut = false; this.box.hidden = true; this.h.closed(); return false; }
+    if (this.plate.ready || this.shut) this.k = Math.max(0, Math.min(1, this.k + (this.shut ? -dt / .28 : dt / .5))); if (this.k >= .75 && !this.shut) this.box.classList.add('there'); /* a button that closed the map must not reach the game */ if (this.shut && this.k <= 0 && (!this.held || (this.late += dt) > .6)) { this.drop(); return false; }
     this.place(); this.draw(dt); return true;
   }
   private draw(dt: number) { const P = this.plate; if (!P.ready) return; P.update(this.seen); P.mid.value.set(this.x, this.z); P.span.value = this.span; P.wide.value = innerWidth / innerHeight; P.time.value += dt; P.open.value = 1 - (1 - this.k) ** 3; P.rim.value = Math.min(.034, 15 / innerHeight + .004); P.draw(this.h.renderer); }

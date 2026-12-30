@@ -1,9 +1,11 @@
 // real touch events on the built game: stick, jump, swipe up on jump (flip), view switch, fire, plus a fake controller
-import { chromium } from 'playwright-core';
+// PICTURES=folder keeps a picture of the game for everything that fails
+import { chromium } from 'playwright-core'; import fs from 'node:fs';
 const base = process.env.BASE ?? 'http://localhost:5199/index.html';
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-let bad = 0; const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (!v) bad++; };
-const open = async (o, q) => { const c = await b.newContext(o), p = await c.newPage(); p.on('pageerror', e => { ok('no page error', false, e.message); }); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console', m.text().slice(0, 200)); }); await p.addInitScript(q => { localStorage.setItem('mt-settings', JSON.stringify({ quality: q })); }, q); await p.goto(base + '?webgl&all'); await p.waitForFunction('window.ready', null, { timeout: 60000 }); await p.evaluate('G.clothe()'); return p; };
+const pics = process.env.PICTURES, pages = [], shots = []; if (pics) fs.mkdirSync(pics, { recursive: true });
+let bad = 0; const ok = (n, v, x = '') => { console.log(v ? 'ok  ' : 'FAIL', n, x); if (v) return; bad++; if (pics) pages.forEach((p, i) => shots.push(p.evaluate('paint()').then(() => p.screenshot({ path: `${pics}/${String(bad).padStart(2, '0')} ${n.replace(/[^\w ]+/g, '').slice(0, 60)} ${i + 1}.png`, timeout: 60000 })).catch(e => console.log('no picture', e.message.split('\n')[0])))); };
+const open = async (o, q) => { const c = await b.newContext(o), p = await c.newPage(); pages.push(p); p.on('pageerror', e => { ok('no page error', false, e.message); }); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('console', m.text().slice(0, 200)); }); await p.addInitScript(q => { localStorage.setItem('mt-settings', JSON.stringify({ quality: q })); }, q); await p.goto(base + '?webgl&all'); await p.waitForFunction('window.ready', null, { timeout: 60000 }); await p.evaluate('G.clothe()'); /* this is about fingers, not about the picture: without drawing the game runs at full speed even on a computer without a graphics chip */ await p.evaluate(() => { const r = G.renderer, d = r.render; r.render = () => {}; window.paint = () => { r.render = d; G.draw(); }; }); return p; };
 /* waits so long, and at least until the game has drawn four more pictures: a computer without a graphics chip needs up to a second for one */
 const rest = (p, ms) => p.evaluate(ms => new Promise(r => { const t = performance.now(); let n = 0; const f = () => ++n > 4 && performance.now() - t > ms ? r() : requestAnimationFrame(f); f(); }), ms);
 await Promise.all([(async () => {
@@ -35,5 +37,5 @@ await Promise.all([(async () => {
   ok('controller stick', r.sp > 4, r.sp.toFixed(1)); ok('controller jump', r.jump); console.log(JSON.stringify(r.all));
   // keyboard
   await p.evaluate('pad.connected=false;navigator.getGamepads=()=>[];G.me.setFp(false);G.me.teleport(-14,4,30);G.run(.5)'); await p.keyboard.down('KeyW'); const k = await p.evaluate('G.run(1);G.me.speed'); await p.keyboard.up('KeyW'); ok('keyboard W', k > 3, k.toFixed(1));
-})()]);
-await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})()].map(t => t.catch(e => ok('the test itself', false, e.message.split('\n')[0]))));
+await Promise.all(shots); await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

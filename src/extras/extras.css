@@ -4,7 +4,7 @@
 #boss,#hp,#guard,#air,#hint,#trick,#guide,#goal,#cross,#heat,#name,#heard{filter:opacity(var(--see,1))}
 .nameless #say b,.no-pGoal #goal,.no-pLife :is(#hp,#guard,#air),.no-pBoss #boss,.no-pCross :is(#cross,#heat),.no-pTips :is(#hint,#trick){display:none!important}
 /* the numbers */
-#fps canvas{display:block;margin:0 0 4px;width:180px;height:44px}
+#fps canvas{position:static;display:block;margin:0 0 4px;width:180px;height:44px}
 /* where a sound came from */
 #heard{position:absolute;left:50%;top:50%;width:0;height:0;zoom:var(--hud,1)}#heard i{position:absolute;left:0;top:0;opacity:0}#heard b{position:absolute;left:-13px;top:calc(-1*min(30vh,190px));width:26px;height:26px;display:block;filter:drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000c)}#heard b::before{content:"";position:absolute;inset:0;background:var(--ink)}
 #heard .boss b::before{background:#ff7a3a;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}#heard .world b::before{clip-path:none;border-radius:50%;background:none;border:5px solid var(--ink)}#heard .weapon b::before{inset:9px 0;background:#ffcf8a}
@@ -22,3 +22,5 @@
 .shapes :is(#hp,#guard,#air).low::after{content:"!";position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);width:20px;height:20px;background:var(--ink);color:#000;font:900 17px/20px "Big Shoulders",Impact,sans-serif;text-align:center;clip-path:polygon(50% 0,100% 100%,0 100%)}.shapes :is(#hp,#guard).low i{background-image:repeating-linear-gradient(115deg,#0000 0 6px,#000a 6px 10px)}
 .shapes #boss.open div{outline:3px dashed var(--ink);outline-offset:3px}.shapes #heat.over #heatv{stroke-width:9}.shapes #cross.hit{transform:rotate(45deg) scale(1.35)}
 #aloud{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* the numbers stay above the black bars of a scene */
+#fps{z-index:3}

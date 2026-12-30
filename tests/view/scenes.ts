@@ -12,6 +12,7 @@ const press = (t: number, a: number) => t >= a && t < a + .0166;
 const sky = (me: Player) => { me.teleport(60, surface(60, 40) + 90, 40); me.yaw = 0; }, sea = (me: Player) => { me.teleport(-20, MIRROR - 1.3, -420); me.yaw = 0; }, high = (h: number) => (me: Player) => { me.teleport(-14, surface(-14, 14) + h, 14); me.yaw = 0; };
 const hit = (me: Player, d: number, x: number, z: number) => me.hurt(d, { x: me.p.x + x, y: me.p.y, z: me.p.z + z });
 const run = (t: number, i: Intent, s = false) => { i.mz = -1; i.sprint = s; };
+/** always this one of the jumps */ const force = (k: number) => (me: Player) => { const m = me as any; m.another = () => { m.style = k; m.swap = !!m.lead && [0, 4, 5].includes(k) && m.jumpKind !== 'double'; m.jumps++; }; };
 export const scenes: Record<string, Scene> = {
   idle: { setup: flat, to: 12, every: .5, view: Math.PI * .8 },
   walk: { setup: flat, drive: (t, i) => { i.mz = -.42; }, from: .8, to: 2.0, every: .05 },
@@ -23,6 +24,10 @@ export const scenes: Record<string, Scene> = {
   curve: { setup: flat, drive: (t, i) => { const a = t * 2.4; i.mx = Math.sin(a); i.mz = -Math.cos(a); i.sprint = true; }, from: .8, to: 1.9, every: .05, view: Math.PI },
   jump: { setup: flat, drive: (t, i) => { i.jump = press(t, .1); i.jumpHeld = true; }, from: .05, to: 1.45, every: .05 },
   runjump: { setup: flat, drive: (t, i) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = true; }, from: .65, to: 2.05, every: .05 },
+  // every jump from the run, the second ones of a chain and the ones from the spot by themselves
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map(k => ['run' + k, { setup: flat, suit: k < 5, ready: force(k), drive: (t: number, i: Intent) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = true; }, from: .66, to: 1.98, every: .11, view: 3.0 }])),
+  ...Object.fromEntries([0, 1].map(k => ['two' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent, me: Player) => { run(t, i); i.jumpHeld = true; if (t > .5 && t < 2 && me.grounded) i.jump = true; }, from: 1.5, to: 3.0, every: .11, view: 3.0 }])),
+  ...Object.fromEntries([0, 1].map(k => ['spot' + k, { setup: flat, ready: force(k), drive: (t: number, i: Intent) => { i.jump = press(t, .1); i.jumpHeld = true; }, from: .1, to: 1.42, every: .11, view: 3.0 }])),
   sprintjump: { setup: flat, drive: (t, i) => { run(t, i, true); i.jump = press(t, .7); i.jumpHeld = true; }, from: .65, to: 2.05, every: .05 },
   triple: { setup: flat, drive: (t, i, me) => { run(t, i, true); i.jumpHeld = true; if (t > .5 && me.grounded) i.jump = true; }, from: 1.4, to: 4.2, every: .1 },
   tap: { setup: flat, drive: (t, i) => { run(t, i); i.jump = press(t, .7); i.jumpHeld = t < .75; }, from: .65, to: 1.4, every: .0333 },
@@ -46,7 +51,10 @@ export const scenes: Record<string, Scene> = {
   dead: { setup: flat, drive: (t, i, me) => { if (press(t, .2)) me.hurt(999, { x: me.p.x, y: me.p.y, z: me.p.z - 2 }); }, from: .15, to: 2.1, every: .085 },
   hurt: { setup: flat, drive: (t, i, me) => { if (press(t, .2)) me.hurt(25, { x: me.p.x, y: me.p.y, z: me.p.z - 2 }); }, from: .15, to: 1.4, every: .055 },
   guard: { setup: flat, drive: (t, i) => { i.guard = t > .2 && t < 1.4; }, from: .1, to: 1.9, every: .08 },
-  kick: { setup: flat, drive: (t, i) => { i.kick = press(t, .1); }, from: .05, to: .75, every: .0333 },
+  kick: { setup: flat, drive: (t, i) => { i.kick = press(t, .1); if (t < .3) i.mz = -.2 * (t > .09 ? 1 : 0); }, from: .1, to: .7, every: .0333, view: 3.0 },
+  combo: { setup: flat, drive: (t, i) => { i.kick = press(t, .1) || press(t, .32); }, from: .1, to: 1.1, every: .0333, view: 3.0 },
+  flykick: { setup: flat, drive: (t, i) => { run(t, i); i.kick = press(t, .7); }, from: .68, to: 1.4, every: .0333, view: 3.0 },
+  stomp: { setup: flat, drive: (t, i) => { run(t, i); if (t > 1.3) i.mz = 0; i.jump = press(t, .6); i.jumpHeld = true; i.kick = press(t, 1.2); }, from: 1.15, to: 2.1, every: .0333, view: 3.0 },
   human: { setup: flat, suit: false, drive: (t, i) => { if (t > .3 && t < 2) i.mz = -1; i.jump = press(t, 1.3); i.jumpHeld = true; }, from: .1, to: 2.8, every: .12 },
   // ---- more places and states
   longfall: { setup: high(58), from: .4, to: 3.1, every: .11 },

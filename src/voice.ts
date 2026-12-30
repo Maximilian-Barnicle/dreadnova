@@ -38,9 +38,10 @@ export class Talk {
     const prio = o.prio ?? 1; if (this.cur) { if (prio <= this.cur.prio && prio < 3) return false; if (prio <= this.cur.prio) { this.queue.push({ id, o: { ...o, cool: 0 }, wait: this.cur.left + .12 }); return true; } this.snd.hush(); }
     const who = (LINES[id] as Line).who, p = o.p ?? this.heads[who], s = this.lasts(id); this.cur = { id, left: s, prio }; this.quiet = 0; this.snd.voice(id, { p: p?.() ?? null, who }); if (!o.mute) this.show(who, Talk.text(id), s + .5); return true;
   }
-  private show(who: string, text: string, s: number) { const e = this.say$; this.subT = s; if (!settings.subs) return; e.className = 'on ' + who; e.firstElementChild!.textContent = who === 'eight' ? t('who_eight') : t(NAMES[who]); e.lastElementChild!.textContent = text; }
+  /** a long line is shown sentence by sentence, each while it is being said */ private rest: { p: string; at: number }[] = [];
+  private show(who: string, text: string, s: number) { const e = this.say$, P = text.length > 90 ? text.match(/[^.!?]+[.!?]+\s*/g) ?? [text] : [text]; let n = 0; this.subT = s; this.rest = P.map(p => { const at = s - (s - .5) * n / text.length; n += p.length; return { p: p.trim(), at }; }); text = this.rest.shift()!.p; if (!settings.subs) return; e.className = 'on ' + who; e.firstElementChild!.textContent = who === 'eight' ? t('who_eight') : t(NAMES[who]); e.lastElementChild!.textContent = text; }
   /** drops everything that is waiting or being said */
-  stop() { this.queue = []; this.cur = null; this.subT = 0; this.count = ''; this.snd.hush(); }
+  stop() { this.queue = []; this.cur = null; this.subT = 0; this.rest = []; this.count = ''; this.snd.hush(); }
 
   /** the feelings of Nuvok: plays nothing itself, only writes what is heard. `d` = which note of his melody, `feels` = what his body shows */
   nuvok(mood: string, d = 0, feels = '') {
@@ -89,7 +90,7 @@ export class Talk {
     // he hides because a guardian sleeps close by
     if (S.feels === 'fear' && !boss.active && !this.cur) this.feel('scared', 45);
     this.idle = me.speed < .3 && me.grounded && !boss.active && S.suit ? this.idle + dt : 0; if (this.idle > 16) { this.idle = -30; this.feel('bored', 60); }
-    if ((this.subT -= dt) < 0 || !settings.subs) this.say$.classList.remove('on'); if ((this.nuT -= dt) < 0 || !settings.subs) this.nu$.classList.remove('on');
+    this.subT -= dt; while (this.rest.length && this.subT <= this.rest[0].at) this.say$.lastElementChild!.textContent = this.rest.shift()!.p; if (this.subT < 0 || !settings.subs) this.say$.classList.remove('on'); if ((this.nuT -= dt) < 0 || !settings.subs) this.nu$.classList.remove('on');
     { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1 && S.goal) { /* he calls from the goal: his words stand beside its mark and never over the hero */ const g = S.goal, w = this.half * 2 + 34; if (!this.flank) this.flank = g.x - w > 6 ? -1 : 1; e.transform = `translate(${(g.x + this.flank * (this.half + 34)).toFixed(1)}px,${(g.y + 22).toFixed(1)}px)`; } else if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(/* never over a big title */ this.name$.classList.contains('on') ? (innerWidth < innerHeight ? .54 : .68) : .26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
   }
 }

@@ -11,7 +11,7 @@ export class Melting {
   constructor(private home: () => void) {}
   /** one more picture */ beat() { this.n++; }
   /** the menu is there: from now on it counts */
-  begin() { spare(); let was = performance.now(); this.n = 0; this.timer = window.setInterval(() => { const now = performance.now(), s = (now - was) / 1000; if (s < 2) return; const fps = this.n / s; was = now; this.n = 0; if (!document.hidden) this.judge(fps, s); }, 500); }
+  begin() { spare(); let was = performance.now(); this.n = 0; this.timer = window.setInterval(() => { if (this.box) this.pad(); const now = performance.now(), s = (now - was) / 1000; if (s < 2) return; const fps = this.n / s; was = now; this.n = 0; if (!document.hidden) this.judge(fps, s); }, 500); }
   /** ten good seconds in a row, and this start counts as one that works */
   private judge(fps: number, s: number) {
     if (fps >= SLOW) { this.ok += s; if (this.ok > 10) set('dn-melt', ''); if (this.box && this.ok > 4) this.shut(); return; } this.ok = 0;
@@ -20,9 +20,11 @@ export class Melting {
   private w(k: 'melts' | 'meltsSay' | 'meltsBack' | 'meltsOn', x = '', y = '') { return word(settings.lang, k).replace('%', x).replace('$', y); } private name() { return t(('q_' + before()) as Key); }
   private open(fps: number) {
     const e = this.box = document.createElement('div'), b = (main: boolean, f: () => void) => { const x = document.createElement('button'); x.type = 'button'; if (main) x.className = 'main'; x.onclick = f; return x; }; e.className = 'melting'; e.setAttribute('role', 'alertdialog'); e.setAttribute('aria-label', this.w('melts'));
-    const go = b(true, () => this.back()), on = b(false, () => { this.asked = true; set('dn-melt', ''); this.shut(); }); on.textContent = this.w('meltsOn'); const h = document.createElement('b'), p = document.createElement('p'); h.textContent = this.w('melts'); e.append(h, p, go, on); document.body.append(e); if (document.pointerLockElement) document.exitPointerLock(); this.say(fps); go.focus();
+    const go = b(true, () => this.back()), on = b(false, () => this.stay()); on.textContent = this.w('meltsOn'); const h = document.createElement('b'), p = document.createElement('p'); h.textContent = this.w('melts'); e.append(h, p, go, on); document.body.append(e); if (document.pointerLockElement) document.exitPointerLock(); this.say(fps); go.focus();
   }
   private say(fps: number) { const e = this.box!; e.children[1].textContent = this.w('meltsSay', fps < 1 ? fps.toFixed(1) : String(Math.round(fps)), this.name()); e.children[2].textContent = this.w('meltsBack', this.name(), String(Math.max(1, Math.ceil(this.left)))); }
+  private stay() { this.asked = true; set('dn-melt', ''); this.shut(); }
+  /** with a controller: the lower button goes back, the right one stays */ private pad() { const g = [...navigator.getGamepads?.() ?? []].find(p => p?.connected); if (g?.buttons[0]?.pressed) this.back(); else if (g?.buttons[1]?.pressed) this.stay(); }
   private shut() { this.box?.remove(); this.box = null; }
   private back() { clearInterval(this.timer); this.shut(); this.home(); }
 }

@@ -50,6 +50,7 @@ export class SpeedTest {
   private cover = el('div', 'flight'); private name = el('b'); private bar = el('i'); private stop = el('button', '', this.w('tEnd')); private pos = new THREE.Vector3(); private yaw = 0; private pitch = 0; private turnT = 0;
   constructor(private h: Stage) {
     this.cover.append(el('p', '', this.name), el('div', '', this.bar), this.stop); this.cover.setAttribute('role', 'status'); document.body.append(this.cover); this.stop.onclick = () => this.leave();
+    /* while he looks at something else nothing is drawn: that is not the computer's fault */ document.addEventListener('visibilitychange', () => { this.was = -1; });
     addEventListener('keydown', this.key = e => { if (e.key === 'Escape' && !this.over) this.leave(); });
   }
   private key: (e: KeyboardEvent) => void; private w(k: Word, x?: string | number, y?: string) { return word(settings.lang, k).replace('%', String(x ?? '%')).replace('$', y ?? '$'); } private level(l: QualityName) { return t(('q_' + l) as Key); }

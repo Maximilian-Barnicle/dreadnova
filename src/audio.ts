@@ -4,7 +4,7 @@ import { Music } from './music';
  *  direction, distance, echo, five buses and a limiter. The same code renders film sound offline (`at` = film time). */
 type P3 = { x: number; y: number; z: number }; type Bus = 'weapon' | 'boss' | 'world' | 'ui';
 type Opt = { g?: number; r?: number; p?: P3 | null; pan?: number; bus?: Bus; wet?: number; at?: number; dur?: number; duck?: number; i?: number; lp?: number; big?: boolean; dry?: boolean };
-/** spoken lines against everything else */ const VOICE = 1.5;
+/** spoken lines against everything else */ const VOICE = 2.7;
 /** dB between the buses */
 const LEVEL: Record<Bus, number> = { weapon: .27, boss: .52, world: .5, ui: .5 }, NEAR = ['shot', 'shot3', 'step', 'stepgrass', 'steprock', 'jump', 'land', 'wind', 'ui', 'hitworld', 'hitmark', 'b_far', 'b_drop', 'flip', 'switch', 'guardon', 'block', 'parry', 'guardbreak', 'throwback', 'plunge', 'emerge'];
 const BOSS = /^(slam|servo|roar|beam|beamcharge|beamstart|nova|novacharge|warn|swing|machine|collapse|salvo|swarm|mpop|saw\w+|magnet|bloom|bell|doom\w*|sunout|fall|bigboom|rocket|crit|armor|ping)$/, HERS = /^(u_\w+|swarm|fall|crit|armor)$/;
@@ -45,13 +45,15 @@ export class Sound {
   /** true when the line is decoded, or being decoded */ knows(id: string) { return this.said.has(id) || this.asked.has(id); } private asked = new Set<string>();
   /** decodes a line, so that it can start at once */
   async learn(id: string) { const b = this.book, l = b?.[id]; if (!l || !this.c || this.said.has(id)) return; this.asked.add(id); const s = atob(l.d), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); const x = await this.c.decodeAudioData(a.buffer); if (this.book === b) this.said.set(id, x); }
+  /** gives the memory of lines back that are not needed any more */
+  forget(which: RegExp) { for (const id of [...this.asked]) if (which.test(id)) { this.asked.delete(id); this.said.delete(id); } }
   /** a line, from a place in the world or (without p) from the hero. Everything else steps back while somebody speaks. */
   voice(id: string, o: { p?: P3 | null; who?: string } = {}) {
     const c = this.c, l = this.book?.[id]; if (!c || !l || !settings.voices) return; const b = this.said.get(id); if (!b) { const n = this.turn; this.learn(id).then(() => { if (n === this.turn && this.said.has(id)) this.voice(id, o); }, () => { /* a broken line stays silent */ }); return; }
     const t = this.now, ghost = o.who === 'ghost'; let g = ghost ? .62 : o.who === 'human' ? .8 : 1, pan = 0, far = 0; if (o.p) { const dx = o.p.x - this.ear.x, dz = o.p.z - this.ear.z, d = Math.hypot(dx, o.p.y - this.ear.y, dz); pan = d > .5 ? (dx * this.ear.rx + dz * this.ear.rz) / d * .5 * Math.min(1, d / 8) : 0; far = Math.min(1, d / 120); /* a story has to be heard: far voices get softer, never lost */ g *= 1 - .45 * far; }
     const s = c.createBufferSource(), v = c.createGain(), q = c.createStereoPanner(); s.buffer = b; v.gain.value = g; q.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(v).connect(q); q.connect(this.mouth); if (o.p) { const w = c.createGain(); w.gain.value = (.16 + .3 * far) * settings.voices; q.connect(w); w.connect(this.inHall ? this.hall : this.valley); }
     s.start(t); const e = { s, v }; this.open.push(e); s.onended = () => { this.open = this.open.filter(x => x !== e); };
-    if (!ghost) this.back.forEach((f, i) => { const m = f.gain; m.cancelScheduledValues(t); m.setTargetAtTime(i ? .45 : .62, t, .06); m.setTargetAtTime(1, t + l.s, .3); });
+    if (!ghost) this.back.forEach((f, i) => { const m = f.gain; m.cancelScheduledValues(t); m.setTargetAtTime(i ? .36 : .5, t, .06); m.setTargetAtTime(1, t + l.s, .3); });
   }
   /** whoever is speaking stops */
   hush(fade = .12) { this.turn++; if (!this.c) return; const t = this.now; for (const { s, v } of this.open) { v.gain.setTargetAtTime(0, t, fade / 3); try { s.stop(t + fade * 2); } catch { /* already over */ } } this.open = []; for (const f of this.back) { f.gain.cancelScheduledValues(t); f.gain.setTargetAtTime(1, t, .2); } }

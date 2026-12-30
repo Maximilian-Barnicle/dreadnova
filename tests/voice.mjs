@@ -24,4 +24,4 @@ const jobs = [
   ['de', 'Undertow attacks', fight('tow', 'rain', 0), 8, live, ['u_rain'], []],
   ['en', 'defeat and Nuvok', fight('nine', 'storm', 0) + ';G.me.shield=.01', 5, 'if(t<.02)G.me.safe=0;if(t>1.5&&t<1.52){G.me.safe=0;G.me.hurt(500,{x:451,y:6,z:-30});G.world.emit({t:"die"})}', ['~sad', 'n_kill'], [[2, 'sad']]],
 ];
-const pick = process.argv[3]?.split(','), run = jobs.filter(j => !pick || pick.some(x => j[1].includes(x))), work = async () => { for (let j; (j = run.shift());) try { await scene(...j); } catch (e) { ok(j[0] + ' ' + j[1], false, e.message.slice(0, 300)); } }; await Promise.all([work(), work(), work(), work()]); await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+const pick = process.argv[3]?.split(','), run = jobs.filter(j => !pick || pick.some(x => j[1].includes(x))), work = async () => { for (let j; (j = run.shift());) try { await scene(...j); } catch (e) { ok(j[0] + ' ' + j[1], false, e.message.slice(0, 300)); } }; await Promise.all([work(), work()]); await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

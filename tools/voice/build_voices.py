@@ -1,7 +1,7 @@
 """Speaks every line of src/lines.json in English and German and writes public/sound/voice/en.json and de.json.
 usage: python3 tools/voice/build_voices.py <model folder> [--lang en,de] [--check <whisper folder>] [--keep <folder for wav files>] [--takes <tries for each line>] [line id or character ...]
 needs: pip install sherpa-onnx numpy scipy, and ffmpeg. Model: Supertonic 3 (Supertone, OpenRAIL-M) in the sherpa-onnx form:
-duration_predictor, text_encoder, vector_estimator, vocoder (.onnx), tts.json, unicode_indexer.bin, voice.bin.
+https://huggingface.co/Supertone/supertonic-3, converted by the sherpa-onnx project (its release "tts-models"). The folder has to hold duration_predictor, text_encoder, vector_estimator, vocoder (.onnx), tts.json, unicode_indexer.bin, voice.bin.
 With names only those lines are made again, everything else in the two files stays."""
 import sys, os, re, json, base64, struct, subprocess, difflib, tempfile, unicodedata, numpy as np
 from concurrent.futures import ProcessPoolExecutor

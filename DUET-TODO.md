@@ -48,13 +48,15 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 - Leave alone: `.github/workflows/pages.yml`, repository settings, releases.
 
 **Keep it light**
-- Everything needed before the first step in the game: at most 1 MB more per job. The rest loads later, when it is needed.
+- Before the player can press Play the phone loads about 7 MB, and it has to stay that way. Whatever stands away from the start is a `Part` (list `parts` in `src/main.ts`, class `Later` in `src/later.ts`): it builds itself while the game already runs.
+- Models: the .glb goes to `assets/models/`, then `node tools/models.mjs assets/models public/models NAME` makes the two packed files that the game loads with `model('NAME')` from `src/files.ts` (`_s` = phones). Pictures over 100 KB: `node tools/small.mjs public/tex` makes the phone copy.
+- `?all` in the address loads everything before the start. Use it for tests that look at places far away.
 - Phone level: at most 60,000 more triangles and 10 more draw calls in any place. No new full-screen effect.
 
 **Stay out of the main builder's files.** They change every day:
 - `src/render/`: `hero`, `body`, `moves`, `keys`, `motion`, `feelings`, `buddy`, `boss`, `undertow`, `intro`, `foes`, `swarm`
 - `src/sim/`: `boss`, `heavy`, `ninekeys`, `undertow`, `coil`, `towkeys`, `player`, `foes`, `swarm`, `level`
-- `public/sound/bank.json` (one big file: put new sounds into new files), `public/models/*` that already exist
+- `public/sound/bank.json` (one big file: put new sounds into new files), `assets/models/*` and `public/models/*` that already exist
 - `src/main.ts`, `index.html`, `src/style.css`, `src/i18n.ts`, `src/settings.ts`: only the few lines your job needs. Put the real work into new files with one clear class, and call it from `main.ts` in one or two lines.
 
 **Tests for every job**
@@ -199,7 +201,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 - They notice you, look, flee and calm down again. They never fight and cannot be hurt: shots make them run.
 - Shoals of small fish already exist (`src/render/deep.ts`).
 
-**Your files:** `src/sim/wildlife.ts` (rules, without three.js), `src/render/wildlife.ts`, `tools/blender/build_wildlife.py`, `public/models/wildlife.glb`.
+**Your files:** `src/sim/wildlife.ts` (rules, without three.js), `src/render/wildlife.ts`, `tools/blender/build_wildlife.py`, `assets/models/wildlife.glb`.
 **Test:** `tests/wildlife.mjs`: nobody walks through rocks or stands in the air, nobody comes into an arena, the same speed at 30 and 60 pictures per second. A film of each animal from close by.
 
 ## 10 ⬜ Base camps · `camps`
@@ -208,7 +210,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 - About 15 parts, made with Blender scripts, with worn edges, dirt and real materials. Built from them: one small, one middle and one big camp.
 - Sound of its own: fire, cloth in the wind, metal that clicks softly.
 
-**Your files:** `tools/blender/build_camp.py`, `public/models/camp.glb`, `src/render/camp.ts` (`buildCamp(kind, x, z, turn)`), `src/sim/camps.ts` (boxes to stand on and bump into). Do not place them in the world yet: show them with `?camp=1..3` next to the start. The main builder chooses the places.
+**Your files:** `tools/blender/build_camp.py`, `assets/models/camp.glb`, `src/render/camp.ts` (`buildCamp(kind, x, z, turn)`), `src/sim/camps.ts` (boxes to stand on and bump into). Do not place them in the world yet: show them with `?camp=1..3` next to the start. The main builder chooses the places.
 **Test:** walk, jump and climb through each camp. Pictures by day and in the evening.
 
 ## 11 ⬜ Bodies for five new weapons · `weapon-bodies`
@@ -223,7 +225,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 | Hollow Hand | gauntlet that grabs things from far away | fingers, floating pieces in the palm |
 | Ember Edge | burning blade | blade that unfolds from the forearm |
 
-**Your files:** `tools/blender/build_weapons.py`, `public/models/weapons/*.glb` (each at most 15,000 triangles and 600 KB), `weapons.html` with `src/dev/weapons.ts` to look at them.
+**Your files:** `tools/blender/build_weapons.py`, `assets/models/weapon_*.glb` (each at most 15,000 triangles and 600 KB), `weapons.html` with `src/dev/weapons.ts` to look at them.
 **Test:** pictures in first person in the right hand, from the side, from close by; every moving part with its own named node.
 
 ## 12 ⬜ Longer fight music · `longer-fight-music`

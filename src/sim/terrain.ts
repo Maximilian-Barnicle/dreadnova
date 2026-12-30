@@ -25,13 +25,12 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // ---- the map: heights every 11.7 m, land types and lakes
 let N = 0, PX = 1, H = new Float32Array(1), T = new Uint8Array(1), L = new Uint8Array(1), levels = [SEA];
-export function loadMap(m: { n: number; size: number; lakes: { level: number }[] }, raw: Uint8Array) {
-  N = m.n; PX = m.size / N; const c = N * N; H = new Float32Array(c); T = raw.slice(2 * c, 3 * c); L = raw.slice(3 * c, 4 * c); levels = [SEA, ...m.lakes.map(l => l.level - OY)];
-  for (let j = 0; j < N; j++) { let v = 0; for (let i = 0; i < N; i++) { const k = j * N + i; v = (v + (raw[k] | raw[c + k] << 8)) << 16 >> 16; H[k] = v / 16 - OY; } }
-}
-export async function readMap(text: string) {
-  const m = JSON.parse(text), s = atob(m.b), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i);
-  loadMap(m, new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+/** The unzipped map (tools/pack_world.py): length of the list (uint32), the list, then for every point the difference between its height and what left and upper neighbours
+ *  let you expect (low bytes, high bytes), its land type and its lake. */
+export function readMap(b: ArrayBuffer) {
+  const l = new DataView(b).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, l))) as { n: number; size: number; lakes: { level: number }[] }, raw = new Uint8Array(b, 4 + l);
+  N = m.n; PX = m.size / N; const c = N * N, h = new Int16Array(c); H = new Float32Array(c); T = raw.slice(2 * c, 3 * c); L = raw.slice(3 * c, 4 * c); levels = [SEA, ...m.lakes.map(l => l.level - OY)];
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const z = raw[k] | raw[c + k] << 8, r = z & 1 ? -(z + 1 >> 1) : z >> 1, a = i ? h[k - 1] : 0, u = j ? h[k - N] : 0; h[k] = r + (j ? i ? a + u - h[k - N - 1] : u : a); H[k] = h[k] / 16 - OY; }
 }
 const cl = (i: number) => i < 0 ? 0 : i >= N ? N - 1 : i, cub = (a: number, b: number, c: number, d: number, t: number) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** the plain map, smoothly interpolated */

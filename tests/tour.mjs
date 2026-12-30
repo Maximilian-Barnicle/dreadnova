@@ -1,6 +1,6 @@
 // takes pictures of many situations. usage: node tests/tour.mjs [names,comma] [quality] [w] [h] [query]
 import { chromium } from 'playwright-core';
-const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : null, quality = process.argv[3] ?? 'medium', w = +(process.argv[4] ?? 960), h = +(process.argv[5] ?? 540), query = process.argv[6] ?? 'webgl', base = process.env.BASE ?? 'http://localhost:5199/index.html';
+const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : null, quality = process.argv[3] ?? 'medium', w = +(process.argv[4] ?? 960), h = +(process.argv[5] ?? 540), query = process.argv[6] ?? 'webgl&all', base = process.env.BASE ?? 'http://localhost:5199/index.html';
 const key = (k, on = 1) => `G.inp.stick.y=${on};`;
 const go = (x, z, yaw, pitch, up = .1, s = .6) => `G.me.teleport(${x},G.surface(${x},${z})+${up},${z});G.cam(${yaw},${pitch});G.run(${s});`;
 const S = {

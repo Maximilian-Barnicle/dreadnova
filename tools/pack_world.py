@@ -1,6 +1,6 @@
-"""Packs the world map (height map + land types) into one small file for the game: public/world/map.json
-layout after un-gzip: int16 heights (1/16 m, difference to the left neighbour), uint8 land type, uint8 lake number (0 = sea level)"""
-import numpy as np, gzip, base64, json, sys
+"""Packs the world map (height map + land types) into one small file for the game: public/world/map.dn
+layout after un-gzip: length of the list (uint32), the list, heights in 1/16 m as the difference to (left + upper - upper left) in zigzag, low bytes and high bytes, uint8 land type, uint8 lake number (0 = sea level)"""
+import numpy as np, gzip, json, struct
 from PIL import Image
 from scipy import ndimage as nd
 W = '/mnt/project-files/world/'; N = 1024
@@ -15,6 +15,7 @@ for k in range(1, n + 1):
     lakes.append(dict(level=lv, area_m2=round(a * 5.859 ** 2), x=round((c[1] + .5) * 5.859), z=round((c[0] + .5) * 5.859), depth=round(lv - h[m].min(), 1), rim=round(float(h[ring].min()), 1)))
     lake[nd.binary_dilation(m, iterations=9)[::2, ::2]] = len(lakes)
 print(json.dumps(lakes))
-q = np.clip(np.round(hs * 16), -32768, 32767).astype(np.int32); d = np.diff(q, axis=1, prepend=0).astype(np.int16)
-b = d.view(np.uint8).reshape(-1, 2); raw = b[:, 0].tobytes() + b[:, 1].tobytes() + ts.tobytes() + lake.tobytes()
-z = gzip.compress(raw, 9); open('public/world/map.json', 'w').write(json.dumps(dict(n=N, size=12000, lakes=lakes, b=base64.b64encode(z).decode()))); print(len(raw), len(z))
+q = np.clip(np.round(hs * 16), -32768, 32767).astype(np.int32); p = np.zeros_like(q); p[0, 1:] = q[0, :-1]; p[1:, 0] = q[:-1, 0]; p[1:, 1:] = q[1:, :-1] + q[:-1, 1:] - q[:-1, :-1]
+r = ((q - p) + 32768) % 65536 - 32768; z = np.where(r >= 0, 2 * r, -2 * r - 1).astype(np.uint16); head = json.dumps(dict(n=N, size=12000, lakes=lakes), separators=(',', ':')).encode()
+raw = struct.pack('<I', len(head)) + head + (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes() + ts.tobytes() + lake.tobytes()
+z = gzip.compress(raw, 9, mtime=0); open('public/world/map.dn', 'wb').write(z); print(len(raw), len(z))

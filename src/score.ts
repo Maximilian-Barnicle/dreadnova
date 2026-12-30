@@ -1,4 +1,4 @@
-import type { Sound } from './audio'; import { pack, type Pack } from './files'; import { landAt, surface, waterAt, SEA } from './sim/terrain';
+import type { Sound } from './audio'; import { pack, type Pack } from './files'; import { landAt, mapData, waterAt, OX, OZ, SEA } from './sim/terrain';
 /** The music between the fights (tools/sound/build_music_islands.py): six pieces for six kinds of places, all from one small tune. A piece has three layers, and they come and go.
  *  It is not there all the time: after a few minutes only the wind and the birds are left for a while. It gives way to every guardian before he wakes. */
 export const PIECES = ['lakes', 'night', 'peaks', 'coast', 'deep', 'danger'] as const; export type PieceName = typeof PIECES[number]; const LAYERS = ['ground', 'song', 'air'] as const; type Layer = typeof LAYERS[number];
@@ -7,10 +7,11 @@ type Head = { at: [number, number][]; l: number; slice: number; over: number };
 /** loudness of all pieces, so that they are as loud as the calm parts of the fight music */ const LOUD = .85;
 export interface Whereabouts { x: number; y: number; z: number; under: boolean; /** 0 = day, 1 = night */ night: number; /** a guardian who is not beaten yet, how far away */ foe: number }
 
+/** the height of the plain map. The exact ground with all its small bumps costs twenty times more, and music does not need it */ const high = (x: number, z: number) => { const { n, h } = mapData(), i = Math.floor((x + OX) / 12000 * n), j = Math.floor((z + OZ) / 12000 * n); return i < 0 || j < 0 || i >= n || j >= n ? SEA - 50 : h[j * n + i]; };
 /** Which piece belongs to a place. What is rarer goes first. */
 export function placeOf(w: Whereabouts): PieceName {
-  if (w.under) return 'deep'; const L = landAt(w.x, w.z); if (w.foe < 330 || L.lava + L.ash > .45) return 'danger'; const h = Math.max(surface(w.x, w.z), w.y) - SEA; if (L.snow > .4 || h > 620 && L.rock + L.snow > .4 || h > 900) return 'peaks';
-  let sea = 0; for (let i = 0; i < 16; i++) { const r = i % 2 ? 150 : 60, x = w.x + Math.cos(i * .785) * r, z = w.z + Math.sin(i * .785) * r; if (waterAt(x, z) <= SEA + .5 && surface(x, z) < SEA - .5) sea++; } if (sea > 4) return 'coast'; return w.night > .5 ? 'night' : 'lakes';
+  if (w.under) return 'deep'; const L = landAt(w.x, w.z); if (w.foe < 330 || L.lava + L.ash > .45) return 'danger'; const h = Math.max(high(w.x, w.z), w.y) - SEA; if (L.snow > .4 || h > 620 && L.rock + L.snow > .4 || h > 900) return 'peaks';
+  let sea = 0; for (let i = 0; i < 16; i++) { const r = i % 2 ? 150 : 60, x = w.x + Math.cos(i * .785) * r, z = w.z + Math.sin(i * .785) * r; if (high(x, z) < SEA - .5 && waterAt(x, z) <= SEA + .5) sea++; } if (sea > 4) return 'coast'; return w.night > .5 ? 'night' : 'lakes';
 }
 
 type Playing = { k: PieceName; P: Pack; t: number; g: GainNode; lay: Record<Layer, GainNode>; next: number; done: number; nodes: AudioBufferSourceNode[]; pass: number };

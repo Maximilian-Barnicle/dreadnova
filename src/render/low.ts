@@ -4,8 +4,8 @@ import { Gait, gait } from './gait';
 /** Everything close to the ground: waiting low, sneaking and the slide. Made for the view from behind: the back is flat, so the head stands out above it, the knees stay under the body, and a sliding body lies across the way,
  *  with one arm on the ground and the other one high. */
 const S = (k: Key, b?: Vec) => key(k, b ?? null), TAU = Math.PI * 2;
-/** quick and quiet: hips low and level, feet almost on one line, hands ready in front of him */
-export const SNEAK: Gait = { stride: 1.85, duty: .53, y: .640, bob: .012, sway: .040, lean: .46, yaw: .17, roll: .06, back: .42, turn: .30, head: .06, land: .30, swing: [[.60, -14, 78], [.69, 14, 106], [.78, 45, 112], [.87, 68, 96], [.95, 72, 72]], arm: [.35, .20, .45, -.44, .50, .50], sh: .7, elbow: .55 };
+/** quick and quiet, like a hunter: hips deep and level, long steps on one line, one hand reaches low ahead while the other one swings far back and out, so that both leave the outline of the hips */
+export const SNEAK: Gait = { stride: 2.12, duty: .52, y: .560, bob: .010, sway: .045, lean: .50, yaw: .19, roll: .07, back: .40, turn: .45, head: .06, land: .32, swing: [[.60, -12, 84], [.69, 16, 114], [.78, 48, 120], [.87, 72, 102], [.95, 78, 80]], arm: [1.2, .27, 1.45, -.47, 1.15, .44], sh: 1.1, elbow: .45, knee: -.20 };
 /** a relaxed run, for the stick that is pushed only half */
 export const JOG: Gait = { stride: 2.55, duty: .36, y: .915, bob: .034, sway: .030, lean: .085, yaw: .11, roll: .085, back: .07, turn: .30, head: .04, land: .13, swing: [[.42, -20, 40], [.51, -11, 66], [.61, 9, 84], [.71, 26, 76], [.81, 35, 54], [.91, 31, 32], [.97, 25, 21]], arm: [1.0, .08, .78, -.60, .80, .09], sh: 1, elbow: .28 };
 

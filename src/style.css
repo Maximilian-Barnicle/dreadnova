@@ -98,5 +98,6 @@ body:not(.loading) #panel{animation:come .5s cubic-bezier(.2,.8,.2,1)}@keyframes
 @media(max-height:430px){#guide{padding:6px 14px 7px;max-width:46vw}#guide p{font-size:15.5px}#guide .keys{margin-top:5px}#guide .keys b{font-size:14px;min-width:24px;padding:3px 8px 4px}#guide .way{margin-top:7px;gap:6px}#guide u{width:6px;height:6px}}@media(orientation:portrait){#guide{max-width:88vw;width:max-content;top:calc(64px + var(--st,0px))}}
 .film #guide,.film #finger{opacity:0!important}
 #boss.on~#guide{top:calc(74px + var(--st,0px))}@media(max-height:430px){#boss.on~#guide{top:calc(60px + var(--st,0px))}}
+@media(orientation:portrait){#guide.on~#trick{top:calc(204px + var(--st,0px))}}
 /* he wakes up: out of the dark, with the name of the chapter */
 .dawns #name.on{opacity:1!important}#film::before{content:"";position:absolute;inset:0;background:#05090b;opacity:0;pointer-events:none}.dawns #film::before{animation:dawn 3.2s ease-out}@keyframes dawn{0%,14%{opacity:1}34%{opacity:.35}44%{opacity:.8}100%{opacity:0}}

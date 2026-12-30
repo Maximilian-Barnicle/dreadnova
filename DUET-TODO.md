@@ -8,6 +8,7 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | # | Job | Branch | Status |
 |---|---|---|---|
 | 1 | Voices, Nuvok's sounds, subtitles | `voice-lines` | ✅ |
+| 13 | **Small, please first:** nine new spoken lines for the opening | `opening-lines` | ⬜ |
 | 2 | Big settings: graphics, picture, sound, controls, access, speed test | `settings-plus` | ⬜ |
 | 3 | Automatic checks for every pull request | `checks` | ⬜ |
 | 4 | Play it like an app on the phone | `phone-app` | ⬜ |
@@ -20,7 +21,7 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | 11 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
 | 12 | Longer fight music | `longer-fight-music` | ⬜ |
 
-**The main builder is working on:** right now the movement of the hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, the camera in `main.ts`), please leave those alone. After that loading time, the opening of the story that teaches every move, scenes of the guardians, wild enemies.
+**The main builder is working on:** the opening that teaches every move (`src/guide.ts`, `src/render/story.ts`), sounds for the scenes of the guardians, then wild enemies. The hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, `camera.ts`) stays with the main builder too.
 
 ## How it works
 
@@ -85,6 +86,14 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 - Soon every guardian wakes up in a short scene: three to four seconds of silence, then the waking, then a roar. Nobody talks in the silence; the first line comes after the roar.
 
 **Test:** `node tests/voice.mjs`, the tests above, and a film with sound of both fights. Voices must be easy to understand through a small phone speaker while the music plays.
+
+## 13 ⬜ Nine new spoken lines for the opening · `opening-lines`
+The beginning of the game now teaches every move, and the hero comments on it. Nine lines in `src/lines.json` carry `"soon": 1`: they appear as subtitles, but nobody speaks them yet, because the main builder cannot download the voice model.
+
+- Speak them with the same voice as his other lines: `python3 tools/voice/build_voices.py <model folder> h_seen h_under h_built h_far h_did h_hum h_shoot h_caught h_down` (English and German). All other lines stay as they are.
+- Tone: short, surprised, a little proud. `h_shoot` is startled, `h_built` quiet and full of wonder, `h_did` laughs.
+- Then take `"soon": 1` away from the nine lines, run `node tools/pack_sound.mjs` and `node tests/voice.mjs`. That test fails when a line without `"soon"` has no recording, or when it is too quiet.
+- Done when: `tests/voice.mjs` passes, and the pull request says how long each line is and how you checked that the words are understood.
 
 ## 2 ⬜ Big settings · `settings-plus`
 

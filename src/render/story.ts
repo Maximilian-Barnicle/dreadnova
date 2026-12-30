@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { Lamp } from './lamps';
-import { BUDDY, START } from '../sim/level';
+import { BUDDY } from '../sim/level';
 import { surface } from '../sim/terrain';
 import type { Buddy } from './buddy';
 import type { Player } from '../sim/player';
 import { worn, stir, helmet } from './suit';
 
 /** how high the one drop hangs that he has to jump for */ const HIGH = 3.0;
-const V = () => new THREE.Vector3(), PATH: [number, number][] = [[START.x + 6, START.z + 1], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]];
+const V = () => new THREE.Vector3(), PATH: [number, number][] = [[-251, -181.5], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]];
 /** The first minutes: a lost human follows drops of living metal along the shore to a broken shell, and what waits there becomes the suit. */
 export class Opening {
   /** seconds into the meeting, or -1 */ t = -1; on = false; private drops: { m: THREE.Mesh; v: THREE.Vector3; home: THREE.Vector3; mine: number; /** hangs so high that he has to jump */ high: boolean }[] = []; shell = new THREE.Group(); private n = 0; at = new THREE.Vector3(BUDDY.x, 0, BUDDY.z); private light = new Lamp(0x4db8ff, 16, 1.6); /** seconds until Nuvok calls again */ said = 0; private clock = 0;

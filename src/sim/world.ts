@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { tile, key, TILE, TC, X0, Z0, WORLD, surface } from './terrain';
 import { housesNear, type House } from './city';
-import { blocks, barrelSpots, drones, patch, patchKey, PATCH } from './level';
+import { blocks, SHELL, BUDDY, barrelSpots, drones, patch, patchKey, PATCH } from './level';
 
 import type { Colossus, PartName } from './boss';
 import type { Foe } from './foes';
@@ -38,6 +38,7 @@ export class World {
     const w = this.w = new RAPIER.World({ x: 0, y: -22, z: 0 }); w.timestep = DT;
     const st = groups(G.world, 0xffff);
     for (const b of blocks) w.createCollider(RAPIER.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2).setTranslation(b.x, b.y, b.z).setRotation(yq(b.r)).setFriction(.8).setCollisionGroups(st));
+    { const y = surface(BUDDY.x, BUDDY.z) - .06; for (const [a, r, y0, bw, bh, bd] of SHELL) w.createCollider(RAPIER.ColliderDesc.cuboid(bw / 2, bh / 2, bd / 2).setTranslation(BUDDY.x + Math.sin(a) * r, y + y0 + bh / 2, BUDDY.z + Math.cos(a) * r).setRotation(yq(a)).setFriction(.8).setCollisionGroups(st)); }
     const H = WORLD / 2 - 160, cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2;
     for (const [x, z, a, b] of [[H, 0, 1, H], [-H, 0, 1, H], [0, H, H, 1], [0, -H, H, 1]]) w.createCollider(RAPIER.ColliderDesc.cuboid(a, 3000, b).setTranslation(cx + x, 0, cz + z).setCollisionGroups(st));
     const barrels = barrelSpots(); for (const [x, , z] of barrels) this.ground(Math.floor((x - X0) / TILE), Math.floor((z - Z0) / TILE), true);

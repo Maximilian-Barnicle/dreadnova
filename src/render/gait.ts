@@ -9,7 +9,7 @@ export interface Gait {
   /** hips: leaning ahead, turning with the leg, dropping on the free side; back: leaning ahead, turning against the hips */ lean: number; yaw: number; roll: number; back: number; turn: number; head: number;
   /** where the ball of the foot comes down, seen from the hips */ land: number;
   /** thigh ahead (+) and knee bent, in degrees, at parts of the cycle after the foot has left the ground */ swing: [number, number, number][];
-  /** swing of the arms: how much larger than recorded, and the middle of it: out, up, ahead */ arm: [number, number, number, number, number, number]; /** shoulders */ sh: number; /** elbows away from the body */ elbow: number;
+  /** swing of the arms: how much larger than recorded, and the middle of it: out, up, ahead */ arm: [number, number, number, number, number, number]; /** shoulders */ sh: number; /** elbows away from the body */ elbow: number; /** knees to the inside (-) or outside */ knee?: number;
 }
 const AHEAD = [-.12, .07, .33, .49, .53, .52, .48, .44, .39, .31, .16, -.01, -.15, -.23, -.25, -.22], UP = [-.67, -.71, -.66, -.52, -.39, -.30, -.29, -.34, -.45, -.60, -.73, -.76, -.73, -.68, -.64, -.64], OUT = [.17, .12, .02, -.05, -.08, -.08, -.08, -.10, -.11, -.10, -.04, .03, .10, .16, .19, .19], ELBOW = [-.38, -.24, -.18, -.16, -.15, -.10, -.04, -.03, -.07, -.17, -.30, -.42, -.52, -.60, -.62, -.53], WRIST = [.15, .14, .15, .18, .20, .21, .22, .21, .17, .13, .11, .12, .15, .17, .19, .18], SHF = [-.16, -.12, -.05, .01, .04, .05, .04, .01, -.02, -.05, -.10, -.13, -.16, -.17, -.17, -.17], SHU = [.04, .02, 0, 0, 0, 0, 0, 0, 0, 0, 0, .02, .04, .06, .07, .06];
 const TAU = Math.PI * 2, wave = (u: number, at: number) => Math.cos(TAU * (u - at)), D2R = Math.PI / 180;
@@ -36,7 +36,7 @@ export function gait(b: Builder, name: string, g: Gait, n = 32): Clip {
   const P: number[][] = []; for (const q of [0, .3, .55, .8, 1]) P.push(angles(D * q)); for (const [u, th, kn] of g.swing) P.push([u, th * D2R, kn * D2R, u < .45 ? .42 : u < .62 ? .30 : u < .8 ? .10 : -.06]);
   const Q = [0, 0, 0], leg = (u: number, k: Vec, at: number, body: number) => {
     u -= Math.floor(u); const air = u > D; let y, z, down; if (!air) ({ y, z, down } = stand(u)); else { ring(P, u, Q); const h = joint(u), th = Q[0], kn = Q[1], sh = th - kn; y = h[0] - l1 * Math.cos(th) - l2 * Math.cos(sh); z = h[1] + l1 * Math.sin(th) + l2 * Math.sin(sh); down = kn - th + Q[2]; }
-    const s = air ? Math.sin(Math.PI * (u - D) / (1 - D)) : 0; euler(down, yawF, 0, E); rot(E, 0, ball[0], ball[1], ball[2], v); const by = v[1]; rot(E, 0, heel[0], heel[1], heel[2], v); k[at] = .078 + .035 * s; k[at + 1] = y + Math.min(by, v[1]); k[at + 2] = z; k[at + 3] = down; k[at + 4] = yawF; k[at + 5] = .02 + .05 * s; void body;
+    const s = air ? Math.sin(Math.PI * (u - D) / (1 - D)) : 0; euler(down, yawF, 0, E); rot(E, 0, ball[0], ball[1], ball[2], v); const by = v[1]; rot(E, 0, heel[0], heel[1], heel[2], v); k[at] = .078 + .035 * s; k[at + 1] = y + Math.min(by, v[1]); k[at + 2] = z; k[at + 3] = down; k[at + 4] = yawF; k[at + 5] = .02 + .05 * s + (g.knee ?? 0); void body;
   };
   const arm = (u: number, k: Vec, at: number, sh: number) => {
     const q = (t: number[], s: number, m: number) => m + (tab(t, u) - mean(t)) * s, a = g.arm; k[at] = q(OUT, a[0], a[1]); k[at + 1] = q(UP, a[2], a[3]); k[at + 2] = q(AHEAD, a[4], a[5]); k[at + 3] = tab(ELBOW, u) + g.elbow; k[at + 4] = tab(WRIST, u); k[at + 5] = .05; k[sh] = tab(SHU, u) * g.sh; k[sh + 1] = -.06 + (tab(SHF, u) + .07) * g.sh;

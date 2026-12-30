@@ -1,12 +1,12 @@
 """Packs the world map (height map + land types) into one small file for the game: public/world/map.dn
 layout after un-gzip: length of the list (uint32), the list, heights in 1/16 m as the difference to (left + upper - upper left) in zigzag, low bytes and high bytes, uint8 land type, uint8 lake number (0 = sea level)"""
-import numpy as np, gzip, json, struct
+import numpy as np, gzip, json, struct, sys
 from PIL import Image
 from scipy import ndimage as nd
-W = '/mnt/project-files/world/'; N = 1024
+W = '/mnt/project-files/world/'; N = 1024      # usage: python3 tools/pack_world.py mountains.png (from tools/mountains.py)
 h = np.asarray(Image.open(W + 'heightmap-2048-16bit.png')).astype(np.float64) / 65535 * 2940 - 900
 t = np.asarray(Image.open(W + 'terrain-types-2048.png'))
-hs = nd.gaussian_filter(h, .8).reshape(N, 2, N, 2).mean((1, 3)); ts = t[::2, ::2]
+hs = nd.gaussian_filter(np.asarray(Image.open(sys.argv[1])).astype(np.float64), .45) / 65535 * 2940 - 900; ts = t[::2, ::2].copy(); ts[np.asarray(Image.open(sys.argv[1] + '.lava.png')) > 110] = 11
 lab, n = nd.label(t == 3); lakes = []; lake = np.zeros((N, N), np.uint8)
 for k in range(1, n + 1):
     m = lab == k; a = int(m.sum()); 

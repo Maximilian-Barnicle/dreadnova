@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { property, positionGeometry, ivec2, int, sqrt, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
+import { dFdx, dFdy, log2, time, property, positionGeometry, ivec2, int, sqrt, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
 import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth, scar } from '../sim/terrain';
 import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
@@ -9,6 +9,7 @@ import { RANGE, Trample } from './trample';
 import { CAST } from './shadows';
 
 export type Tex = Record<string, THREE.Texture>;
+import type { Relief } from './relief';
 const toView = (n: any) => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
 
 /** rock projected from three sides, so steep cliffs are never stretched. Returns colour and a bent world normal. */
@@ -22,28 +23,43 @@ function rock(t: Tex, detail: number, scale: number, n: any) {
   return { c, b };
 }
 
-/** shape and colours of the land, read from the pictures of its squares */ interface Skin { position: any; normal: any; mask: any; land: any }
+/** Cliffs for every distance. The photo is laid on in a size that fits the distance (every step four times larger) and two sizes melt into each other:
+ *  nowhere does a tile repeat so often that it looks like a wall of bricks, and far mountains still have grain. */
+function cliff(t: Tex, n: any, away: any) {
+  const l = max(log2(away.div(13)).mul(.5), 0).toVar(), f = smoothstep(.25, .95, fract(l)), s0 = pow(float(4), floor(l).negate()).mul(.17).toVar(), w0 = pow(abs(n), vec3(5)), w = w0.div(w0.x.add(w0.y).add(w0.z)).toVar(), P = positionWorld, X = dFdx(P).toVar(), Y = dFdy(P).toVar();
+  const size = (s: any) => { const p = P.mul(s), a = X.mul(s), b = Y.mul(s), see = (x: THREE.Texture) => [texture(x, p.zy).grad(a.zy, b.zy), texture(x, p.xz).grad(a.xz, b.xz), texture(x, p.xy).grad(a.xy, b.xy)], [cx, cy, cz] = see(t.rock_c), [nx, ny, nz] = see(t.rock_n).map(q => q.xyz.mul(2).sub(1));
+    return { c: cx.rgb.mul(w.x).add(cy.rgb.mul(w.y)).add(cz.rgb.mul(w.z)), b: vec3(0, nx.y, nx.x).mul(w.x).add(vec3(ny.x, 0, ny.y.negate()).mul(w.y)).add(vec3(nz.x, nz.y, 0).mul(w.z)) }; }, A = size(s0), B = size(s0.mul(.25));
+  return { c: mix(A.c, B.c, f).toVar(), b: mix(A.b, B.b, f).toVar() };
+}
+/** only how bright the rock is, for large patches */
+function stone(t: Tex, scale: number, n: any) { const p = positionWorld.mul(scale), w0 = pow(abs(n), vec3(5)), w = w0.div(w0.x.add(w0.y).add(w0.z)); return texture(t.rock_c, p.zy).g.mul(w.x).add(texture(t.rock_c, p.xz).g.mul(w.y)).add(texture(t.rock_c, p.xy).g.mul(w.z)); }
+
+/** shape and colours of the land, read from the pictures of its squares */ interface Skin { position: any; normal: any; mask: any; land: any; /** x: 1 = the slope comes from the picture of the whole map, y: 1 = grass and snow still have to look at the slope */ far: any }
 /** yard: also paints the concrete floor of the factory; only squares that touch it use this version */
-function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: Skin, yard = false) {
+function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: Skin, relief: Relief, yard = false) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-  const mask = skin.mask;        // x grass, y snow, z near water, w shade in hollows
   const land = skin.land;        // x sand, y rust or ash, z forest floor, w under water
   const n0 = normalize(skin.normal); m.positionNode = skin.position;
-  const bentN = property('vec3', 'groundN'), rough = property('float', 'groundR');     // filled by the colour pass below
+  const bentN = property('vec3', 'groundN'), rough = property('float', 'groundR'), hot = property('vec3', 'groundH');     // filled by the colour pass below
   const parts = Fn(() => {
-    const n = n0.toVar(), xz = positionWorld.xz, away = length(positionWorld.sub(cameraPosition)), wide = smoothstep(120, 700, away).toVar();
-    // near stone and far stone use the same photo at two sizes, so mountains keep their grain at any distance
-    const r = rock(t, detail, .17, n), R = rock(t, 0, .0135, n), R2 = rock(t, 0, .0031, n); R.c.mulAssign(R2.c.g.mul(2.6).add(.12)); R.b.addAssign(R2.b.mul(1.3)); r.c.assign(mix(r.c, R.c, wide)); r.b.assign(mix(r.b, R.b.mul(1.5), wide));
+    const xz = positionWorld.xz, spot = relief.uv(xz), map = texture(relief.a, spot).toVar(), plan = texture(relief.b, spot).toVar(), n = normalize(mix(n0, relief.normal(map), skin.far.x)).toVar(), away = length(positionWorld.sub(cameraPosition)), wide = smoothstep(120, 700, away).toVar();
+    const r = cliff(t, n, away), huge = stone(t, .0031, n); if (detail) r.c.mulAssign(mix(stone(t, .0357, n).mul(1.7).add(.42), float(1), smoothstep(35, 300, away))); r.c.mulAssign(mix(float(1), huge.mul(2.6).add(.12), smoothstep(60, 600, away))); r.b.mulAssign(wide.mul(.5).add(1));
     const wob = mix(texture(t.rock_c, xz.mul(.043)).g.sub(.35), texture(t.rock_c, xz.mul(.0031)).g.add(texture(t.rock_c, positionWorld.zy.mul(.006)).g).mul(1.15).sub(.80), wide).toVar(), wob2 = texture(t.grass_c, xz.mul(.011)).g;
+    // far squares know what could grow there, the picture of the map says how steep it really is
+    const steepY = n.y.add(wob.mul(.10)).toVar(); const mask = skin.mask.mul(vec4(mix(float(1), smoothstep(.72, .90, steepY), skin.far.y), mix(float(1), smoothstep(.36, .60, steepY.add(plan.w.mul(.30))), skin.far.y), 1, 1)).toVar();      // x grass, y snow, z near water, w shade in hollows
     const tuft = texture(t.grass_c, xz.mul(.083)).g.sub(.30).mul(.95).add(texture(t.pebble_c, xz.mul(.029)).g.sub(.42).mul(.75)).toVar(), turf = mask.x.add(wob.mul(mix(.7, .26, smoothstep(40, 220, away)))).add(tuft.mul(smoothstep(1.02, .55, mask.x)));
     const g = clamp(smoothstep(.22, .66, turf), 0, 1), dry = clamp(smoothstep(1.05, .45, turf), 0, 1).mul(g), s = clamp(smoothstep(.35, .62, mask.y.add(wob.mul(.55))), 0, 1), wet = clamp(mask.z, 0, 1);
     const gc = texture(t.grass_c, xz.mul(.31)).rgb.mul(texture(t.grass_c, xz.mul(.047)).g.mul(2.2).add(.45)).mul(mix(vec3(1.02, 1.16, .62), vec3(1.42, 1.22, .55), smoothstep(.2, .5, wob2))).mul(1.15).toVar();
     gc.mulAssign(mix(vec3(1), vec3(1.42, 1.06, .78), dry.mul(.8))); gc.mulAssign(mix(vec3(.74, .84, .82), vec3(1.14, 1.06, 1), smoothstep(.22, .48, texture(t.grass_c, xz.mul(.0217).add(.37)).g)));
     gc.assign(mix(gc, mix(gc.mul(vec3(.62, .60, .55)), vec3(.050, .085, .040).mul(wob.add(1)), wide), land.z.mul(.85)));
     const pc = texture(t.pebble_c, xz.mul(.34)).rgb.mul(mix(vec3(1.15), vec3(.52, .58, .6), land.w));
+    // steep stone lies in layers of different hardness and colour, water washes dust and gravel into the channels
+    const wall = smoothstep(.93, .60, n.y).toVar(), bed1 = texture(t.rock_c, vec2(positionWorld.y.mul(.0088).add(wob.mul(.22)).add(xz.x.mul(.0011)), xz.x.sub(xz.y).mul(.0010))).g, bed2 = texture(t.rock_c, vec2(positionWorld.y.mul(.0290).add(.37), xz.x.add(xz.y).mul(.0011))).g;
+    r.c.mulAssign(mix(vec3(1), mix(vec3(1.22, 1.02, .82), vec3(.84, .95, 1.10), smoothstep(.22, .46, bed2)).mul(bed1.mul(1.9).add(.36)), wall.mul(mix(float(.40), float(.72), wide))));
+    const wash = smoothstep(.08, .30, plan.w).mul(smoothstep(.50, .78, n.y)).mul(wide).toVar(); r.c.assign(mix(r.c, vec3(.30, .275, .24).mul(wob.mul(.7).add(1)), wash.mul(.75)));
     const c = r.c.mul(1.28).toVar(), earth = smoothstep(.80, .93, n.y.add(wob.mul(.12))), dirt = mix(texture(t.pebble_c, xz.mul(.36)).rgb, texture(t.pebble_c, vec2(xz.y, xz.x.negate()).mul(.127).add(.3)).rgb, smoothstep(30, 110, away).mul(.65).add(.15)).mul(vec3(.92, .84, .72)).mul(texture(t.grass_c, xz.mul(.09)).g.mul(1.4).add(.55)).mul(vec3(1.08, .96, .76)).toVar(); 
     // rust plains, black ash with its glow, and the dark floor of the forest
-    const rs = clamp(land.y, 0, 1), as = clamp(land.y.negate(), 0, 1); c.assign(mix(c, c.mul(vec3(1.55, .74, .42)), rs)); c.assign(mix(c, c.mul(vec3(.30, .28, .30)), as)); dirt.assign(mix(dirt, dirt.mul(vec3(1.5, .70, .40)), rs)); dirt.assign(mix(dirt, dirt.mul(vec3(.26, .24, .26)), as));
+    const rs = clamp(land.y, 0, 1), as = clamp(land.y.negate(), 0, 1); c.assign(mix(c, c.mul(vec3(1.55, .74, .42)), rs)); c.assign(mix(c, c.mul(mix(vec3(.24, .22, .235), vec3(.50, .20, .13), smoothstep(.30, .52, bed2.add(smoothstep(180, 620, positionWorld.y).mul(.16))).mul(wide))), as)); dirt.assign(mix(dirt, dirt.mul(vec3(1.5, .70, .40)), rs)); dirt.assign(mix(dirt, dirt.mul(vec3(.26, .24, .26)), as));
     c.assign(mix(c, dirt, earth)); const sand = smoothstep(.25, .7, land.x.add(wob.mul(.4))).mul(smoothstep(.70, .88, n.y)); c.assign(mix(c, texture(t.pebble_c, xz.mul(.9)).rgb.mul(.35).add(vec3(.42, .36, .25)).mul(land.w.mul(-.45).add(1)), sand)); c.assign(mix(c, pc, wet.mul(smoothstep(.72, .86, n.y)))); c.assign(mix(c, gc, g));
     // the bed of lakes and sea: pale sand in ripples, dark mud and green growth in large patches
     const bed = land.w.mul(smoothstep(.55, .80, n.y)).toVar(), bw = texture(t.grass_c, xz.mul(.0077)).g.add(texture(t.rock_c, xz.mul(.029)).g.mul(.7)), /* bends the ripples softly: a blurred copy of the picture, its fine grain would draw lines like on a map */ warp = texture(t.grass_c, xz.mul(.013).add(.3)).level(5.5).rg.sub(.3).mul(26), rp = xz.x.mul(.8).add(xz.y.mul(.6)).add(warp.x).add(sin(xz.y.mul(.33).add(warp.y)).mul(.55)).mul(5.2), rk = smoothstep(.55, .30, bw).mul(bed).mul(smoothstep(46, 14, away));
@@ -71,16 +87,19 @@ function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: S
     }
     c.assign(mix(c, snow, s)); bend.assign(mix(bend, sb, s));
     bentN.assign(normalize(n.add(bend))); rough.assign(mix(mix(float(.86), float(.95), g), float(.62), s).sub(land.w.mul(.45)).sub(inY.mul(.06)).sub(wetY.mul(inY).mul(.62)));
-    return c.mul(mask.w);
+    // lava: a skin of dark crust that breaks open where it flows
+    const run = time.mul(.012), crust = texture(t.rock_c, xz.mul(.021).add(vec2(run, run.mul(-.7)))).g.add(texture(t.rock_c, xz.mul(.0063).sub(run.mul(.4))).g), melt = smoothstep(.20, .66, map.z.add(crust.sub(.62).mul(.95))).toVar(); hot.assign(mix(vec3(1.1, .06, .005), vec3(4.2, 1.02, .10), smoothstep(.45, 1, melt)).mul(melt).mul(smoothstep(.02, .22, map.z)));
+    // valleys see less of the sky than ridges
+    return c.mul(mask.w).mul(mix(float(1), smoothstep(.20, .95, plan.z).mul(.62).add(.50), wide));
   });
-  m.colorNode = parts(); m.normalNode = toView(bentN); m.roughnessNode = rough;
+  m.colorNode = parts(); m.normalNode = toView(bentN); m.roughnessNode = rough; m.emissiveNode = hot;
   return m;
 }
 
 /** The land and its water as a tree of squares: small and fine near the player, large and coarse far away.
  *  Every square lies in a few big pictures (height, slope, what grows there, depth of the water). So one flat grid, drawn once for all squares together, takes its shape from them:
  *  two or three drawing steps for the whole land instead of one for each square. */
-interface Node { l: number; i: number; j: number; at: Slot | null; pools: { at: Slot; level: number }[]; low: number; high: number; yard: boolean; used: number; busy: boolean; far: number }
+interface Node { l: number; i: number; j: number; at: Slot | null; pools: { at: Slot; level: number }[]; low: number; high: number; /** highest ground, without water */ top: number; yard: boolean; used: number; busy: boolean; far: number }
 /** where a square lies in the pictures */ interface Slot { layer: number; x: number; y: number; kind: number }
 const dull = new THREE.MeshBasicNodeMaterial();
 const TOP = 6, ORIGIN = [X0, Z0];
@@ -92,15 +111,15 @@ export class Ground {
   /** the pictures: height, slope and lowest ground around; grass, snow, wet, shade; sand, rust or ash, forest, under water; depth of the water */
   private high: THREE.DataArrayTexture; private mask: THREE.DataArrayTexture; private land: THREE.DataArrayTexture; private depth: THREE.DataArrayTexture; private side: number; private free: Slot[][] = [[], []];
   private flat: Batch[] = []; private water: Batch; private shade: Batch[] = []; private box = new THREE.Box3(); private view = new THREE.Frustum(); private pv = new THREE.Matrix4();
-  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, private cells: number, private near: number, private cast: number) {
+  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, relief: Relief, private cells: number, private near: number, private cast: number) {
     this.fine = detail > 0; scene.add(this.group); const e = [TC + 1, cells + 1], S = this.side = this.fine ? 2 * Math.max(e[0], e[1]) : Math.max(e[0], 2 * e[1]), many = [Math.ceil(40 * near ** 1.5 + 24), Math.ceil(170 * near ** 1.15 + 60)]; let layers = 0;
     many.forEach((n, kind) => { const w = Math.floor(S / e[kind]); for (let left = n; left > 0; layers++) for (let y = 0; y < w; y++) for (let x = 0; x < w; x++, left--) this.free[kind].push({ layer: layers, x: x * e[kind], y: y * e[kind], kind }); this.free[kind].reverse(); });
     const pic = (d: any, f: THREE.PixelFormat, k: THREE.TextureDataType, soft = false) => { const x = new THREE.DataArrayTexture(d, S, S, layers); x.format = f; x.type = k; x.minFilter = x.magFilter = soft ? THREE.LinearFilter : THREE.NearestFilter; x.generateMipmaps = false; x.needsUpdate = true; return x; }, N = S * S * layers;
     this.high = pic(new Float32Array(N * 4), THREE.RGBAFormat, THREE.FloatType); this.mask = pic(new Uint8Array(N * 4), THREE.RGBAFormat, THREE.UnsignedByteType); this.land = pic(new Uint8Array(N * 4), THREE.RGBAFormat, THREE.UnsignedByteType); this.depth = pic(new Uint16Array(N), THREE.RedFormat, THREE.HalfFloatType, true);
     // what every point reads: tile = corner x and z, size of a cell, layer; spot = place in the layer
     const tile = attribute('tile', 'vec4') as any, spot = attribute('spot', 'vec4') as any, grid = positionGeometry, at = ivec2(spot.xy.add(grid.xy)), layer = int(tile.w), read = (x: THREE.Texture) => TS.textureLoad(x, at).depth(layer), H = read(this.high).toVar();
-    const place = (y: any) => vec3(tile.x.add(grid.x.mul(tile.z)), y, tile.y.add(grid.y.mul(tile.z))), skin: Skin = { position: place(H.x.sub(grid.z.mul(tile.z).mul(2.2))), normal: varying(vec3(H.y, sqrt(max(float(1).sub(H.y.mul(H.y)).sub(H.z.mul(H.z)), 0)), H.z), 'vLandN'), mask: varying(read(this.mask).mul(vec4(1, 1, 1, 1.25)), 'vLandM'), land: varying(read(this.land).mul(vec4(1, 2, 1, 1)).sub(vec4(0, 1, 0, 0)), 'vLandL') };
-    const mat = groundMaterial(t, detail, trample, skin), yard = groundMaterial(t, detail, trample, skin, true), grids = [this.grid(TC, 1, true), this.grid(cells, 1, true)]; if (!this.fine) grids.push(this.grid(TC, 2, true));
+    const place = (y: any) => vec3(tile.x.add(grid.x.mul(tile.z)), y, tile.y.add(grid.y.mul(tile.z))), skin: Skin = { position: place(H.x.sub(grid.z.mul(tile.z).mul(2.2))), normal: varying(vec3(H.y, sqrt(max(float(1).sub(H.y.mul(H.y)).sub(H.z.mul(H.z)), 0)), H.z), 'vLandN'), mask: varying(read(this.mask).mul(vec4(1, 1, 1, 1.25)), 'vLandM'), land: varying(read(this.land).mul(vec4(1, 2, 1, 1)).sub(vec4(0, 1, 0, 0)), 'vLandL'), far: varying(vec2(smoothstep(5, 18, tile.z), step(1.5, spot.w)), 'vLandF') };
+    const mat = groundMaterial(t, detail, trample, skin, relief), yard = groundMaterial(t, detail, trample, skin, relief, true), grids = [this.grid(TC, 1, true), this.grid(cells, 1, true)]; if (!this.fine) grids.push(this.grid(TC, 2, true));
     // 0 near squares, 1 far ones, 2 near ones with half the points; the same again for squares with the yard of the factory on them
     for (const m of [mat, yard]) for (const g of grids) this.flat.push(this.batch(g, m, 700));
     for (const b of this.flat) { b.mesh.receiveShadow = true; b.mesh.renderOrder = 1; }
@@ -121,7 +140,7 @@ export class Ground {
     for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(from.index); g.setAttribute('tile', tile); g.setAttribute('spot', spot); if (pool) g.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(most), 1).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; this.group.add(mesh); return { mesh, tile, spot, n: 0 };
   }
-  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) { const size = TILE * 2 ** l, Y = YARD + 14, x0 = ORIGIN[0] + i * size, z0 = ORIGIN[1] + j * size; this.nodes.set(k, n = { l, i, j, at: null, pools: [], low: 0, high: 0, yard: x0 < ARENA.x + Y && x0 + size > ARENA.x - Y && z0 < ARENA.z + Y && z0 + size > ARENA.z - Y, used: 0, busy: false, far: 0 }); } return n; }
+  private node(l: number, i: number, j: number) { const k = l * 65536 + i * 256 + j; let n = this.nodes.get(k); if (!n) { const size = TILE * 2 ** l, Y = YARD + 14, x0 = ORIGIN[0] + i * size, z0 = ORIGIN[1] + j * size; this.nodes.set(k, n = { l, i, j, at: null, pools: [], low: 0, high: 0, top: 0, yard: x0 < ARENA.x + Y && x0 + size > ARENA.x - Y && z0 < ARENA.z + Y && z0 + size > ARENA.z - Y, used: 0, busy: false, far: 0 }); } return n; }
   /** a free place in the pictures; if there is none, the square that nobody needed for the longest time has to go */
   private room(kind: number): Slot | null {
     const f = this.free[kind]; if (!f.length) { let old: Node | null = null, key = 0; for (const [k, n] of this.nodes) if (n.at && n.at.kind === kind && n.used < this.frame - 1 && (!old || n.used < old.used)) { old = n; key = k; } if (old) this.drop(key, old); } return f.pop() ?? null;
@@ -133,7 +152,7 @@ export class Ground {
     const e = c + 1, geo = new Float32Array(e * e * 4), msk = new Uint8Array(e * e * 4), lnd = new Uint8Array(e * e * 4), H = (a: number, b: number) => h[(b + 1) * k + a + 1], lev = new Float64Array(e * e), levels: number[] = [], u8 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))); let low = 1e9, high = -1e9;
     for (let b = 0; b < e; b++) { for (let a = 0; a < e; a++) {
       const o = b * e + a, y = H(a, b), x = x0 + a * s, z = z0 + b * s, nx = H(a - 1, b) - H(a + 1, b), nz = H(a, b - 1) - H(a, b + 1), r = 1 / Math.hypot(nx, 2 * s, nz), ny = 2 * s * r, W = waterAt(x, z), L = landAt(x, z); low = Math.min(low, y); high = Math.max(high, y); geo[o * 4] = y; geo[o * 4 + 1] = nx * r; geo[o * 4 + 2] = nz * r;
-      const flat = Math.min(1, ny + n.l * .035), round = (H(a - 1, b) + H(a + 1, b) + H(a, b - 1) + H(a, b + 1)) / 4 - y, shade = Math.min(1.18, Math.max(.6, 1 - round * .55 / s)), under = smooth(W + .7, W - .1, y);
+      const flat = n.l > 1 ? 1 : ny + n.l * .035, round = (H(a - 1, b) + H(a + 1, b) + H(a, b - 1) + H(a, b + 1)) / 4 - y, shade = Math.min(1.18, Math.max(.6, 1 - round * .55 / s)), under = smooth(W + .7, W - .1, y);
       msk[o * 4] = u8(Math.max(grassAt(x, z, y, flat, L), n.l > 1 ? L.forest * .9 * smooth(.6, .8, flat) * (y > W + 1 ? 1 : 0) : 0)); msk[o * 4 + 1] = u8(snowAt(x, z, y, flat, L)); msk[o * 4 + 2] = u8(smooth(W + 2.2, W + .9, y)); msk[o * 4 + 3] = u8(shade / 1.25);
       lnd[o * 4] = u8(Math.max(L.sand * smooth(W + 5, W + 2.2, y), W === SEA ? smooth(W + 5, W + 2, y) : 0)); lnd[o * 4 + 1] = u8((L.rust - Math.min(1, L.ash + L.lava + scar(x, z) * .8)) * .5 + .5); lnd[o * 4 + 2] = u8(L.forest); lnd[o * 4 + 3] = u8(under); lev[o] = W; if (y < W + .5 && !levels.includes(W)) levels.push(W);
     } if ((b & 3) === 3) yield; }
@@ -142,12 +161,14 @@ export class Ground {
     const at = this.room(kind); if (!at) { n.busy = false; return; } const S = this.side, put = (to: Slot, x: THREE.DataArrayTexture, from: ArrayLike<number>, k: number) => { const D = x.image.data as any; for (let b = 0; b < e; b++) D.set((from as any).subarray(b * e * k, (b + 1) * e * k), ((to.layer * S + to.y + b) * S + to.x) * k); x.addLayerUpdate(to.layer); x.needsUpdate = true; };
     put(at, this.high, geo, 4); put(at, this.mask, msk, 4); put(at, this.land, lnd, 4);
     levels.sort((a, b) => a - b).forEach((L, i) => { const to = i ? this.room(kind) : at; if (!to) return; const d = new Uint16Array(e * e); for (let o = 0; o < e * e; o++) d[o] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(200, lev[o] === L ? L - geo[o * 4] : Math.min(-1, L - geo[o * 4])))); put(to, this.depth, d, 1); if (i) n.pools.push({ at: to, level: L }); else n.pools.push({ at: { ...to, kind: 2 }, level: L }); });
-    n.low = low - s * 2.2; n.high = Math.max(high, ...levels); n.at = at;
+    n.low = low - s * 2.2; n.top = high; n.high = Math.max(high, ...levels); n.at = at;
   }
   private want(n: Node) { n.used = this.frame; if (!n.at && !n.busy) { n.busy = true; this.queue.push(n); } return !!n.at; }
   private pick(n: Node, x: number, z: number, y: number) {
     const size = TILE * 2 ** n.l, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, d = Math.hypot(Math.max(x0 - x, 0, x - x0 - size), Math.max(z0 - z, 0, z - z0 - size), Math.max(0, y) * .6); this.want(n);
-    if (n.l && d < size * this.near) { const kids = [0, 1, 2, 3].map(q => this.node(n.l - 1, n.i * 2 + (q & 1), n.j * 2 + (q >> 1))); let all = true; for (const q of kids) if (!this.want(q)) all = false; if (all || !n.at) { for (const q of kids) this.pick(q, x, z, y); return; } }
+    // mountains keep small squares for longer, the sea and plains need them less
+    const rough = n.l < 2 || !n.at ? 1 : Math.min(n.l < 3 ? 1.5 : 2.1, Math.max(n.l < 3 ? 1 : .8, (n.top - Math.max(n.low, SEA)) / size * 2.6));
+    if (n.l && d < size * this.near * rough) { const kids = [0, 1, 2, 3].map(q => this.node(n.l - 1, n.i * 2 + (q & 1), n.j * 2 + (q >> 1))); let all = true; for (const q of kids) if (!this.want(q)) all = false; if (all || !n.at) { for (const q of kids) this.pick(q, x, z, y); return; } }
     if (n.at) { n.far = d; this.shown.push(n); }
   }
   /** picks what to show around a place and works a few milliseconds on missing squares */
@@ -165,7 +186,7 @@ export class Ground {
     for (const n of this.shown) {
       const size = TILE * 2 ** n.l, x0 = ORIGIN[0] + n.i * size, z0 = ORIGIN[1] + n.j * size, c = n.l ? this.cells : TC, q = n.at!; if (n.l < this.shade.length && n.far < this.cast) put(this.shade[n.l], x0, z0, size / c, q.layer, q.x, q.y, 0, 0);
       this.box.min.set(x0, n.low, z0); this.box.max.set(x0 + size, n.high + 2, z0 + size); if (!this.view.intersectsBox(this.box)) continue;
-      put(F[(n.yard ? k : 0) + (n.l ? 1 : n.far < 34 ? 0 : half)], x0, z0, size / c, q.layer, q.x, q.y, 0, 0); for (const w of n.pools) { const i = put(W, x0, z0, size, size, w.at.x, w.at.y, w.at.layer, w.level); if (i >= 0) cell.array[i] = c; }
+      put(F[(n.yard ? k : 0) + (n.l ? 1 : n.far < 34 ? 0 : half)], x0, z0, size / c, q.layer, q.x, q.y, 0, n.l); for (const w of n.pools) { const i = put(W, x0, z0, size, size, w.at.x, w.at.y, w.at.layer, w.level); if (i >= 0) cell.array[i] = c; }
     }
     const M = WORLD / 2 - 1, cx = X0 + WORLD / 2, cz = Z0 + WORLD / 2, f = 9 * M; for (const [x, z, w, d] of [[-f, -f, 2 * f, f - M], [-f, M, 2 * f, f - M], [-f, -M, f - M, 2 * M], [M, -M, f - M, 2 * M]]) put(W, cx + x, cz + z, w, d, 0, 0, -1, SEA);
     cell.needsUpdate = true; for (const b of [...F, ...this.shade, W]) { b.mesh.visible = b.n > 0; (b.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = b.n; if (b.n) b.tile.needsUpdate = b.spot.needsUpdate = true; }

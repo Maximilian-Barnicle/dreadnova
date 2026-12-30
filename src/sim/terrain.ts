@@ -32,6 +32,8 @@ export function readMap(b: ArrayBuffer) {
   N = m.n; PX = m.size / N; const c = N * N, h = new Int16Array(c); H = new Float32Array(c); T = raw.slice(2 * c, 3 * c); L = raw.slice(3 * c, 4 * c); levels = [SEA, ...m.lakes.map(l => l.level - OY)];
   for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const z = raw[k] | raw[c + k] << 8, r = z & 1 ? -(z + 1 >> 1) : z >> 1, a = i ? h[k - 1] : 0, u = j ? h[k - N] : 0; h[k] = r + (j ? i ? a + u - h[k - N - 1] : u : a); H[k] = h[k] / 16 - OY; }
 }
+/** the plain map as numbers: points on a side, heights, kinds of land */
+export const mapData = () => ({ n: N, h: H, t: T });
 const cl = (i: number) => i < 0 ? 0 : i >= N ? N - 1 : i, cub = (a: number, b: number, c: number, d: number, t: number) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** the plain map, smoothly interpolated */
 export function base(x: number, z: number) {
@@ -75,7 +77,7 @@ export function height(x: number, z: number) {
   let h = base(x, z); const s = steep(x, z), W = waterAt(x, z);
   if (W === SEA && h < SEA - 40) return h + 6 * fbm(x * .012, z * .012, 3);
   const calm = smooth(.6, 7, Math.abs(h - W)), hard = smooth(.32, .75, s), big = smooth(60, 260, h) * smooth(.3, .6, s);
-  if (big > 0) h += big * ((40 + 70 * smooth(300, 900, h)) * (ridged(x * .0055 + 3.1, z * .0055 - 1.7) - .55) + 60 * smooth(250, 800, h) * (ridged(x * .0017 + 8.1, z * .0017 + 2.2, 3) - .5));
+  if (big > 0) h += big * (16 + 22 * smooth(300, 900, h)) * (ridged(x * .0072 + 3.1, z * .0072 - 1.7, 4) - .55);
   // shelves: flat steps with steep faces between them, so mountains can be climbed ledge by ledge
   const ledgy = smooth(-.12, .38, noise(x * .009 + 7, z * .009)); if (hard > 0 && ledgy > 0) { const k = 9 + 4 * noise(x * .017, z * .017), w = h + 7 * fbm(x * .024, z * .024, 4), q = Math.floor(w / k), f = w / k - q, y = (q + smooth(.45, .95, f)) * k; h = lerp(h, y - (w - h) * .6, hard * calm * .8 * ledgy * (1 - big * .5)); }
   h += (1.5 * fbm(x * .05, z * .05, 4) + 2.6 * fbm(x * .013 + 9, z * .013, 2) * (1 - hard) + hard * 1.9 * fbm(x * .16, z * .16, 3)) * (.18 + .82 * calm);
@@ -119,7 +121,7 @@ export function scar(x: number, z: number) {
 }
 /** 0..1 how much snow lies here */
 export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
-  const line = 560 + 90 * noise(x * .006, z * .006) + 14 * noise(x * .04, z * .04); return h < 330 ? 0 : Math.max(smooth(line, line + 60, h), smooth(.3, .7, l.snow) * smooth(330, 420, h)) * smooth(.46, .68, ny);
+  const line = 560 + 90 * noise(x * .006, z * .006) + 14 * noise(x * .04, z * .04); return h < 330 ? 0 : Math.max(smooth(line, line + 60, h), smooth(.3, .7, l.snow) * smooth(330, 420, h)) * smooth(.46, .68, ny) * (1 - l.ash - l.lava);
 }
 export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
   const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;

@@ -33,6 +33,7 @@ const T = {
   tipBreath: ['Undertow gave you her breath. You can stay under water much longer now.', 'Undertow hat dir ihren Atem gegeben. Du kannst jetzt viel länger unter Wasser bleiben.'],
   c1u: ['Undertow could have struck. She laid her head down before Nuvok instead and gave him a note of his melody. Why does she know him?', 'Undertow hätte zuschlagen können. Stattdessen hat sie ihren Kopf vor Nuvok gesenkt und ihm einen Ton seiner Melodie gegeben. Woher kennt sie ihn?'],
   c2: ['The Pieces', 'Die Teile'], c2t: ['Another note, and with it a picture: this island, whole and full of lights. Nuvok knows every street of it. He has never been here.', 'Noch ein Ton, und mit ihm ein Bild: diese Insel, heil und voller Lichter. Nuvok kennt dort jede Straße. Er war noch nie hier.'],
+  skip: ['Skip', 'Überspringen'], n_nine: ['The last of nine brothers', 'Der Letzte von neun Brüdern'], n_niner: ['He has learned from you', 'Er hat von dir gelernt'], n_tow: ['The lake does not forget you', 'Der See vergisst dich nicht'], n_towr: ['She kept your reflection', 'Sie hat dein Spiegelbild behalten'],
   noGpu: ['This browser cannot show 3D graphics. Try the newest Chrome or Safari.', 'Dieser Browser kann keine 3D-Grafik zeigen. Probiere das neueste Chrome oder Safari.'],
 } as const;
 export type Key = keyof typeof T; let lang: Lang = 'en';

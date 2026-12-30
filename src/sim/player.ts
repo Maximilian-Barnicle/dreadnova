@@ -72,7 +72,8 @@ export class Player {
     this.dashUsed = true; this.dashT = .2; this.v = v3(f.x * 24, 1.2, f.z * 24); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
   }
   reached = new Set<number>([0]);
-  respawn() { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; this.teleport(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
+  /** the checkpoint that is nearest now: where he comes back */ get home(): V3 { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; return v3(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); }
+  respawn() { const q = this.home; this.teleport(q.x, q.y, q.z); this.stand('stand'); this.hp = 100; this.air = this.airMax; this.shield = 1; this.broken = 0; this.stuck = 0; this.dead = 0; this.safe = 1.5; this.w.emit({ t: 'respawn' }); }
   private check() { checkpoints.forEach(([x, z], k) => { if (!this.reached.has(k) && Math.hypot(x - this.p.x, z - this.p.z) < 3.4) { this.reached.add(k); this.w.emit({ t: 'checkpoint', k }); } }); }
   teleport(x: number, y: number, z: number) { this.p = v3(x, y, z); this.v = v3(); this.w.stream(this.p, true); this.body.setTranslation(this.p, true); this.set('air'); this.spin = 0; this.under = false; }
 

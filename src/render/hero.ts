@@ -4,9 +4,12 @@ import type { Guns } from '../sim/guns';
 import { Body, View } from './body'; import { N, NAMES, ease, spring } from './motion';
 import { Wings } from './wings';
 import { suitParts, stir, helmet, worn } from './suit';
-import { Swoosh } from './swoosh';
+import { Swoosh } from './swoosh'; import { Fn, bool, dot, fract, float, mix, positionGeometry, screenCoordinate, smoothstep, uniform, vec2 } from './tsl';
 
 const HOT = new THREE.Color(.35, 1.5, 2.6), V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
+/** Change of view: his body dissolves before the arms move to the camera, and the arms come up only when it is gone. x: body, y: arms and pistols, 0 there … 1 gone */
+const gone = uniform(new THREE.Vector2());
+const dissolve = (m: THREE.Material, what: 'all' | 'arm' | 'body') => { const g = gone as any, arm = smoothstep(.17, .21, positionGeometry.x.abs()), k = what === 'arm' ? g.y : what === 'body' ? g.x : mix(g.x, g.y, arm); (m as any).maskNode = Fn(() => fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(.06711056, .00583715))))).greaterThanEqual(k))(); (m as any).maskShadowNode = bool(true); };
 interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; e: number[]; dir: THREE.Vector3; size: number; off0?: boolean; fingers: { b: THREE.Bone; grip: THREE.Quaternion; calm: THREE.Quaternion; fist: THREE.Quaternion; wide: THREE.Quaternion }[] }
 export class Hero {
   root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; /** poses, transitions, feet and hands */ body: Body; private skel: THREE.Bone[] = []; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
@@ -33,6 +36,7 @@ export class Hero {
     let cloth: THREE.Material | null = null; this.model.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'scarf') cloth = m; });
     for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 15), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 15), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
     this.trails = [new Swoosh(scene), new Swoosh(scene)]; this.wings = new Wings(scene, this.pivot); gun.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.isMeshStandardMaterial && !this.guns.includes(m)) { m.userData.glow = [m.emissive.clone(), m.emissiveIntensity]; this.guns.push(m); } });
+    const seen = new Set<THREE.Material>(), once = (m: THREE.Material, w: 'all' | 'arm' | 'body') => { if (m && !seen.has(m)) { seen.add(m); dissolve(m, w); } }; gun.traverse(o => once((o as THREE.Mesh).material as THREE.Material, 'arm')); for (const T of this.tail) once(T.mesh.material as THREE.Material, 'body'); this.model.traverse(o => once((o as THREE.Mesh).material as THREE.Material, 'all'));
   }
   /** everything that happens in the game and moves his body */
   on(e: any, me: Player) { this.body.on(e, me); if (e.t === 'shot') this.armed = 3; }
@@ -51,7 +55,7 @@ export class Hero {
     this.armed = aiming || guns.charge > 0 || this.alert && !body.busy ? Math.max(this.armed, aiming ? 3 : .8) : this.armed - dt; const need = worn.value > .97 && (fpK > .1 || this.armed > 0 && (!body.busy || aiming)) ? 1 : 0; this.growV += ((need - this.grow) * (need ? 2300 : 900) - this.growV * (need ? 62 : 60)) * Math.min(dt, .02); this.grow = clamp(this.grow + this.growV * Math.min(dt, .02), 0, 1.15); if (fpK > .5) { this.grow = Math.max(this.grow, .9); }
     { const g = this.grow, melt = clamp(Math.abs(this.growV) * .05 + (1 - g) * (need ? 1 : .3), 0, 1); for (const A of this.arms) { A.gun.visible = g > .03; const a = Math.min(1.15, g), l = Math.min(1.1, g * g * 1.05); A.gun.scale.set(A.size * (.35 + .65 * a), A.size * (.35 + .65 * a), A.size * Math.max(.02, l)); } for (const m of this.guns) { const [c, k] = m.userData.glow as [THREE.Color, number]; m.emissive.copy(c).lerp(HOT, melt); m.emissiveIntensity = k * (1 - melt) + melt * 3.2; } }
     this.wings.update(dt, me, fpK); const B = this.bones; this.root.updateMatrixWorld(true);
-    const hide = fpK > .72 ? .0001 : 1; B.neck_01.scale.setScalar(hide);
+    const hide = fpK > .5 ? .0001 : 1; B.neck_01.scale.setScalar(hide); { const s = THREE.MathUtils.smoothstep; (gone.value as THREE.Vector2).set(s(fpK, .04, .46) * (1 - s(fpK, .93, 1)), s(fpK, .04, .46) * (1 - s(fpK, .50, .80))); }
     // arms: solved so each pistol points exactly at the target
     this.bob += dt * (me.grounded ? me.speed * 1.55 : 1.2); this.kickV += (guns.recoil - this.kickV) * Math.min(1, 40 * dt); const cq = this.cq.copy(camera.quaternion), bobA = Math.min(1, me.speed / 6) * (me.grounded ? 1 : .2);
     // First person: the pistols have weight. They lag behind when he looks around, ride the steps, sink when he lands and lean when he goes sideways.
@@ -69,7 +73,7 @@ export class Hero {
       T.lerpVectors(tp, fpT, fpK); G.slerpQuaternions(gq, fq, fpK); this.solve(A, sp, T, G, w, fpK);
     });
     this.root.updateMatrixWorld(true); this.arms.forEach(A => A.tip.getWorldPosition(this.muzzles[A.s > 0 ? 0 : 1]));
-    this.scarf(dt, me, fpK < .72, camera); this.streak(dt, fpK);
+    this.scarf(dt, me, fpK < .5, camera); this.streak(dt, fpK);
   }
   /** the trail of a kicking foot: blue plasma from the suit, a breath of air without it */
   private streak(dt: number, fpK: number) {

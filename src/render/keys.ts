@@ -68,8 +68,8 @@ export class Builder {
     basis(X, Y, Z, ux, uy, uz, w); rig.set(o, i, w); const ex = p[A] + ux * l1, ey = p[A + 1] + uy * l1, ez = p[A + 2] + uz * l1; let lx = p[A] + dx * l - ex, ly = p[A + 1] + dy * l - ey, lz = p[A + 2] + dz * l - ez; m = Math.hypot(lx, ly, lz) || 1; lx /= m; ly /= m; lz /= m; basis(X, Y, Z, lx, ly, lz, w); rig.set(o, i + 1, w);
   }
   /** keys at times become a clip; the way between them is a smooth curve through all of them */
-  bake(name: string, keys: [number, Vec][], o: { loop?: boolean; dur?: number; n?: number; marks?: Record<string, number> } = {}): Clip {
-    const T = keys[keys.length - 1][0], n = o.n ?? 48, data = new Float32Array(n * LEN), v = new Float64Array(K), ps = pose(), dur = o.dur ?? T; for (let f = 0; f < n; f++) { curve(keys, f / (o.loop ? n : n - 1) * T, v, !!o.loop); data.set(this.solve(v, ps), f * LEN); }
+  bake(name: string, keys: [number, Vec][], o: { loop?: boolean; dur?: number; n?: number; marks?: Record<string, number>; /** changes the numbers of every picture (t in the time of the keys) */ then?: (v: Vec, t: number) => void } = {}): Clip {
+    const T = keys[keys.length - 1][0], n = o.n ?? 48, data = new Float32Array(n * LEN), v = new Float64Array(K), ps = pose(), dur = o.dur ?? T; for (let f = 0; f < n; f++) { curve(keys, f / (o.loop ? n : n - 1) * T, v, !!o.loop); o.then?.(v, f / (o.loop ? n : n - 1) * T); data.set(this.solve(v, ps), f * LEN); }
     return finish(this.rig, { name, n, fps: (o.loop ? n : n - 1) / dur, dur, loop: !!o.loop, speed: 0, stride: 0, marks: o.marks ?? {}, foot: new Float32Array(n * 2), data }, SOLE);
   }
 }

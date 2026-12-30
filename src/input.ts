@@ -25,7 +25,7 @@ export class Input {
       const b = g.buttons.map(q => q.pressed || q.value > .4), edge = (i: number) => b[i] && !this.pad[i], lb = b[4]; if (b.some(q => q)) this.device = 'pad'; const o = (a: Action) => this.once.add(a), h = (a: Action) => this.held.add(a);
       if (b[7]) { h('fire'); } if (b[6]) h(fp && lb ? 'guard' : 'zoom'); if (edge(11)) o('view'); if (edge(10)) this.padHeld.has('sprint') ? this.padHeld.delete('sprint') : this.padHeld.add('sprint'); if (Math.hypot(sx, sy) < .3) this.padHeld.delete('sprint'); if (this.padHeld.has('sprint')) h('sprint'); if (edge(9)) this.onMenu();
       if (lb) { if (fp) { if (edge(0)) o('blast'); if (edge(1)) o('bounce'); if (b[2]) h('charge'); if (edge(3)) o('fan'); } else { if (edge(0)) o('flip'); if (edge(1)) o('prone'); if (edge(2)) o('dive'); if (edge(3)) o('roll'); } }
-      else { if (edge(0)) o('jump'); if (b[0]) h('jump'); if (edge(2)) o(air ? 'dive' : 'kick'); if (edge(3)) o(fp ? 'fan' : 'flip'); if (edge(5)) o(fp ? 'blast' : 'roll'); if (edge(1)) { o('crouch'); this.bHold = 0; this.bLong = false; } if (b[1]) { h('crouch'); this.bHold += dt; if (this.bHold > .42 && !this.bLong && !air) { this.bLong = true; o('prone'); } } }
+      else { if (edge(0)) o('jump'); if (b[0]) h('jump'); if (edge(2)) o('kick'); if (edge(3)) o(fp ? 'fan' : air ? 'dive' : 'flip'); if (edge(5)) o(fp ? 'blast' : 'roll'); if (edge(1)) { o('crouch'); this.bHold = 0; this.bLong = false; } if (b[1]) { h('crouch'); this.bHold += dt; if (this.bHold > .42 && !this.bLong && !air) { this.bLong = true; o('prone'); } } }
       this.pad = b;
     }
     this.mx = x; this.my = y;

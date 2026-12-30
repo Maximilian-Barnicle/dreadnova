@@ -2,13 +2,14 @@ import { Builder, Key, Vec, key, other } from './keys';
 import { Clip, rephase } from './motion';
 import { RUN, SPRINT, gait } from './gait';
 import { jumps } from './jumps';
+import { kicks } from './kicks';
 /** Every move that was built by hand. Times in the lists are parts of the whole (0..1) unless the clip has its own length.
  *  Arms: [out, up, ahead, elbow out, wrist, twist] in arm lengths from the shoulder. Legs: [out, sole height, ahead, toes down, toes out, knee out]. */
 const S = (k: Key, b?: Vec) => key(k, b ?? null);
 export function build(b: Builder): Record<string, Clip> {
   const C: Record<string, Clip> = {}, add = (n: string, k: [number, Vec][], o: Parameters<Builder['bake']>[2] = {}) => { C[n] = b.bake(n, k, { dur: 1, ...o }); };
   // run and sprint first: the jumps begin and end with their poses
-  C.run = rephase(b.rig, gait(b, 'run', RUN)); C.sprint = rephase(b.rig, gait(b, 'sprint', SPRINT)); jumps(b, C);
+  C.run = rephase(b.rig, gait(b, 'run', RUN)); C.sprint = rephase(b.rig, gait(b, 'sprint', SPRINT)); jumps(b, C); kicks(b, C);
   // gathering strength for it
   C.squat = b.bake('squat', [
     [0, S({})], [.6, S({ y: .70, z: -.10, hip: [.62, 0, 0], back: [.28, 0, 0], head: [.12, 0, 0], al: [.26, -.78, -.40, .2], ar: [.26, -.78, -.40, .2], ll: [.12, 0, .04, .12, .14, .15], lr: [.12, 0, -.03, .12, .14, .15] })],

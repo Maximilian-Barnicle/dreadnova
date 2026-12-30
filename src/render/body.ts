@@ -5,7 +5,7 @@ import { POSE, build } from './moves';
 import { RUN, SPRINT } from './gait';
 import { RUNNING, SECOND, STANDING } from './jumps';
 import { Player, stride, wrap } from '../sim/player';
-import { MOVE } from '../config';
+import { KICK, MOVE } from '../config';
 import { G_WORLD, v3 } from '../sim/world';
 import { surface, waterAt } from '../sim/terrain';
 /** What the body of the hero does. Every picture: pick the move that fits what the player code says, take its pose, make the change soft,
@@ -14,12 +14,12 @@ export interface View { /** where the camera looks */ yaw: number; pitch: number
 type P3 = { x: number; y: number; z: number };
 const DOWN = v3(0, -1, 0), THIGH = [B.thighL, B.thighR], FOOT = [B.footL, B.footR], BALL = [B.ballL, B.ballR], UP = [B.armL, B.armR], HAND = [B.handL, B.handR], TAU = Math.PI * 2;
 const mask = (f: (i: number) => number) => Float32Array.from({ length: N }, (_, i) => f(i)), ARMS = mask(i => i >= B.claL && i <= B.handR ? 1 : 0), ALL = mask(() => 1), BUST = mask(i => i >= B.spine1 && i <= B.handR ? 1 : 0), UPPER = mask(i => i >= B.spine1 && i <= B.spine3 || i >= B.claL && i <= B.handR ? 1 : 0), LEGR = mask(i => i >= B.thighR ? 1 : 0), ARML = mask(i => i >= B.claL && i <= B.handL ? 1 : 0), ARMR = mask(i => i >= B.claR && i <= B.handR ? 1 : 0);
-/** what is taken from the file with the recordings */ export const RECORDED = ['idle', 'walk', 'jog', 'kick', 'roll', 'stumble', 'skid', 'tired', 'scout', 'think', 'scratch', 'facepalm', 'stretch', 'stretch2', 'shift', 'look_l', 'look_r', 'scuff', 'shrug', 'wave', 'cheer', 'cheer2', 'hero', 'flex'];
+/** what is taken from the file with the recordings */ export const RECORDED = ['idle', 'walk', 'jog', 'roll', 'stumble', 'skid', 'tired', 'scout', 'think', 'scratch', 'facepalm', 'stretch', 'stretch2', 'shift', 'look_l', 'look_r', 'scuff', 'shrug', 'wave', 'cheer', 'cheer2', 'hero', 'flex'];
 /** gestures in which he moves with his whole body, taken from recordings; the rest is made by hand and leaves his legs alone */ const WHOLE = ['scout', 'think', 'scratch', 'facepalm', 'stretch2', 'shift', 'look_l', 'look_r', 'scuff', 'shrug', 'wave', 'cheer', 'cheer2', 'hero', 'flex'];
-const LAUNCH = ['jump', 'double', 'triple', 'long', 'walljump', 'spring', 'leap', 'sideflip', 'frontflip', 'backflip'];
+const LAUNCH = ['jump', 'double', 'triple', 'long', 'walljump', 'spring', 'leap', 'sideflip', 'frontflip', 'backflip', 'flykick'];
 /** clips of a flight, played by the part of it that has gone by */ const AIR = new Set<string>([...RUNNING, ...SECOND, ...STANDING, 'leap', 'wallJump', 'fall']);
 /** moves in which the feet belong on the ground, and how firmly they stay in place there */
-const GROUND: Record<string, number> = { idle: 1, move: .5, sneak: 1, brake: 1, skid: 0, turn: 0, land: 1, landHard: 1, squat: 1, kick: 1, rise: 0, slideOut: 0, dash: 0 };
+const GROUND: Record<string, number> = { idle: 1, move: .5, sneak: 1, brake: 1, skid: 0, turn: 0, land: 1, landHard: 1, squat: 1, kick: 1, round: 1, spin: 1, pound: 1, rise: 0, slideOut: 0, dash: 0 };
 
 export class Body {
   rig: Rig; build: Builder; C: Record<string, Clip>; private soft = new Soft(); /** what he wears in the end */ pose = pose(); private A = pose(); private X = pose(); private Y = pose(); private G = pose(); private O = pose(); private k1: Vec = new Float64Array(K); private k2: Vec = new Float64Array(K); private g0 = new Float32Array(N * 4);
@@ -35,7 +35,7 @@ export class Body {
     const rig = this.rig = new Rig(model); rig.fk(rig.rest); this.g0.set(rig.q); this.build = new Builder(rig); const G = (from: string, name: string, loop: boolean, a?: number, b?: number, floor = 0) => fromGltf(rig, anims, from, name, loop, a, b, floor), F = -.081, loop = (from: string, name: string) => { const c = G(from, name, true, 0, 1e9, F); rephase(rig, c); return c; };
     this.C = { ...build(this.build), idle: G('Idle_Loop', 'idle', true, 0, 1e9, F), walk: loop('Walk_Loop', 'walk'), low: G('Crouch_Idle_Loop', 'low', true, 0, 1e9, -.038), slideIn: G('Slide_Start', 'slideIn', false, .04, .33), slideOut: G('Slide_Exit', 'slideOut', false, .15, .48), roll: G('Roll', 'roll', false, .16, 1.03, -.05), mantle: G('ClimbUp_1m', 'mantle', false, .08, .60, -.05), dead: G('Death01', 'dead', false, .55, 2.0, -.06), thrown: G('Hit_Knockback', 'thrown', false, 0, 1e9, -.05), rise: G('LayToIdle', 'rise', false, .30, 1.5, F), breast: G('Swim_Fwd_Loop', 'breast', true), tread: G('Swim_Idle_Loop', 'tread', true) };
     // recordings of real people, where they look better than what was made by hand
-    { const C = this.C, rec = file ? readClips(rig, { ...file, clips: Object.fromEntries(RECORDED.filter(n => file.clips[n]).map(n => [n, file.clips[n]])) }) : {}; if (rec.idle) C.rest = rec.idle; for (const n of ['walk', 'jog']) if (rec[n]) rephase(rig, C[n] = rec[n]); for (const n of WHOLE) if (rec[n]) { C['r_' + n] = rec[n]; rec[n].marks = { ...rec[n].marks, legs: 1 }; } if (rec.stretch) { C.r_stretch = rec.stretch; rec.stretch.marks = { legs: 1 }; } if (rec.tired) C.tired = rec.tired; if (rec.kick) C.kick2 = part(rec.kick, 'kick2', .10, .86); if (rec.roll) C.roll2 = part(rec.roll, 'roll2', .50, 1.62); if (rec.stumble) C.stumble = part(rec.stumble, 'stumble', .20, 1.2); if (rec.skid) C.skid = part(rec.skid, 'skid', .44, 1.58, 1.5); }
+    { const C = this.C, rec = file ? readClips(rig, { ...file, clips: Object.fromEntries(RECORDED.filter(n => file.clips[n]).map(n => [n, file.clips[n]])) }) : {}; if (rec.idle) C.rest = rec.idle; for (const n of ['walk', 'jog']) if (rec[n]) rephase(rig, C[n] = rec[n]); for (const n of WHOLE) if (rec[n]) { C['r_' + n] = rec[n]; rec[n].marks = { ...rec[n].marks, legs: 1 }; } if (rec.stretch) { C.r_stretch = rec.stretch; rec.stretch.marks = { legs: 1 }; } if (rec.tired) C.tired = rec.tired; if (rec.roll) C.roll2 = part(rec.roll, 'roll2', .50, 1.62); if (rec.stumble) C.stumble = part(rec.stumble, 'stumble', .20, 1.2); if (rec.skid) C.skid = part(rec.skid, 'skid', .44, 1.58, 1.5); }
     this.dropRef = this.mean(this.C.drop); this.loops = ([['walk', 1.85, 0], ['jog', 3.6, .40], ['run', 7.0, RUN.duty], ['sprint', 10.6, SPRINT.duty]] as const).filter(([n]) => this.C[n]).map(([n, at, D]) => { const d = duty(this.C[n]); return { c: this.C[n], at, duty: d, show: D ? [D, D] : d }; }); this.life = ['glance', 'lifeWrist', 'r_scout', 'lifeRoll', 'r_shift', 'r_scratch', 'lifeShake', 'r_look_l', 'scarf', 'r_stretch2', 'r_look_r', 'hands', 'r_scuff', 'stretchArm', 'scuff', 'r_think', 'lifeLook', 'r_stretch'].map(n => this.C[n]).filter(Boolean); this.soft.reset(rig.rest);
   }
   private dropRef: Pose; /** the average of a loop */ private mean(c: Clip) { const o = pose(); for (let i = 0; i < o.length; i++) { let v = 0; for (let f = 0; f < c.n; f++) v += c.data[f * o.length + i]; o[i] = v / c.n; } for (let i = 0; i < PP; i += 4) { const l = Math.hypot(o[i], o[i + 1], o[i + 2], o[i + 3]) || 1; for (let k = 0; k < 4; k++) o[i + k] /= l; } return o; }
@@ -54,6 +54,8 @@ export class Body {
     dt = clamp(dt, 1e-4, .05); this.t += dt; this.clock += dt; this.sense(dt, me, view); this.pick(dt, me, view); this.play(dt, me, view);
     if (this.fresh) { this.fresh = false; this.soft.reset(this.A); this.R = [0, 0, 0, 1]; this.rOff = [0, 0, 0, 1]; this.sOff = [0, 0, 0]; this.kept = false; } this.pose.set(this.soft.step(this.A, dt)); this.place(dt, me, p, view); this.dress(dt, me, p, view);
   }
+  /** the foot that strikes at the moment (0 left, 1 right, 2 both, -1 none), and how strong the trail behind it is */
+  get strike(): [number, number] { const T = this.t, m = this.mir ? 1 : 0; switch (this.name) { case 'round': return [1 - m, sm(.0, .035, T) * sm(.27, .16, T)]; case 'spin': return [m, sm(.05, .09, T) * sm(.42, .24, T)]; case 'flykick': return [m, sm(.06, .11, T) * sm(.55, .30, T)]; case 'stomp': return [2, sm(.10, .14, T)]; default: return [-1, 0]; } }
   /** how deep his knees give way at the moment (metres, negative = down) */ get sinks() { return clamp(this.dip[0], -.3, .1); }
   /** says what he is doing, for test pictures */ says() { return `${this.name}${this.mir ? '*' : ''} ${this.tt || this.u ? 'u' + this.u.toFixed(2) + ' ' : ''}`; }
 
@@ -61,7 +63,7 @@ export class Body {
   private sense(dt: number, me: Player, view: View) {
     const T = .05, k = 1 - Math.exp(-dt / T), ax = (me.v.x - this.v1[0]) / T, az = (me.v.z - this.v1[1]) / T, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw); this.v1[0] += (me.v.x - this.v1[0]) * k; this.v1[1] += (me.v.z - this.v1[1]) * k; this.acc[0] = ax * fx + az * fz; this.acc[1] = ax * fz - az * fx;
     // running into something: the speed is gone at once, the body is not
-    { const lost = this.was - me.speed; if (lost > 3.5 && me.grounded && me.state === 'ground' && me.wish > .3 && !me.brake && me.turnT <= 0 && this.moved[0] ** 2 + this.moved[2] ** 2 < 9) { this.shock[0][1] += Math.min(6, lost * .55); this.dip[1] -= lost * .12; } this.was = me.speed; ease(this.pace, me.speed, me.speed > this.pace[0] ? .012 : .045, dt); }
+    { const lost = this.was - me.speed; if (lost > 3.5 && me.grounded && me.state === 'ground' && me.wish > .3 && !me.kick && !me.brake && me.turnT <= 0 && this.moved[0] ** 2 + this.moved[2] ** 2 < 9) { this.shock[0][1] += Math.min(6, lost * .55); this.dip[1] -= lost * .12; } this.was = me.speed; ease(this.pace, me.speed, me.speed > this.pace[0] ? .012 : .045, dt); }
     // the picture runs between the steps of the game: move the cycle on by itself and pull it softly to the true one
     let d = me.gait - this.ph; d -= Math.round(d); this.ph += (me.grounded && me.state === 'ground' ? me.speed / stride(me.speed, me.stance) * dt : 0); d = me.gait - this.ph; d -= Math.round(d); if (Math.abs(d) > .2) { this.ph += d; if (this.name === 'move' || this.name === 'sneak' || this.name === 'crawl') this.soft.cut(.07); } else this.ph += d * Math.min(1, 14 * dt); this.ph -= Math.floor(this.ph);
     this.effort = clamp(this.effort + dt * ((me.speed > 9 && me.grounded ? .11 : view.alert && this.effort < .5 ? .04 : me.speed < .4 ? -.06 : -.085)), 0, 1); this.wind += dt * (.26 + .42 * this.effort) * TAU; this.alert += ((view.alert || view.aim ? 1 : 0) - this.alert) * damp(.25, dt); this.fell = me.state === 'air' && me.v.y < 0 ? this.fell + dt : 0;
@@ -79,8 +81,8 @@ export class Body {
 
   private go(n: string, h: number, me: Player) {
     if (n === this.name && !this.again) return; this.t = 0; this.soft.cut(h); this.keep(h);
-    const old = this.name; this.name = n; this.again = false; this.fid = null; this.fidT = 4 + Math.random() * 4; this.stand = ''; if (n === 'kick') this.kicks++;
-    if (n === 'brake' || n === 'skid') this.mir = me.gait < .5; else if (n === 'slide') this.mir = me.gait > .25 && me.gait < .75; else if (n === 'slideOut') { /* same side as the slide */ } else if (n === 'turn') this.mir = me.turnS < 0; else if (AIR.has(n) && n !== 'wallJump' || n === 'dash') this.mir = n === 'fall' ? old === 'wall' ? this.mir : me.gait < .5 : me.lead ? me.lead < 0 : me.jumps % 2 > 0; else if (n === 'wall') { this.side = -this.side; this.mir = this.side < 0; } else if (n === 'side') this.mir = me.turnS < 0; else if (n !== 'wallJump') this.mir = false;
+    const old = this.name; this.name = n; this.again = false; this.fid = null; this.fidT = 4 + Math.random() * 4; this.stand = '';
+    if (n === 'brake' || n === 'skid') this.mir = me.gait < .5; else if (n === 'slide') this.mir = me.gait > .25 && me.gait < .75; else if (n === 'slideOut') { /* same side as the slide */ } else if (n === 'turn') this.mir = me.turnS < 0; else if (n === 'round') this.mir = this.leg = !this.leg; else if (n === 'spin') this.mir = this.leg; else if (n === 'flykick') this.mir = me.lead < 0; else if (AIR.has(n) && n !== 'wallJump' || n === 'dash') this.mir = n === 'fall' ? old === 'wall' ? this.mir : me.gait < .5 : me.lead ? me.lead < 0 : me.jumps % 2 > 0; else if (n === 'wall') { this.side = -this.side; this.mir = this.side < 0; } else if (n === 'side') this.mir = me.turnS < 0; else if (n !== 'wallJump') this.mir = false;
     if (n === 'roll') this.rollA = AIR.has(old) || ['tuck', 'side', 'dive', 'thrown', 'dash'].includes(old) ? 1 : 0; if (n === 'roll') this.mir = !!this.rollA && me.gait > .5; if (n === 'hang') { const f = me.wallN; this.swing[0][1] = 5.5; this.swing[1][1] = (this.v1[0] * f.z - this.v1[1] * f.x) * .45; } if (n === 'fall') this.u = Math.max(this.u, .5);
   }
   /** remembers how he was turned in the room, so that a new move does not make him jump there either */
@@ -89,18 +91,19 @@ export class Body {
   // ---------------------------------------------------------------- which move
   private pick(dt: number, me: Player, view: View) {
     const st = me.state, v = me.speed, go = (n: string, h: number) => this.go(n, h, me), n = this.name; if (this.thrown > 0) { this.thrown -= dt; if (me.state !== 'air' && this.thrown < .92 || me.state !== 'air' && me.state !== 'ground') this.thrown = 0; }
-    if (me.dead > 0) return go('dead', .06); if (st !== 'ground' && st !== 'air') { this.landing = 0; this.up = 0; }
+    if (me.dead > 0) return go('dead', .06); const kick = me.kick; if (me.kicks !== this.kicks) { this.kicks = me.kicks; this.again = true; } if (st !== 'ground' && st !== 'air') { this.landing = 0; this.up = 0; }
     switch (st) {
       case 'board': return go('board', .10); case 'glide': return go('glide', .12); case 'slide': return go('slide', .06); case 'roll': return go('roll', .045); case 'dive': return go('dive', .07); case 'belly': return go('belly', .06); case 'wall': return go('wall', .06); case 'ledge': return go('hang', .055); case 'climb': return go(me.lastMove === 'vault' ? 'mantle' : 'climb', .045); case 'swim': return go('swim', .15);
       case 'air': {
-        if (this.thrown > 0) return go('thrown', .05); if (this.up > 0 && this.high < .8) return go('rise', .02); if (me.dashT > 0 || n === 'dash' && me.dashT > -.05) return go('dash', .04); if (me.spinRate) return go(me.jumpKind === 'sideflip' ? 'side' : 'tuck', .06); const j = me.jumpKind;
-        return go(j === 'jump' ? me.lead ? RUNNING[me.style] : STANDING[me.style] : j === 'double' ? SECOND[view.aim ? 1 : me.style] : j === 'long' ? 'leap' : j === 'walljump' ? 'wallJump' : j === 'fall' || j === 'dash' || j === 'glide' || j === 'geyser' ? 'fall' : 'hop', n === 'tuck' || n === 'side' ? .09 : j === 'fall' ? .11 : .05);
+        if (this.thrown > 0) return go('thrown', .05); if (kick === 'stomp') return go('stomp', .03); if (kick === 'fly') return go('flykick', .028); if (this.up > 0 && this.high < .8) return go('rise', .02); if (me.dashT > 0 || n === 'dash' && me.dashT > -.05) return go('dash', .04); if (me.spinRate) return go(me.jumpKind === 'sideflip' ? 'side' : 'tuck', .06); const j = me.jumpKind;
+        return go(j === 'jump' ? me.lead ? RUNNING[me.style] : STANDING[me.style] : j === 'double' ? SECOND[view.aim ? 1 : me.style] : j === 'long' ? 'leap' : j === 'walljump' ? 'wallJump' : j === 'fall' || j === 'dash' || j === 'glide' || j === 'geyser' || j === 'flykick' || j === 'stomp' ? 'fall' : 'hop', n === 'tuck' || n === 'side' ? .09 : j === 'fall' ? .11 : .05);
       }
       default: {
+        if (kick === 'stomp' && (me.stomped < KICK.stomp.free || v < 2)) { this.landing = 0; return go('pound', .018); } if ((kick === 'round' || kick === 'spin') && (me.kickAt < KICK[kick].free || v < 2)) { this.landing = 0; return go(kick, .020); }
         if (me.prep > 0) return go('squat', .025); if (me.dashT > 0) return go('dash', .04); if (me.stance === 'prone') { this.landing = 0; return go('crawl', n === 'belly' ? .12 : .16); } if (me.turnT > 0) { this.landing = 0; return go('turn', .045); }
         if (this.landing) { const hard = this.landing > 1, D = hard ? this.C.landHard.dur : this.C.land.dur; if (v > 2.6 && me.stun <= 0 || (n === 'land' || n === 'landHard') && this.t > D - .05 || me.stance !== 'stand') this.landing = 0; else return go(hard ? 'landHard' : 'land', hard ? .035 : .04); }
         if (me.stance === 'crouch') return go('sneak', n === 'slide' ? .12 : .11);
-        if (me.kickT > 0 && v < 3.2) return go('kick', .04); if (this.up > 0) { if (v > .5 || n === 'rise' && this.t > this.C.rise.dur / 1.5) this.up = 0; else return go('rise', .02); }
+        if (kick === 'snap' && v < 3.2) return go('kick', .04); if (this.up > 0) { if (v > .5 || n === 'rise' && this.t > this.C.rise.dur / 1.5) this.up = 0; else return go('rise', .02); }
         if (me.brake) return go(me.brake > 1 ? 'skid' : 'brake', .05); if ((n === 'brake' || n === 'skid') && v < 1.2 && this.t < this.C[n].dur - .04) return;
         if (n === 'slide' && v > 2 || n === 'slideOut' && this.t < .15 && v > 1) return go('slideOut', .05);
         if (v > .35) return go('move', n === 'idle' ? .05 : n === 'turn' ? .06 : n === 'slideOut' ? .07 : .085); return go('idle', n === 'move' ? .13 : .15);
@@ -131,7 +134,11 @@ export class Body {
       case 'turn': { const T = me.turned ? Math.max(t, .22) : Math.min(t, .20); this.turnAt = t < dt * 1.5 ? 0 : Math.min(T, (this.turnAt ?? 0) + dt * 1.6); clip(C.turn, this.turnAt); spread = .7; break; }
       case 'land': { clip(C.land, t); const k = sm(3.5, 11, this.landV); if (k < 1) { sample(C.idle, clock, X); mix(X, A, .35 + .65 * k, A); } st[0] = st[1] = 1; spread = .5; break; }
       case 'landHard': clip(C.landHard, t); spread = .8 - t; break;
-      case 'kick': { const T = .42 - me.kickT; if (C.kick2 && this.kicks % 2) clip(C.kick2, T < .15 ? T * 2.13 : .32 + (T - .15) * 1.62); else clip(C.kick, T); fist = .9; break; }
+      case 'kick': clip(C.kick, KICK.snap.len - me.kickT); fist = .9; break;
+      // the picture has its own clock and stays with the one of the game. While he steps up to the target no foot is fixed
+      case 'round': case 'spin': case 'stomp': case 'pound': { const T = this.name === 'pound' ? me.stomped : me.kickAt; if (Math.abs(T - t) > .025) this.t = T; clip(C[this.name], Math.min(this.t, C[this.name].dur)); if (this.name !== 'pound' && T < KICK.step) st[0] = st[1] = 0; if (this.name === 'pound') this.busy = true; fist = 1; break; }
+      // the long shape stays until the ground comes near, then the legs get ready to run on
+      case 'flykick': sample(C.flykick, Math.max(Math.min(t, .32), Math.min(.52, .53 - this.tt)), A, mir); fist = 1; break;
       case 'rise': clip(C.rise, t * 1.5); this.busy = true; break;
       case 'slideOut': clip(C.slideOut, t * 1.25); break;
       case 'dash': clip(C.dash, Math.min(.2, t)); st[0] = st[1] = 0; fist = .8; break;
@@ -156,8 +163,8 @@ export class Body {
     }
     // a wall right in front of him: the legs find room and a foot goes against it
     if (this.nearK[0] > .01 && (AIR.has(this.name) || this.name === 'squat')) { this.solve(POSE.near, X, mir); mix(A, X, clamp(this.nearK[0], 0, 1) * (this.name === 'squat' ? .5 : .85), A); }
-    // a kick while he runs or flies: only the leg
-    if (me.kickT > 0 && this.name !== 'kick' && (this.name === 'move' || AIR.has(this.name))) { const k = sm(0, .06, .42 - me.kickT) * sm(0, .10, me.kickT); sample(C.kick, .42 - me.kickT, X); mixMask(A, X, k, LEGR, A); st[1] *= 1 - k; }
+    // the front kick of the first person while he runs or flies: only the leg
+    if (me.kick === 'snap' && this.name !== 'kick' && (this.name === 'move' || AIR.has(this.name))) { const k = sm(0, .06, .42 - me.kickT) * sm(0, .10, me.kickT); sample(C.kick, .42 - me.kickT, X); mixMask(A, X, k, LEGR, A); st[1] *= 1 - k; }
     // tripped: he runs on, but arms and back fight for the balance
     if (this.trip < .9) { this.trip += dt; if (C.stumble && (this.name === 'move' || this.name === 'fall')) { sample(C.stumble, this.trip, X); mixMask(A, X, sm(0, .07, this.trip) * sm(.85, .45, this.trip) * .85, BUST, A); spread = .8; } }
     if (view.aim) fist = 0; this.fist += (fist - this.fist) * damp(.06, dt); this.spread += (spread * (1 - this.fist) - this.spread) * damp(.06, dt); void W;
@@ -166,7 +173,7 @@ export class Body {
   private arm(s: number, x: number, y: number, z: number, k: number, bend = .4) { const { rig, A, X } = this, S = s ? -1 : 1; rig.fk(A); qmulInv2(rig.q, B.spine3 * 4, this.g0, B.spine3 * 4, a1); unrot(a1, 0, x * S, y, z, v1); const d = [v1[0] * S, v1[1], v1[2], bend, .1]; this.solve(key(s ? { ar: d } : { al: d }), X, false); mixMask(A, X, k, s ? ARMR : ARML, A); }
   /** asks for a gesture (cheer, wave, shrug, think, scratch, facepalm, scout, hero, flex); he does it as soon as he stands still, or not at all */ gesture(n: string, within = 6) { this.asked = this.C['r_' + n] ? 'r_' + n : n; this.askT = within; } private asked = ''; private askT = 0; private told = false;
   /** starts one of the little things (also for test pictures) */ begin(i: number) { this.lastFid = i; this.fid = this.life[i % this.life.length]; this.fidT = 0; }
-  private stand = ''; private s0 = [0, 0]; private swayT = 0; private swayTo = [0, 0, 0]; private sway = [[0, 0], [0, 0], [0, 0]]; private kicks = 0; private trip = 9; private nearK = [0, 0]; private rollA = 0; private sneakK = [0, 0]; private swimK = [0, 0]; private turnAt = 0; private deadT = 0; private deadAir: boolean | undefined; private fallT = 0;
+  private stand = ''; private s0 = [0, 0]; private swayT = 0; private swayTo = [0, 0, 0]; private sway = [[0, 0], [0, 0], [0, 0]]; private kicks = 0; private leg = true; private trip = 9; private nearK = [0, 0]; private rollA = 0; private sneakK = [0, 0]; private swimK = [0, 0]; private turnAt = 0; private deadT = 0; private deadAir: boolean | undefined; private fallT = 0;
   private solve(k: Vec, o: Pose, mirror: boolean) { this.build.solve(mirror ? other(k) : k, o); }
   /** Walk, jog, run and sprint share one step cycle and are mixed by speed. Each leg has its own clock: a foot that stands in one of the two moves stands in the other one, too, so the mix never lifts it halfway. */
   private loco(v: number, ph: number, o: Pose) {
@@ -233,8 +240,8 @@ export class Body {
     // where the clip wants the feet, before anything leans or sinks
     for (const s of [0, 1]) { const i = FOOT[s]; for (let k = 0; k < 3; k++) F[s * 3 + k] = r[i * 3 + k]; for (let k = 0; k < 4; k++) FR[s * 4 + k] = q[i * 4 + k]; F[s * 3 + 2] = -.05 + (F[s * 3 + 2] + .05) * this.warp * (name === 'move' && this.back ? 1 : 1); if (this.warp < 1) F[s * 3 + 1] = rig.low + (F[s * 3 + 1] - rig.low) * lerp(1, this.warp, .6); }
     // springs: leaning against the acceleration and into curves, knees that give way
-    const own = name === 'brake' || name === 'skid' || name === 'turn' || name === 'dash' ? .25 : 1, ok = me.grounded && onFoot ? own : AIR.has(name) ? .9 : 0, L0 = (spring(this.lean[0], clamp(this.acc[0] * .0105, -.24, .36) * ok, 21, .72, dt) + ease(this.pushK, this.pushing, .08, dt) * .20) * S, L1 = spring(this.lean[1], clamp(-this.acc[1] * .0095, -.34, .34) * ok, 16, .75, dt) * S;
-    spring(this.dip, 0, 21, .52, dt); if (this.dip[0] < -.34) { this.dip[0] = -.34; this.dip[1] = Math.max(0, this.dip[1]); } const dip = this.dip[0] * (['land', 'landHard', 'roll', 'slide', 'belly'].includes(name) ? .25 : 1) * S;
+    const own = name === 'brake' || name === 'skid' || name === 'turn' || name === 'dash' ? .25 : name === 'round' || name === 'spin' || name === 'pound' ? .12 : 1, ok = me.grounded && onFoot ? own : AIR.has(name) ? .9 : 0, L0 = (spring(this.lean[0], clamp(this.acc[0] * .0105, -.24, .36) * ok, 21, .72, dt) + ease(this.pushK, this.pushing, .08, dt) * .20) * S, L1 = spring(this.lean[1], clamp(-this.acc[1] * .0095, -.34, .34) * ok, 16, .75, dt) * S;
+    spring(this.dip, 0, 21, .52, dt); if (this.dip[0] < -.34) { this.dip[0] = -.34; this.dip[1] = Math.max(0, this.dip[1]); } const dip = this.dip[0] * (['land', 'landHard', 'pound', 'roll', 'slide', 'belly'].includes(name) ? .25 : 1) * S;
     if (Math.abs(L0) + Math.abs(L1) > 1e-3) { euler(L0, 0, L1, a1); for (let k = 0; k < 4; k++) a2[k] = q[k]; qmul(a1, 0, a2, 0, a3, 0); rig.set(P, 0, a3); rot(a1, 0, r[0], r[1] - .30, r[2], v1); P[PP] = v1[0]; P[PP + 1] = -v1[2]; P[PP + 2] = v1[1] + .30; }
     P[PP + 2] += dip + this.stepOff * (onFoot ? 1 : 0);
     // back: torso towards the target, breath, hits, the bow of a landing
@@ -289,7 +296,7 @@ export class Body {
 
   /** neck and head turn to what matters, but only as far as a neck can */
   private look(dt: number, me: Player, view: View) {
-    const { rig, pose: P, name } = this, free: Record<string, number> = { idle: .85, move: .7, sneak: .92, brake: .4, skid: .3, land: .5, stride: .5, tucked: .25, fist: .25, arch: .3, hurdle: .4, scramble: .5, whirl: 0, grab: .2, hop: .4, reachUp: .25, wallJump: .3, fall: .5, leap: .3, glide: .4, board: .8, hang: .5, crawl: .85, swim: .35, kick: .6, slide: .85, squat: .5, roll: 0, belly: .7 };
+    const { rig, pose: P, name } = this, free: Record<string, number> = { round: .2, spin: 0, flykick: .2, stomp: 0, pound: 0, idle: .85, move: .7, sneak: .92, brake: .4, skid: .3, land: .5, stride: .5, tucked: .25, fist: .25, arch: .3, hurdle: .4, scramble: .5, whirl: 0, grab: .2, hop: .4, reachUp: .25, wallJump: .3, fall: .5, leap: .3, glide: .4, board: .8, hang: .5, crawl: .85, swim: .35, kick: .6, slide: .85, squat: .5, roll: 0, belly: .7 };
     let k = free[name] ?? 0, yaw = view.yaw, pitch = clamp(-view.pitch, -.7, .8); if (this.fid) k *= .15; k *= 1 - .75 * clamp(this.flinchS[0], 0, 1); if (view.at) { this.world(rig.p[B.head * 3], rig.p[B.head * 3 + 1], rig.p[B.head * 3 + 2], v1); const x = view.at.x - v1[0], y = view.at.y - v1[1], z = view.at.z - v1[2]; yaw = Math.atan2(-x, -z); pitch = clamp(-Math.atan2(y, Math.hypot(x, z)), -.8, .8); }
     const z = this.gaze; let d = wrap(yaw - this.turnY); if (!view.at && name === 'move' && !view.aim) { /* running, he looks into the curve before the body gets there */ d = clamp(d, -.9, .9) * .6 + clamp(this.rate * .10, -.5, .5); } k *= 1 - sm(1.9, 2.6, Math.abs(d)); d = clamp(d, -1.25, 1.25); z[0] += (d - z[0]) * damp(.085, dt); z[1] += (pitch - z[1]) * damp(.10, dt); z[2] += (k - z[2]) * damp(.12, dt); if (z[2] < .01) return;
     // the direction of the chest from its left side, so that it also holds when he is bent over; the head stays upright, the neck goes half the way

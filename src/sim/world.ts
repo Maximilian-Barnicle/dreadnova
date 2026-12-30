@@ -8,6 +8,8 @@ import type { Foe } from './foes';
 export type V3 = { x: number; y: number; z: number };
 export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 export const DT = 1 / 60;
+export type KickKind = '' | 'snap' | 'round' | 'spin' | 'fly' | 'stomp';
+/** something worth a kick: its middle, how far away it is and how thick */ export interface Aim { p: V3; d: number; r: number }
 
 export interface Barrel { body: RAPIER.RigidBody; col: RAPIER.Collider; hp: number; alive: boolean; home: V3; back: number; last: V3 }
 export interface Piece { body: RAPIER.RigidBody; kind: 0 | 1; life: number; live: boolean }
@@ -15,7 +17,7 @@ export interface Drone { body: RAPIER.RigidBody; col: RAPIER.Collider; hp: numbe
 export type Ev =
   | { t: 'water'; p: V3; r: number; big: boolean } | { t: 'gate'; n: number } | { t: 'under'; on: boolean } | { t: 'breath' } | { t: 'airlow' }
   | { t: 'shot'; p: V3; d: V3; hand: number; kind: string } | { t: 'hit'; p: V3; n: V3; kind: string; dmg: number; target: boolean }
-  | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean; /** the leg starts to move */ go: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
+  | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean; /** the leg starts to move */ go: boolean; kind: KickKind } | { /** both feet on the ground out of the air */ t: 'stomp'; p: V3; v: number; suit: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
   | { t: 'move'; name: string } | { t: 'blast'; p: V3; d: V3; power: number } | { t: 'step'; side: number } | { t: 'overheat' } | { t: 'splash'; p: V3; v: number } | { t: 'switch'; fp: boolean } | { t: 'dry' } | { t: 'respawn' } | { t: 'bosswake' } | { t: 'bosshush' } | { t: 'bossphase'; n: number } | { t: 'bossbreak'; p: V3 } | { t: 'bossdead'; rank: number } | { t: 'bossgone' } | { t: 'bossreset' } | { t: 'bossatk'; id: string } | { t: 'bosscue'; id: string; s: number; p: V3 } | { t: 'roar'; big: boolean; p: V3 } | { t: 'thud'; p: V3; v: number } | { t: 'boom'; p: V3; r: number; big: boolean } | { t: 'crush'; p: V3; r: number } | { t: 'scorch'; p: V3 } | { t: 'hurt'; d: number; why: string } | { t: 'die' } | { t: 'dash' } | { t: 'armor'; p: V3; level: number }
   | { t: 'pop'; p: V3; big: boolean } | { t: 'sunout'; p: V3; left: number } | { t: 'shake'; n: number } | { t: 'sawhit'; p: V3 } | { t: 'guard'; on: boolean } | { t: 'block'; p: V3; d: number } | { t: 'parry'; p: V3; n: number } | { t: 'guardbreak' } | { t: 'throw'; n: number } | { t: 'bossfall' } | { t: 'final'; step: 'start' | 'fire' | 'safe' | 'fail'; way: string }
   | { t: 'checkpoint'; k: number } | { t: 'foe'; who: string; id: string; s: number; p: V3 };
@@ -106,12 +108,18 @@ export class World {
     }
     b.body.setEnabled(false);
   }
+  /** what is worth a kick and lies best in the direction d: its middle, how far away, how thick */
+  near(o: V3, d: V3, range: number, wide: number): Aim | null {
+    let best: Aim | null = null, score = 1e9; const see = (p: V3, r: number) => { const x = p.x - o.x, z = p.z - o.z, l = Math.hypot(x, z), c = (x * d.x + z * d.z) / (l || 1); if (l - r > range || Math.abs(p.y - o.y) > 2.2 + r || c < wide && l > r + .5) return; const s = l - r + (1 - c) * 2.5; if (s < score) { score = s; best = { p: { ...p }, d: l, r }; } };
+    for (const b of this.barrels) if (b.alive) see(b.body.translation(), .42); for (const b of this.drones) if (b.alive) see(b.body.translation(), .5); for (const f of this.foes) if (!f.dead) see(f.heart(), .8);
+    if (this.boss?.active && this.boss.state !== 'dead') for (const n in this.boss.bodies) see(this.boss.parts[n as PartName].p, 1.5); return best;
+  }
   /** pushes every loose thing in a cone; range in metres */
-  push(o: V3, d: V3, range: number, cone: number, power: number, dmg: number) {
+  push(o: V3, d: V3, range: number, cone: number, power: number, dmg: number, lift = -1) {
     let hits = 0;
     const each = (c: RAPIER.Collider, p: V3) => {
       const q = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z }, l = Math.hypot(q.x, q.y, q.z) || 1; if (l > range || (q.x * d.x + q.y * d.y + q.z * d.z) / l < cone && l > 1.1) return;
-      const k = 1 - .6 * l / range, dir = { x: q.x / l * .6 + d.x * .5, y: q.y / l * .5 + .32, z: q.z / l * .6 + d.z * .5 }, own = this.byCol.get(c.handle);
+      const k = 1 - .6 * l / range, all = cone < -1, a = all ? 1 : .6, b = all ? 0 : .5, dir = { x: q.x / l * a + d.x * b, y: Math.max(q.y / l * .5 + .32, lift), z: q.z / l * a + d.z * b }, own = this.byCol.get(c.handle);
       if (own?.barrel?.alive) { const m = own.barrel.body.mass(); own.barrel.body.applyImpulse({ x: dir.x * power * k * m, y: dir.y * power * k * m, z: dir.z * power * k * m }, true); own.barrel.body.applyTorqueImpulse({ x: dir.z * m * .5, y: 0, z: -dir.x * m * .5 }, true); own.barrel.last = { ...own.barrel.body.linvel() }; }
       if (dmg) this.damage(c, dmg * k, dir, p); hits++;
     };

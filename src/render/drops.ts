@@ -11,7 +11,7 @@ export class Drops {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }), q = varying(vec2(0), 'vDropQ') as any, al = varying(float(0), 'vDropA') as any;
     m.vertexNode = Fn(() => {
       const a = attribute('da', 'vec4'), b = attribute('db', 'vec4'), c = attribute('dc', 'vec2'), t = this.now.sub(a.w).toVar(), p = a.xyz.add(b.xyz.mul(t)).sub(vec3(0, t.mul(t).mul(5.4), 0)).toVar(), on = step(0, t).mul(step(t, c.y)).mul(step(c.x, p.y)).toVar();
-      const P = cameraViewMatrix.mul(vec4(p, 1)).toVar(), D = cameraViewMatrix.mul(vec4(b.xyz.sub(vec3(0, t.mul(10.8), 0)), 0)).xy.toVar(), sp = length(D).toVar(), dir = D.div(max(sp, .001)).toVar(), w = max(b.w, P.z.negate().mul(.0012)).toVar();
+      const P = cameraViewMatrix.mul(vec4(p, 1)).toVar(), D = cameraViewMatrix.mul(vec4(b.xyz.sub(vec3(0, t.mul(10.8), 0)), 0)).xy.toVar(), sp = length(D).toVar(), dir = D.div(max(sp, .001)).toVar(), w = min(max(b.w, P.z.negate().mul(.0012)), P.z.negate().mul(.0052)).toVar(); /* never thinner than half a pixel, never a white grain before the lens */
       q.assign(positionLocal.xy); al.assign(min(1, b.w.div(w).mul(1.25)).mul(smoothstep(c.y.mul(.6), c.y, t).oneMinus()).mul(smoothstep(.5, 3.2, P.z.negate())));
       return cameraProjectionMatrix.mul(vec4(P.xy.add(dir.mul(positionLocal.y.mul(w.add(sp.mul(.017))))).add(vec2(dir.y, dir.x.negate()).mul(positionLocal.x.mul(w))), P.z, 1)).mul(on);
     })();

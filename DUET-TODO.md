@@ -8,22 +8,24 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | # | Job | Branch | Status |
 |---|---|---|---|
 | 1 | Voices, Nuvok's sounds, subtitles | `voice-lines` | 🔄 |
-| 2 | Automatic checks for every pull request | `checks` | ⬜ |
-| 3 | Play it like an app on the phone | `phone-app` | ⬜ |
-| 4 | World map and compass | `world-map` | ⬜ |
-| 5 | Music for the islands | `island-music` | ⬜ |
-| 6 | Night, northern lights, nebula nights | `night-sky` | ⬜ |
-| 7 | Windows version (.exe) | `windows-app` | ⬜ |
-| 8 | Peaceful animals | `wildlife` | ⬜ |
-| 9 | Base camps | `camps` | ⬜ |
-| 10 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
-| 11 | Settings for everyone | `settings-plus` | ⬜ |
+| 2 | Big settings: graphics, picture, sound, controls, access, speed test | `settings-plus` | ⬜ |
+| 3 | Automatic checks for every pull request | `checks` | ⬜ |
+| 4 | Play it like an app on the phone | `phone-app` | ⬜ |
+| 5 | World map and compass | `world-map` | ⬜ |
+| 6 | Music for the islands | `island-music` | ⬜ |
+| 7 | Night, northern lights, nebula nights | `night-sky` | ⬜ |
+| 8 | Windows version (.exe) | `windows-app` | ⬜ |
+| 9 | Peaceful animals | `wildlife` | ⬜ |
+| 10 | Base camps | `camps` | ⬜ |
+| 11 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
 | 12 | Longer fight music | `longer-fight-music` | ⬜ |
+
+**The main builder is working on:** loading time, the opening of the story that teaches every move, scenes and movement of the guardians, wild enemies.
 
 ## How it works
 
 1. **Review notes first.** If a job below has "Review notes", work on them before anything new. Notes are only ever written into this file on `main`, never as comments.
-2. **Then the next open job:** the first ⬜ whose branch does not exist yet. One job at a time, one branch and one pull request per job, with exactly the branch name from the table.
+2. **Then the next open job:** the first ⬜ whose branch does not exist yet. One job at a time, with exactly the branch name from the table, and one pull request per job (job 2 has four).
 3. Start from the newest `main`. Open the pull request early as a draft. Before you mark it ready for review, merge the newest `main` into your branch and run all tests once more.
 4. Write in the pull request: what is new, 3 to 6 pictures from the real game (or a short film), what you tested, and **what you could not test**.
 5. If something is unclear, take the most sensible option, write it down in the pull request and go on. Nobody can answer questions right now.
@@ -81,7 +83,49 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 
 **Test:** `node tests/voice.mjs`, the tests above, and a film with sound of both fights. Voices must be easy to understand through a small phone speaker while the music plays.
 
-## 2 ⬜ Automatic checks for every pull request · `checks`
+## 2 ⬜ Big settings · `settings-plus`
+
+**Wanted:** settings as deep as in the big games, and still simple for somebody who only wants to press Play.
+
+**Compare first.** Look up the current settings of ARK: Survival Ascended, Fortnite, Cyberpunk 2077 and Minecraft shader packs (Complementary, BSL). Put a table into the pull request: option · who has it · ours · if we leave it out, why.
+
+**The menu**
+- At the top a quick choice: Phone, Low, Medium, High, Ultra, Melt my PC, and Automatic (measures and picks). Whoever changes one option gets "Own".
+- Below that pages with every single option. Each has one short sentence, shows how much it costs (graphics chip, processor, memory), and can be reset alone.
+- While you move a slider, the panel becomes see-through and the game behind it changes at once. Options that need a reload say so.
+- Search, reset per page, copy and paste all settings as one line of text.
+
+**Options** (the quick choice only sets these; everything can be changed alone)
+
+| Page | Options |
+|---|---|
+| Graphics: speed | resolution 50 to 200 %, automatic resolution with a target, picture limit 30 to 240 or free, smoothing of edges (off, FXAA, SMAA, TAA), sharpening |
+| Graphics: world | view distance, detail of the land, grass (amount, distance, how strongly it bends), trees, rocks, texture size, anisotropic filter, depth in the ground (parallax), particles, trails in snow and grass |
+| Graphics: light | shadows (resolution, distance, softness, number of steps, contact shadows), ambient occlusion (quality, radius), light shafts, fog, clouds, bloom, lens flare |
+| Graphics: water | waves, reflections (sky, screen space), refraction, foam, moving light on the ground |
+| Graphics: camera | motion blur, depth of field, film grain, dark corners, colour fringes |
+| Picture | brightness with a test picture, contrast, colour strength, warmth, colour styles (Film, Natural, Bold, Cold, Black and white), HDR if the screen can, field of view for third and first person, camera distance and side |
+| Sound | total, music, effects, voices, Nuvok, nature, menu · dynamics (Cinema, Headphones, Phone speaker, Night) · 3D sound for headphones, mono, balance · subtitles (size, background, names) · arrows that show where a sound comes from · sound in the background |
+| Controls | speed of view for third person, first person and zoom, each across and up · curve and dead zones · every key and a second key · hold or tap for aiming, shield, sprint, crouch · strength of the aim help · aiming by tilting the phone · vibration · touch buttons that can be moved, resized and mirrored for left hands |
+| Display | size and strength of the whole display, every part on or off, numbers: pictures per second with a small graph, times, triangles, draw calls, memory |
+| Access | three filters for colour-blind players with strength, signs with shapes as well as colours, big text, high contrast, fewer flashes, less shaking, names for screen readers |
+
+- **Melt my PC** goes far beyond what any computer can do today: 400 % resolution, 8192 shadows, millions of blades of grass. A friendly warning first, and an easy way back if the picture stands still.
+- **Speed test:** a camera flight of one minute through five places with a fight at the end. It shows average, lowest 1 %, a graph, and offers the level that fits.
+- No option makes the fights easier, apart from the aim help.
+
+**How to build it:** one table in `src/options.ts` holds every option (name, page, kind, values, value per level, cost, live or reload). Menu, saving, levels, search and copy all come from this table, so a new option is one line. The rest of the game only reads values from it. `QUALITY` in `src/config.ts` becomes part of it.
+
+**Your files:** `src/options.ts`, `src/menu/` (the menu moves out of `main.ts`), `src/config.ts`, `src/settings.ts`, `src/render/grade.ts`, new `src/render/post/`, volumes in `src/audio.ts`, and small switches in `ground`, `plants`, `shadows`, `water`, `sky`, `fx`, `smoke`, `props`, `deep` in `src/render/`. The main builder stays out of these while this job is open.
+
+**In four steps,** each its own pull request: `settings-plus` (table, menu, levels), `settings-plus-2` (sound, controls, display, access), `settings-plus-3` (graphics and picture), `settings-plus-4` (speed test, Melt my PC). Go on with the next step while the last one is being reviewed.
+
+**Test**
+- `tests/options.mjs`: every option from lowest to highest in the real game, with WebGPU and WebGL 2, no errors, and a comparison that proves that the picture or sound really changes. Save it as a sheet of pictures.
+- `tests/menu.mjs`: every page with touch, keyboard and controller, in both languages, at 667×375, 390×844 and 1920×1080, no text cut off. `tests/touch.mjs` must still pass.
+- The levels must look at least as good as before, and Phone must not get slower (triangles, draw calls).
+
+## 3 ⬜ Automatic checks for every pull request · `checks`
 
 **Wanted:** GitHub tests every pull request and every push to `main` by itself, so that nothing broken goes online.
 - Type check, `npm run build`, the five parts of `tests/run.mjs` next to each other, `tests/touch.mjs`. Everything in under 10 minutes.
@@ -92,7 +136,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Safety:** `permissions: contents: read`, trigger `pull_request` (never `pull_request_target`), no secrets.
 **Done when:** the checks are green on your own pull request, and red when you break a test on purpose (try it, then take it back).
 
-## 3 ⬜ Play it like an app on the phone · `phone-app`
+## 4 ⬜ Play it like an app on the phone · `phone-app`
 
 **Wanted:** put Dreadnova on the home screen, start it without browser bars in landscape, and play it without internet.
 - Web app manifest, icons drawn for this game (dark metal and blue liquid metal, readable at 48 pixels), a start picture.
@@ -103,7 +147,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Careful:** the game runs in a sub-folder (`/dreadnova/`) and also on another address. Use only relative paths.
 **Test:** new `tests/offline.mjs`: open the built game, switch the network off, open it again, play five seconds. Then publish a changed build and check that the change arrives.
 
-## 4 ⬜ World map and compass · `world-map`
+## 5 ⬜ World map and compass · `world-map`
 
 **Wanted:** a beautiful map of the whole island chain that makes you want to explore.
 - Drawn from the real height data (`src/sim/terrain.ts` reads `public/world/map.json`): relief with light and shadow, lakes, sea depth, coast lines. Like an instrument of the suit made of Nuvok's liquid metal, not like a web page.
@@ -115,7 +159,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Your files:** `src/map/`, its own style file, one line in the key list of `src/settings.ts`.
 **Test:** pictures on a phone in both directions and on a PC, in both languages. Check with numbers that the marker is where the hero is, at ten places.
 
-## 5 ⬜ Music for the islands · `island-music`
+## 6 ⬜ Music for the islands · `island-music`
 
 **Wanted:** music for the time between the fights. It should feel like a wide, lonely, beautiful place with a secret.
 - Pieces: lakes and meadows by day · the same by night · high mountains · coast and sea · under water · quiet danger. Each at least two minutes until it repeats, in layers that come and go softly.
@@ -126,7 +170,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Your files:** `tools/sound/build_music_islands.py`, `public/sound/islands/`, `src/score.ts`.
 **Test:** `tests/loud.py` (as loud as the calm parts of the fight music, no clipping), and a two minute sound film of a walk from the start to the lake.
 
-## 6 ⬜ Night, northern lights, nebula nights · `night-sky`
+## 7 ⬜ Night, northern lights, nebula nights · `night-sky`
 
 **Wanted:** a day that passes: morning, noon, golden evening, night. Then a sky you stop for.
 - One day lasts 24 minutes, 7 of them night. Clear star sky with a soft Milky Way and a moon. Nights stay bright enough to play on a phone outdoors.
@@ -135,10 +179,10 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 - The strange star in the sky (`nova` in `src/render/sky.ts`) stays visible at every hour.
 - Time stands still while a guardian fights. The deep sea stays almost black.
 
-**Your files:** `src/render/sky.ts`, `src/render/sun.ts`, `src/render/grade.ts`, new `src/render/night.ts`. Keep `skyColor(direction)`: water, armour and drops use it.
+**Your files:** `src/render/sky.ts`, `src/render/sun.ts`, new `src/render/night.ts`. Keep `skyColor(direction)`: water, armour and drops use it.
 **Test:** `?hour=0..24` and `?nebula` in the address. Pictures of six places at six hours, on phone and high level, with WebGPU and WebGL 2. Shadows must not jump or flicker while the sun moves.
 
-## 7 ⬜ Windows version (.exe) · `windows-app`
+## 8 ⬜ Windows version (.exe) · `windows-app`
 
 **Wanted:** the same game as a Windows program: one file, double click, full screen, no internet needed.
 - Electron, only inside `desktop/` with its own `package.json`. It loads the built game from its own files.
@@ -148,7 +192,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Your files:** `desktop/`, `.github/workflows/windows.yml` (started by hand, keeps the .exe as a download). Do not make a release, the main builder does that.
 **Test:** in the workflow, start the finished .exe on Windows, wait until the game is ready, and save a picture.
 
-## 8 ⬜ Peaceful animals · `wildlife`
+## 9 ⬜ Peaceful animals · `wildlife`
 
 **Wanted:** the islands feel alive, even when nobody attacks you.
 - Flocks of birds that turn together and fly up when you come close, shy deer-like animals in the meadows (your own design, a little strange, fitting to a world where time is broken), dragonflies at the lakes, fireflies at night, turtles and rays in the shallow sea, and very rarely a whale far out.
@@ -158,7 +202,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Your files:** `src/sim/wildlife.ts` (rules, without three.js), `src/render/wildlife.ts`, `tools/blender/build_wildlife.py`, `public/models/wildlife.glb`.
 **Test:** `tests/wildlife.mjs`: nobody walks through rocks or stands in the air, nobody comes into an arena, the same speed at 30 and 60 pictures per second. A film of each animal from close by.
 
-## 9 ⬜ Base camps · `camps`
+## 10 ⬜ Base camps · `camps`
 
 **Wanted:** a kit for places where you feel safe: shelters made of wreck parts and cloth, fire with smoke and moving light, lanterns, boxes, a workbench, flags in the wind, traces of the people who were here.
 - About 15 parts, made with Blender scripts, with worn edges, dirt and real materials. Built from them: one small, one middle and one big camp.
@@ -167,7 +211,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 **Your files:** `tools/blender/build_camp.py`, `public/models/camp.glb`, `src/render/camp.ts` (`buildCamp(kind, x, z, turn)`), `src/sim/camps.ts` (boxes to stand on and bump into). Do not place them in the world yet: show them with `?camp=1..3` next to the start. The main builder chooses the places.
 **Test:** walk, jump and climb through each camp. Pictures by day and in the evening.
 
-## 10 ⬜ Bodies for five new weapons · `weapon-bodies`
+## 11 ⬜ Bodies for five new weapons · `weapon-bodies`
 
 **Wanted:** only the models, their materials and moving parts. The main builder makes the shooting. The weapons grow out of the suit, so they share its style: dark worn plates, blue liquid metal between them, thin light lines. Look at the hero and the pistol first.
 
@@ -181,15 +225,6 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 
 **Your files:** `tools/blender/build_weapons.py`, `public/models/weapons/*.glb` (each at most 15,000 triangles and 600 KB), `weapons.html` with `src/dev/weapons.ts` to look at them.
 **Test:** pictures in first person in the right hand, from the side, from close by; every moving part with its own named node.
-
-## 11 ⬜ Settings for everyone · `settings-plus`
-
-**Wanted:** everybody can play it the way they need.
-- Own volume for music, effects and voices · size of subtitles and of the display · signs that also work for colour-blind players · hold or tap for aiming, shield and sprint · left-handed touch layout · touch buttons that you can move and resize · vibration on phones and controllers.
-- The pause menu stays simple: three or four pages, big buttons, works with a thumb and with a controller.
-
-**Your files:** `src/menu/` (move the menu out of `main.ts`), `src/settings.ts`.
-**Test:** `tests/touch.mjs` must still pass. New `tests/menu.mjs`: every page with touch, keyboard and controller, in both languages, at 667×375, 390×844 and 1920×1080, with no text cut off.
 
 ## 12 ⬜ Longer fight music · `longer-fight-music`
 

@@ -26,7 +26,7 @@ const ALSO: Record<string, { en: string; de: string }> = { curious_bow: { en: 'd
 export interface Scene { boss: Colossus; nine: Colossus; tow: Undertow; me: Player; meeting: number; suit: boolean; first: boolean; /** what Nuvok's body shows right now */ feels: string; /** where Nuvok is on the screen, 0..1, or null when he is not to be seen */ nuvok: { x: number; y: number } | null }
 
 export class Talk {
-  private cur: { id: LineId; left: number; prio: number } | null = null; private queue: { id: LineId; o: Opt; wait: number }[] = []; private cools = new Map<string, number>(); private clock = 0; private quiet = 0; private subT = 0; private nuT = 0; private old = { dead: -1, final: -1, meet: -1 }; private idle = 0; private count = ''; private fresh = new Set<string>(); /** half the width of what Nuvok says */ private half = 60; private heads: Record<string, () => P3 | null>;
+  private cur: { id: LineId; left: number; prio: number } | null = null; private queue: { id: LineId; o: Opt; wait: number }[] = []; private cools = new Map<string, number>(); private clock = 0; private quiet = 0; private subT = 0; private nuT = 0; private old = { wake: 99, dead: -1, final: -1, meet: -1 }; private idle = 0; private count = ''; private fresh = new Set<string>(); /** half the width of what Nuvok says */ private half = 60; private heads: Record<string, () => P3 | null>;
   private say$ = document.getElementById('say')!; private nu$ = document.getElementById('nuvok')!; private name$ = document.getElementById('name')!;
   constructor(private snd: Sound, /** Nuvok makes a sound that takes so many seconds */ private beep: (mood: string, s: number) => void, private s: () => Scene) { const at = (b: () => Colossus) => () => b().parts.head.p; this.heads = { nine: at(() => this.s().nine), tow: at(() => this.s().tow) }; }
   static text(id: LineId) { const l = LINES[id] as Line; return l.key ? t(l.key as Key) : l[langNow()]!; }
@@ -55,7 +55,7 @@ export class Talk {
   on(e: Ev) {
     const { boss, tow, me } = this.s(), w = boss === tow;
     switch (e.t) {
-      case 'bosswake': this.stop(); this.fresh.clear(); this.say(boss.rank > 1 ? (w ? 'u_wake2' : 'n_wake2') : w ? 'u_wake' : 'n_wake', { prio: 3, after: w ? .7 : .25 }); break;
+      case 'bosshush': case 'bosswake': this.stop(); this.fresh.clear(); break;
       case 'bossatk': { const id = (w ? TOW_ATK : NINE_ATK)[e.id]; if (!id) break; const first = !this.fresh.has(id); if (this.quiet > (first ? 2.5 : 13) && this.say(id, { prio: 1, after: .15 })) this.fresh.add(id); break; }
       case 'bossphase': if (e.n === 1) this.say(w ? 'u_phase' : 'n_phase', { prio: 2, after: 2 }); break;
       case 'bossbreak': if (w) { const left = tow.pearl.filter(q => q > 0).length; if (left) this.say(left === 2 ? 'u_pearl1' : 'u_pearl2', { prio: 2, after: .9 }); } else if (boss.knee.R > 0 || boss.knee.L > 0) this.say('n_knee', { prio: 2, after: 1.1 }); break;
@@ -75,6 +75,8 @@ export class Talk {
   update(dt: number) {
     const S = this.s(), { boss, nine, tow, me } = S, near = (b: Colossus) => Math.hypot(me.p.x - b.arena.x, me.p.z - b.arena.z); this.clock += dt; this.warm(near); if (!this.cur) this.quiet += dt; if (this.cur && (this.cur.left -= dt) <= 0) this.cur = null;
     if (this.queue.length) { const due = this.queue.filter(q => (q.wait -= dt) <= 0); if (due.length) { this.queue = this.queue.filter(q => q.wait > 0); for (const q of due) this.say(q.id, q.o); } }
+    // silence, then the waking, then the roar. The first words of a guardian come after it, when he stands there
+    { const a = this.old.wake, b = this.old.wake = boss.state === 'wake' ? boss.t : 99, w = boss === tow, at = w ? 5.2 : 4.1; if (a < at && b >= at && b < 99) this.say(boss.rank > 1 ? (w ? 'u_wake2' : 'n_wake2') : w ? 'u_wake' : 'n_wake', { prio: 3 }); }
     // the end of a fight: the last words of a guardian, in the pauses between the notes
     { const a = this.old.dead, b = this.old.dead = boss.state === 'dead' ? boss.t : -1, w = boss === tow; if (b >= 0) for (const [at, id] of w ? [[1.9, 'u_bow1'], [4.95, 'u_bow2'], [8.3, 'u_bow3']] as const : [[2.5, 'n_bow1'], [4.95, 'n_bow2'], [8.3, 'n_bow3']] as const) if (a < at && b >= at) this.say(id, { prio: 4 }); }
     // the final blow of the nine: Four calls you into the light, then the Eight count until he shoots
@@ -83,7 +85,7 @@ export class Talk {
     // the meeting with Nuvok
     { const a = this.old.meet, b = this.old.meet = S.meeting; if (a < 2.4 && b >= 2.4) this.say('h_meet', { prio: 3 }); if (a < 5.45 && b >= 5.45) this.say('h_wait', { prio: 3 }); }
     // a guardian who is still asleep talks to himself
-    if (!boss.active && !this.cur && S.suit) { const d = near(nine), e = near(tow); if (nine.state === 'sleep' && d < 82 && d > nine.arena.r) { if (this.ready('n_sleep', 50)) this.say('n_sleep', { prio: 1 }); else if (S.first && d < 64 && this.ready('h_huge', 1e9)) this.say('h_huge', { prio: 1 }); } if (tow.state === 'sleep' && e < 66 && e > 36 && !me.under) this.say('u_watch', { prio: 1, cool: 60 }); }
+    if (!boss.active && !this.cur && S.suit) { const d = near(nine), e = near(tow); if (nine.state === 'sleep' && d < 82 && d > nine.arena.r) { if (this.ready('n_sleep', 50)) this.say('n_sleep', { prio: 1 }); else if (S.first && d < 64 && this.ready('h_huge', 1e9)) this.say('h_huge', { prio: 1 }); } if (tow.state === 'sleep' && e < 66 && e > 20 && !me.under) this.say('u_watch', { prio: 1, cool: 60 }); }
     // he hides because a guardian sleeps close by
     if (S.feels === 'fear' && !boss.active && !this.cur) this.feel('scared', 45);
     this.idle = me.speed < .3 && me.grounded && !boss.active && S.suit ? this.idle + dt : 0; if (this.idle > 16) { this.idle = -30; this.feel('bored', 60); }

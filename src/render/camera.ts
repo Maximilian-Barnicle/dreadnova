@@ -11,6 +11,7 @@ export interface Goal { x: number; z: number; y: number }
  */
 export class Chase {
   /** the hero's place, a little late */ at = v3(); dist = 4.6; /** degrees per second it turns by itself right now */ turning = 0; /** he is this far ahead of the camera, metres */ away = 0;
+  /** looks over his head from higher up, so that more of the lake can be seen, 0..1 */ over = 0; /** under water it comes closer: he lies flat, seen from behind that is small */ private dive = 0;
   private side = 1; private sh = CAM.side; private swap = 0; private lx = 0; private lz = 0; private vx = 0; private vz = 0; private last = v3(NaN); private quiet = 9; private spin = 0; private lift = 0; private below = 0; private roll = 0; private slope = 0; private look = new THREE.Vector3(); private back = new THREE.Vector3();
   constructor(private world: World, private mask: number) {}
   /** after a jump in space: no gliding along */ snap(p: V3) { this.at = { ...p }; this.last = { ...p }; this.lx = this.lz = this.vx = this.vz = 0; }
@@ -40,8 +41,8 @@ export class Chase {
     if (this.away > .02) { const l = this.away, X = (ax - pos.x) / l, Z = (az - pos.z) / l, m = W.ball(v3(pos.x, pos.y + 1.05 + eyeH * .28, pos.z), v3(X, 0, Z), l, .22, this.mask, me.body); if (m < l) { ax = pos.x + X * m; az = pos.z + Z * m; } }
     // in height it stays behind on the way up, so jumps look high, and comes along on the way down
     const hy = pos.y + 1.05 + eyeH * .28, ky = me.grounded || me.state === 'swim' || me.state === 'board' && !me.aloft ? 9 : hy < this.at.y ? me.kick === 'stomp' ? 16 : 7 : 3.2; this.at.x = ax; this.at.z = az; this.at.y += (hy - this.at.y) * Math.min(1, ky * dt); this.at.y = Math.max(hy - 1.6, Math.min(hy + 1.2 - .3 * s, this.at.y));
-    const v = me.speed, D = (CAM.base - CAM.phone * s) * settings.away + big * 3.4 + wide * 3.6 + Math.min(.32, v * .03) + Math.min(1.5, Math.max(0, v - 11.5) * .09) + Math.max(0, pitch) * -1.2, S = (CAM.side - .07 * s) * (1 - .25 * ease(8.5, 11, v) * (1 - big));
-    const rx = Math.cos(yaw), rz = -Math.sin(yaw), high = this.at.y + big * .95 + wide * .9, bk = v3(-fwd.x, -fwd.y, -fwd.z), chest = v3(pos.x, this.at.y, pos.z);
+    this.dive += ((me.under ? 1 : 0) - this.dive) * Math.min(1, 2.2 * dt); const v = me.speed, D = (CAM.base - CAM.phone * s) * settings.away * (1 - .30 * this.dive) + big * 3.4 + wide * 3.6 + Math.min(.32, v * .03) + Math.min(1.5, Math.max(0, v - 11.5) * .09) + Math.max(0, pitch) * -1.2, S = (CAM.side - .07 * s) * (1 - .25 * ease(8.5, 11, v) * (1 - big));
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw), high = this.at.y + big * (.95 + this.over) + wide * .9, bk = v3(-fwd.x, -fwd.y, -fwd.z), chest = v3(pos.x, this.at.y, pos.z);
     const free = (q: number) => {
       const o = v3(ax + rx * q, high, az + rz * q), side = W.ball(chest, v3(rx * Math.sign(q), 0, rz * Math.sign(q)), Math.abs(q), .22, this.mask, me.body); if (side < Math.abs(q) - .05) return Math.max(.6, side * 1.2);
       let a = W.ball(o, bk, D, .3, this.mask, me.body); if (a < .3) a = W.ball(o, bk, D, .14, this.mask, me.body); /* close to a wall a smaller ball finds the way out */ const t = v3(o.x + bk.x * a - chest.x, o.y + bk.y * a - chest.y, o.z + bk.z * a - chest.z), l = Math.hypot(t.x, t.y, t.z) || 1, b = W.ball(chest, v3(t.x / l, t.y / l, t.z / l), l, .12, this.mask, me.body); return b < l - .4 ? a * b / l : a;

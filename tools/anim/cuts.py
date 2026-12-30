@@ -74,6 +74,8 @@ CUTS = {
     'getup_back': dict(rec=('140_09', 100, 570), rate=1.7, hands='auto', lay=[(100, 380)], heading='face_end', note='1.7 x faster'),
     'getup_back2': dict(rec=('139_18', 128, 560), rate=1.5, hands='auto', lay=[(128, 330)], heading='face_end', note='1.5 x faster'),
     'getup_front': dict(rec=('139_16', 150, 455), rate=1.25, hands='auto', lay=[(150, 262)], heading='face_end', note='1.25 x faster'),
+    'wake': dict(rec=('139_17', 100, 690), hands='auto', lay=[(100, 200)], heading='face_end', note='weak and slow, for the first scene'),
+    'wake2': dict(rec=('140_01', 60, 620), hands='auto', lay=[(60, 190)], heading='face_end'),
     'stumble': dict(rec=('104_13', 50, 200)),
     'knock_back': dict(rec=('90_18', 62, 200), lay=[(130, 200)], heading='face'),
     # walking and running, small things people do while they stand

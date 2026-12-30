@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
-import { execSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import zlib from 'node:zlib';
+import { execSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import zlib from 'node:zlib'; import { packSounds } from './tools/pack_sound.mjs';
 // the page that shows what went wrong names the exact version
 let version = (process.env.GITHUB_SHA ?? 'dev').slice(0, 7); try { version = execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* built without git */ }
 
@@ -17,6 +17,7 @@ const files = (dir = 'public', L: Record<string, [string, number]> = {}) => { fo
 const moves = () => { const b = zlib.gunzipSync(fs.readFileSync('public/anim/moves.dn')), have = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()).clips, want: string[] = JSON.parse(fs.readFileSync('src/render/body.ts', 'utf8').match(/export const RECORDED = (\[[^\]]*\])/)![1].replaceAll("'", '"')), gone = want.filter(n => !have[n]); if (gone.length) throw new Error(`not in public/anim/moves.dn: ${gone}. Run node tools/moves.mjs`); };
 
 export default defineConfig(({ command }) => {
+  packSounds(); /* assets/sound -> public/sound, when a source is newer */
   const built = command === 'build', wasm = built ? engine() : null; if (built) moves();
   return { base: './', define: { __VERSION__: JSON.stringify(version), __FILES__: JSON.stringify(built ? { ...files(), 'rapier.dn': sign(wasm!) } : {}) }, plugins: built ? [physics(wasm!)] : [], build: { target: 'es2022', chunkSizeWarningLimit: 6000, assetsInlineLimit: 0 }, server: { host: true } };
 });

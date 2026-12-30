@@ -1,4 +1,4 @@
-"""Makes the new sounds of Nuvok (public/sound/voice/nuvok.json). He has no mouth and never says a word: only glassy bends, bubbles and small ringing metal,
+"""Makes the new sounds of Nuvok (assets/sound/voice/nuvok.json). He has no mouth and never says a word: only glassy bends, bubbles and small ringing metal,
 the same recipe as his older sounds in tools/sound/build_bank.py. Everything is calculated, no recording is used.
 usage: python3 tools/voice/build_nuvok.py [folder for wav files]"""
 import sys, os, json, base64, subprocess, tempfile, numpy as np
@@ -44,4 +44,4 @@ if __name__ == '__main__':
         for i in range(2):
             x = make(m, i); f = f'{keep}/nuvok_{m}{i}'; subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', f + '.wav'], input=x.astype(np.float32).tobytes(), check=True); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f + '.wav', '-c:a', 'libmp3lame', '-b:a', '96k', f + '.mp3'], check=True); L.append(base64.b64encode(open(f + '.mp3', 'rb').read()).decode()); print(m, i, f'{len(x) / SR:.2f}s peak {np.abs(x).max():.2f}')
         out['b_' + m] = {'l': 0, 'd': L}
-    os.makedirs(ROOT + '/public/sound/voice', exist_ok=True); json.dump(out, open(ROOT + '/public/sound/voice/nuvok.json', 'w'), separators=(',', ':')); print(os.path.getsize(ROOT + '/public/sound/voice/nuvok.json') // 1024, 'KB')
+    os.makedirs(ROOT + '/assets/sound/voice', exist_ok=True); json.dump(out, open(ROOT + '/assets/sound/voice/nuvok.json', 'w'), separators=(',', ':')); print(os.path.getsize(ROOT + '/assets/sound/voice/nuvok.json') // 1024, 'KB')

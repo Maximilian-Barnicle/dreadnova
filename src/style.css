@@ -15,7 +15,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 #harm{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,#0000 45%,#ff3a14b0)}
 #trick{position:absolute;left:0;right:0;bottom:23%;text-align:center;font:900 30px/1 "Big Shoulders",Impact,sans-serif;text-shadow:0 2px 10px #0008;opacity:0;transition:opacity .25s}#trick.on{opacity:1;transition:none}
 #hint{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:calc(20px + var(--sb));width:min(330px,32vw);text-align:left;line-height:1.35;font-size:15px;text-shadow:0 1px 4px #000c;transition:opacity .6s}
-#fps{position:absolute;left:calc(12px + var(--sl));top:calc(10px + var(--st));font-size:14px;text-shadow:0 1px 3px #000}
+#fps{position:absolute;left:calc(12px + var(--sl));top:calc(10px + var(--st));font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;text-shadow:0 1px 3px #000,0 0 2px #000}
 #menu{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--st));width:46px;height:46px;border-radius:9px;background:#14252b99;display:grid;grid-auto-flow:column;place-content:center;gap:6px}#menu span{width:5px;height:18px;background:var(--ink);border-radius:1px}
 #touch{display:none}.touch #touch{display:block}
 #touch button{position:absolute;border-radius:50%;background:#14252b8c;border:2px solid #f3ead899;font-weight:600;font-size:14px;width:62px;height:62px;touch-action:none;transition:transform .07s,background .07s}
@@ -70,3 +70,5 @@ h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-
 #card.tow b{position:relative;font-size:clamp(54px,18vmin,176px);color:#dff6f4}#card.tow b::after{content:attr(data-t);position:absolute;left:0;top:.80em;transform:scaleY(-1);color:#7fd6d8;opacity:.55;filter:blur(1.2px);-webkit-mask:linear-gradient(0deg,#000 8%,#0000 82%);mask:linear-gradient(0deg,#000 8%,#0000 82%)}#card.tow p{margin-top:3.4em}#card.tow.on b{animation:surface 1.3s cubic-bezier(.16,.8,.3,1) both}#card.tow.on b::after{animation:ripple 2.6s ease-out both}#card.tow.on p{animation:rise .7s 1s ease-out both}
 @keyframes surface{from{clip-path:inset(100% -5% -90% -5%);transform:translateY(.55em)}to{clip-path:inset(-20% -5% -90% -5%);transform:none}}@keyframes ripple{0%{transform:scaleY(-.2) skewX(14deg);opacity:0}30%{transform:scaleY(-1.12) skewX(-7deg);opacity:.75}55%{transform:scaleY(-.94) skewX(4deg)}80%{transform:scaleY(-1.03) skewX(-1.5deg)}100%{transform:scaleY(-1) skewX(0);opacity:.55}}
 @media(max-height:430px){#card{bottom:15%}#card u{height:7px}}
+
+.why{font:500 12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;opacity:.8;user-select:text;-webkit-user-select:text;margin:0 0 18px;max-width:640px}

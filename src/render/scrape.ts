@@ -24,10 +24,10 @@ export class Scrape {
     const s = g.size * (.55 + R() * R() * 1.7); if (g.name === 'water') this.fx.beads.add({ x, y, z }, { x: vx, y: vy, z: vz }, s, 1.2, floor); else this.bits.add({ x, y, z }, { x: vx, y: vy, z: vz }, s, .55 + R() * .5, floor, g.bits[Math.floor(R() * g.bits.length)]);
   }
   /** something drags over the ground at p with speed v, k says how hard (0..1) */
-  drag(p: V3, v: V3, k: number, dt: number, suit = false) {
+  drag(p: V3, v: V3, k: number, dt: number, suit = false, /** how much dust stays in the air, 0..1 */ haze = 1) {
     const g = this.ground(p), sp = Math.hypot(v.x, v.z); if (sp < 1 || k <= 0) return; const X = v.x / sp, Z = v.z / sp, y = g.name === 'water' ? waterAt(p.x, p.z) : p.y, some = (n: number) => { const c = n * dt * 60; return Math.floor(c) + (R() < c % 1 ? 1 : 0); };
     for (let i = some(g.many * k); i > 0; i--) { const s = R() < .5 ? -1 : 1, out = s * (.4 + R() * 2.3) * (.4 + .6 * k), on = sp * (.18 + R() * .42), up = (.25 + R() * .75) * g.up * (.45 + .55 * k); this.bit(g, p.x + r() * .10, y + .03, p.z + r() * .10, X * on - Z * out, up, Z * on + X * out, y - .03); }
-    if (g.name !== 'water') for (let i = some(.42 * k); i > 0; i--) { const s = r(); this.fx.dust.add({ x: p.x + r() * .12, y: y + .10, z: p.z + r() * .12 }, { x: X * sp * .22 - Z * s * 1.3, y: .35 + R() * .7, z: Z * sp * .22 + X * s * 1.3 }, .55 + R() * .5, .16, .55 + R() * .5, g.dust, -.15, 2.6); }
+    if (g.name !== 'water') for (let i = some(.42 * k * haze); i > 0; i--) { const s = r(); this.fx.dust.add({ x: p.x + r() * .12, y: y + .10, z: p.z + r() * .12 }, { x: X * sp * .22 - Z * s * 1.3, y: .35 + R() * .7, z: Z * sp * .22 + X * s * 1.3 }, (.55 + R() * .5) * (.4 + .6 * haze), .16, (.55 + R() * .5) * (.55 + .45 * haze), g.dust, -.15, 2.6); }
     if (suit && g.name === 'stone' && R() < dt * 26 * k) this.fx.spark({ x: p.x, y: y + .03, z: p.z }, { x: -X * .5, y: .35, z: -Z * .5 }, 2, 4.5, [6, 3.2, 1.2], .20);
   }
   /** a foot pushes off or comes down hard: a handful of ground flies up behind it or all round */
@@ -41,6 +41,6 @@ export class Scrape {
     const v = me.speed, n = body.name;
     if (me.grounded && (me.state === 'slide' || me.state === 'belly')) {
       const k = clamp((v - 2.5) / 8, 0, 1); if (me.state === 'slide') { const m = body.mirrored; this.drag(floor(at(m ? B.footR : B.footL)), me.v, k, dt, me.suit); this.drag(floor(at(m ? B.handL : B.handR)), me.v, k * .55, dt, me.suit); this.drag({ ...me.p }, me.v, k * .5, dt); } else { this.drag(floor(at(B.spine3)), me.v, k, dt, me.suit); this.drag({ ...me.p }, me.v, k * .5, dt); }
-    } else if (me.grounded && me.state === 'ground' && (n === 'skid' || n === 'brake' || n === 'turn' && !me.turned)) { const k = clamp((v - 1.5) / 7, 0, 1) * (n === 'brake' ? .6 : 1); this.drag(floor(at(B.ballL)), me.v, k * .8, dt, me.suit); this.drag(floor(at(B.ballR)), me.v, k * .8, dt, me.suit); }
+    } else if (me.grounded && me.state === 'ground' && (n === 'skid' || n === 'brake' || n === 'turn' && !me.turned)) { const k = clamp((v - 1.5) / 7, 0, 1) * (n === 'brake' ? .6 : 1); /* little dust here: he stops in the middle of it, and the feet have to be seen */ this.drag(floor(at(B.ballL)), me.v, k * .8, dt, me.suit, .4); this.drag(floor(at(B.ballR)), me.v, k * .8, dt, me.suit, .4); }
   }
 }

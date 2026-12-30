@@ -72,7 +72,7 @@ export class Player {
   shove(x: number, z: number) { this.push = v3(x, 0, z); } private push = v3();
   dash(i: Intent) {
     if (!this.canDash || this.dashUsed || this.dead > 0) return false; const w = Math.hypot(i.mx, i.mz) > .2, f = w ? v3(i.mx, 0, i.mz) : this.fwd(); if (!this.fp && w) this.yaw = Math.atan2(-f.x, -f.z);
-    this.dashUsed = true; this.dashT = .2; this.endKick(); this.v = v3(f.x * 4, 1.2, f.z * 4); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
+    this.dashUsed = true; this.dashT = .2; this.endKick(); this.v = v3(f.x * 24, 1.2, f.z * 24); this.spin = 0; this.spinRate = 0; if (!this.grounded) { this.set('air'); this.jumpKind = 'dash'; } this.move('dash'); this.w.emit({ t: 'dash' }); return true;
   }
   reached = new Set<number>([0]);
   /** the checkpoint that is nearest now: where he comes back */ get home(): V3 { let b = 0, d = 1e9; for (const k of this.reached) { const e = Math.hypot(checkpoints[k][0] - this.p.x, checkpoints[k][1] - this.p.z); if (e < d) { d = e; b = k; } } const [x, z, y] = checkpoints[b]; return v3(x + 1.4, (y ?? surface(x + 1.4, z + 1.4)) + .1, z + 1.4); }

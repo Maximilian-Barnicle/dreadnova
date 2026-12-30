@@ -24,7 +24,7 @@ export async function bytes(u: string): Promise<ArrayBuffer> { for (let n = 0; ;
 
 // ---- pictures and models; weak devices get smaller ones
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), kept = new Map<string, Promise<THREE.Texture>>(), small = !quality.detail;
-/** pictures that also exist in half the size */ const HALF = ['boss_d', 'boss_n', 'facade', 'facade_n', 'nine_d', 'nine_n', 'fire', 'puff', 'splash'];
+/** pictures that also exist in half the size */ const HALF = ['boss_d', 'boss_n', 'facade', 'facade_n', 'nine_d', 'nine_n', 'fire', 'puff', 'splash', 'relief'];
 export const pic = (n: string) => `tex/${n}${small && HALF.includes(n) ? '_s' : ''}.webp`, shape = (n: string) => `models/${n}${small ? '_s' : ''}.dn`;
 export function texture(n: string, srgb = false, repeat = true): Promise<THREE.Texture> {
   let p = kept.get(n); if (p) return p; p = (async () => {

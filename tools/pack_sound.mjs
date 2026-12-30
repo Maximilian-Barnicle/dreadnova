@@ -7,7 +7,7 @@
 import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
 /** needed at once, or so often that they must never be late */
 const NEAR = ['shot', 'shot3', 'step', 'stepgrass', 'steprock', 'jump', 'land', 'wind', 'ui', 'hitworld', 'hitmark', 'b_far', 'b_drop', 'flip', 'switch', 'guardon', 'block', 'parry', 'guardbreak', 'throwback', 'plunge', 'emerge'];
-const NINE = /^(slam|servo|roar|beam|beamcharge|beamstart|nova|novacharge|warn|swing|machine|collapse|salvo|mpop|saw\w+|magnet|bloom|bell|doom\w*|sunout|bigboom|rocket|ping)$/, TOW = /^u_/, BOTH = /^(swarm|fall|crit|armor)$/;
+const NINE = /^(slam|servo|roar|beam|beamcharge|beamstart|nova|novacharge|warn|swing|machine|collapse|salvo|mpop|saw\w+|magnet|bloom|bell|doom\w*|sunout|bigboom|rocket|ping)$/, TOW = /^u_/, BOTH = /^(swarm|fall|crit|armor|hush|name)$/;
 const group = n => NEAR.includes(n) ? 'near' : BOTH.test(n) ? 'both' : NINE.test(n) ? 'nine' : TOW.test(n) ? 'tow' : 'world';
 
 export function packSounds(from = 'assets/sound', to = 'public/sound', say = false) {

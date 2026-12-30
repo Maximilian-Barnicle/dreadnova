@@ -12,8 +12,8 @@ type P3 = { x: number; y: number; z: number }; const p3 = (x: number, y: number,
 /** what has to be pressed: an action, the stick, or the camera */
 type Press = { a: Action | 'look' | 'walk' | 'run'; hold?: boolean };
 /** what the player did since the step began */
-class Since { t = 0; turned = 0; ran = 0; glided = 0; kicked = 0; downed = 0; held = 0; shots = 0; moves = new Map<string, number>(); in = false; did(n: string) { return (this.moves.get(n) ?? 0) > 0; } }
-interface Step { id: string; text: Key; press: Press[]; /** where the mark stands */ at?: () => P3 | null; /** the way Nuvok flies to show it: x, height over the meadow, z */ way?: [number, number, number][]; ok: (s: Since) => boolean; /** he has to do that step again first: he fell down */ back?: () => string | false; /** no longer needed, for example because he is already there */ past?: () => boolean; /** without the suit */ human?: boolean }
+class Since { t = 0; turned = 0; ran = 0; glided = 0; kicked = 0; downed = 0; held = 0; shots = 0; /** great shots, fully charged */ great = 0; blasts = 0; moves = new Map<string, number>(); in = false; did(n: string) { return (this.moves.get(n) ?? 0) > 0; } }
+interface Step { id: string; text: Key; /** other words for fingers */ touch?: Key; press: Press[]; /** where the mark stands */ at?: () => P3 | null; /** the way Nuvok flies to show it: x, height over the meadow, z */ way?: [number, number, number][]; ok: (s: Since) => boolean; /** he has to do that step again first: he fell down */ back?: () => string | false; /** no longer needed, for example because he is already there */ past?: () => boolean; /** without the suit */ human?: boolean }
 /** what the teacher needs from the game */
 export interface Class {
   me: Player; world: World; device: () => Device; /** which button an action has on the screen */ pads: Partial<Record<Action, string>>;
@@ -46,6 +46,7 @@ export class Guide {
       { id: 'long', text: 'g_long', press: [{ a: 'crouch', hold: true }, { a: 'jump' }], at: () => up() ? p3(OVER.x, OVER.y + 1.6, OVER.z) : p3(FIRST.x, FIRST.y + 1.6, FIRST.z), way: [[20.5, 7.2, 3], [20.5, 7, -6.5], [20.5, 10, -12], [20.5, 7.2, -19]], ok: () => me.grounded && me.p.y > Y + 5 && me.p.z < -16.4 && Math.abs(me.p.x - 20.5) < 8, back: () => me.grounded && me.p.y < Y + 3 && 'climb' },
       { id: 'view', text: 'g_view', press: [{ a: 'view' }], ok: () => me.fp },
       { id: 'fire', text: 'g_fire', press: [{ a: 'look' }, { a: 'fire' }], at: aim, ok: s => s.downed > 1 },
+      { id: 'charge', text: 'g_charge', touch: 'g_chargeT', press: [{ a: 'fire', hold: true }, { a: 'charge' }], at: aim, ok: s => s.great > 0 },
       { id: 'guard', text: 'g_guard', press: [{ a: 'guard', hold: true }], ok: s => s.held > 2 },
       { id: 'third', text: 'g_third', press: [{ a: 'view' }], ok: () => !me.fp },
       { id: 'wings', text: 'g_wings', press: [{ a: 'jump' }, { a: 'jump' }], at: () => p3(EAST.x, surface(EAST.x, EAST.z) + 5, EAST.z), way: [[20.5, 7.4, -22], [25, 10.5, -21], [36, 9, -20], [58, 5, -19]], ok: s => s.glided > 1 },
@@ -65,7 +66,7 @@ export class Guide {
   private next(did: boolean) { const id = this.step!.id, last = this.i === this.steps.length - 1; this.el.classList.add('did'); if (did || last) this.c.done(id, last); if (last) { this.i = -1; this.light([]); this.hold = null; setTimeout(() => { if (!this.on) this.el.className = ''; }, 900); return; } this.i++; this.open(); this.rest = did ? 1.15 : .1; }
 
   heard(e: Ev) { if (this.on) this.count(this.s, e); if (this.tips.length) this.count(this.ts, e); }
-  private count(s: Since, e: Ev) { if (e.t === 'move') s.moves.set(e.name, (s.moves.get(e.name) ?? 0) + 1); else if (e.t === 'kick') { if (e.hit) s.kicked++; } else if (e.t === 'dronedown') s.downed++; else if (e.t === 'block' || e.t === 'parry') s.held++; else if (e.t === 'jump') s.moves.set('jump', (s.moves.get('jump') ?? 0) + 1); else if (e.t === 'shot') s.shots++; }
+  private count(s: Since, e: Ev) { if (e.t === 'move') s.moves.set(e.name, (s.moves.get(e.name) ?? 0) + 1); else if (e.t === 'kick') { if (e.hit) s.kicked++; } else if (e.t === 'dronedown') s.downed++; else if (e.t === 'blast') s.blasts++; else if (e.t === 'block' || e.t === 'parry') s.held++; else if (e.t === 'jump') s.moves.set('jump', (s.moves.get('jump') ?? 0) + 1); else if (e.t === 'shot') { s.shots++; if (e.kind === 'charge' && (e.k ?? 0) > .9) s.great++; } }
   turned(a: number) { this.s.turned += Math.abs(a); }
   /** the mark in the world */ get mark(): P3 | null { return this.step?.at?.() ?? null; }
   /** where Nuvok flies to show the way, or null = he may do what he likes */ get place(): P3 | null { return this.hold; }
@@ -79,18 +80,18 @@ export class Guide {
   }
   /** the line at the top, the buttons, and how far he is */
   private draw(S: Step, tip = false) {
-    const d = this.c.device(), k = S.id + d + this.c.me.fp + settings.lang + Object.values(settings.keys).join(); if (this.shown === k) return; this.shown = k; const e = this.el; e.replaceChildren(); e.className = 'on'; const p = document.createElement('p'); p.textContent = t(S.text); e.append(p);
+    const d = this.c.device(), k = S.id + d + this.c.me.fp + settings.lang + Object.values(settings.keys).join(); if (this.shown === k) return; this.shown = k; const e = this.el; e.replaceChildren(); e.className = 'on'; const p = document.createElement('p'); p.textContent = t(d === 'touch' && S.touch ? S.touch : S.text); e.append(p);
     if (S.press.length) { const r = document.createElement('div'); r.className = 'keys ' + d; S.press.forEach(x => { if (r.childElementCount) { const a = document.createElement('i'); a.className = 'then'; r.append(a); } for (const c of this.cap(x, d)) { const b = document.createElement('b'); b.textContent = c; if (x.hold) b.className = 'hold'; r.append(b); } }); if (r.childElementCount) e.append(r); }
     if (tip) { this.light(d === 'touch' ? S.press : []); return; } const g = document.createElement('div'); g.className = 'way'; const part = this.steps.filter(x => !!x.human === !!S.human), at = part.indexOf(S); part.forEach((_, i) => { const u = document.createElement('u'); u.className = i < at ? 'got' : i === at ? 'now' : ''; g.append(u); }); e.append(g); this.light(d === 'touch' ? S.press : []);
   }
   /** the name of a button on this device */
   private cap(x: Press, d: Device): string[] {
-    if (d === 'touch') return x.a === 'look' || x.a === 'walk' || x.a === 'run' ? [] : [t(({ jump: 'b_jump', crouch: 'b_crouch', kick: 'b_kick', view: 'b_view', fire: 'b_fire', guard: 'b_guard', roll: 'b_crouch' } as Partial<Record<Action, Key>>)[x.a] ?? 'jump') + (x.a === 'roll' ? ' ↑' : '')];
+    if (x.a === 'charge') return d === 'touch' ? ['↑'] : d === 'pad' ? ['LB'] : [t('k_wheel')]; if (x.a === 'blast' && d !== 'keys') return [d === 'touch' ? t('b_fire') + ' ↓' : 'LB + A']; if (d === 'touch') return x.a === 'look' || x.a === 'walk' || x.a === 'run' ? [] : [t(({ jump: 'b_jump', crouch: 'b_crouch', kick: 'b_kick', view: 'b_view', fire: 'b_fire', guard: 'b_guard', roll: 'b_crouch' } as Partial<Record<Action, Key>>)[x.a] ?? 'jump') + (x.a === 'roll' ? ' ↑' : '')];
     if (d === 'pad') return [({ look: 'R', walk: 'L', run: 'L3', jump: 'A', crouch: 'B', kick: 'X', view: 'R3', fire: 'RT', guard: this.c.me.fp ? 'LB + LT' : 'LT', roll: 'RB' } as Record<string, string>)[x.a] ?? x.a];
     const n = (a: Action) => settings.keys[a].replace(/^Key|^Digit/, '').replace('ShiftLeft', '⇧').replace('Space', langSpace()).replace(/^Mouse(\d)/, (_, k) => k === '0' ? '🖱' : 'M' + (+k + 1)); if (x.a === 'look') return ['🖱']; const w = (['forward', 'left', 'backward', 'right'] as const).map(n); return x.a === 'walk' ? [w[0]] : x.a === 'run' ? [n('sprint'), w[0]] : [n(x.a)];
   }
   /** the real button on the screen glows, and a finger of light shows how the stick and the camera are moved */
-  private light(P: Press[]) { for (const e of this.lit) e.classList.remove('teach', 'swipe', 'second'); this.lit = []; const f = document.getElementById('finger')!; f.className = ''; P.forEach((x, i) => { if (x.a === 'look' || x.a === 'walk' || x.a === 'run') { if (i === 0) f.className = 'on ' + x.a; return; } const id = this.c.pads[x.a], e = id && document.getElementById(id); if (!e || this.lit.includes(e)) return; e.classList.add('teach'); if (x.a === 'roll') e.classList.add('swipe'); if (this.lit.length) e.classList.add('second'); this.lit.push(e); }); }
+  private light(P: Press[]) { for (const e of this.lit) e.classList.remove('teach', 'swipe', 'sink', 'second'); this.lit = []; const f = document.getElementById('finger')!; f.className = ''; P.forEach((x, i) => { if (x.a === 'look' || x.a === 'walk' || x.a === 'run') { if (i === 0) f.className = 'on ' + x.a; return; } const id = this.c.pads[x.a], e = id && document.getElementById(id); if (!e) return; if (x.a === 'charge') e.classList.add('swipe'); if (x.a === 'blast') e.classList.add('sink'); if (this.lit.includes(e)) return; e.classList.add('teach'); if (x.a === 'roll') e.classList.add('swipe'); if (this.lit.length) e.classList.add('second'); this.lit.push(e); }); }
 
   /** Nuvok goes ahead: first to the place, then he flies the way itself, again and again, until the hero has done it */
   private show(dt: number, S: Step) {

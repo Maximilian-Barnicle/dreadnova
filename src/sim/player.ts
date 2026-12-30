@@ -29,7 +29,7 @@ export class Player {
   /** after the stick is let go at speed: 1 braking step, 2 skid; seconds since then */ brake = 0; brakeT = 0;
   /** half turn at speed: seconds since it began (0 = none), 1 = over his left shoulder, and which half he is in */ turnT = 0; turnS = 1; turned = false; private yaw0 = 0;
   /** how far the stick is pushed; whether the pistols are pointed at something */ wish = 0; aiming = false; private facing = false;
-  /** the kick he is in, seconds since the button and what is left of it, how many he made; seconds since both feet came down from a stomp */ kick: KickKind = ''; kickAt = 9; kickT = 0; kicks = 0; stomped = 9; private kicked = true; private wantKick = 0; private after: KickKind = ''; /** round kicks in a row */ private row = 0; private lunge = v3();
+  /** the kick he is in, seconds since the button and what is left of it, how many he made; seconds since both feet came down from a stomp */ kick: KickKind = ''; kickAt = 9; kickT = 0; kicks = 0; stomped = 9; private kicked = true; private wantKick = 0; private after: KickKind = ''; /** kicks in a row */ row = 0; private lunge = v3();
   /** the last hit: where it pushed him, how hard, and a counter */ blow = { x: 0, z: 0, d: 0, n: 0 };
   /** the wall he holds on to: its direction, how far away it is, the edge, and where a climb began */ wallN = v3(); wallD = .35; ledgeTop = v3(); climbFrom = v3(); /** how long the way over the edge takes */ climbT = .42;
   body: RAPIER.RigidBody; col: RAPIER.Collider; kcc: RAPIER.KinematicCharacterController;
@@ -316,7 +316,7 @@ export class Player {
   private steep() { for (let k = 0; k < this.kcc.numComputedCollisions(); k++) { const c = this.kcc.computedCollision(k); if (c && Math.abs(c.normal1.y) < .7) return true; } return false; }
   private land(i: Intent) {
     const v = -this.v.y; this.w.emit({ t: 'land', v }); this.sinceLand = 0; this.diveUsed = false; this.spin = 0; this.spinRate = 0; if (this.jumpKind === 'triple' || this.jumpKind === 'fall') this.chain = 0;
-    if (this.fp) { this.set('ground'); return; } if (this.kick === 'stomp' && this.state === 'air') return this.pound(v); if (this.kick === 'fly') this.chain = 0;
+    if (this.kick === 'stomp' && this.state === 'air') return this.pound(v); if (this.fp) { this.set('ground'); return; } if (this.kick === 'fly') this.chain = 0;
     if (this.state === 'slide' || this.state === 'belly' || this.state === 'roll') return;
     if (this.state === 'dive') { if (i.crouchHeld || !this.suit) this.doRoll(i); else { this.set('belly'); this.stance = 'prone'; this.resize(FLAT); this.move('belly'); } return; }
     if (i.crouchHeld && this.speed > 4) { if (v > 12) this.doRoll(i); else { this.stand('crouch'); this.set('slide'); this.move('slide'); } return; }
@@ -388,7 +388,15 @@ export class Player {
   }
   private startKick(i: Intent) {
     const l = Math.hypot(i.mx, i.mz), w = l > .2, d = w ? v3(i.mx / l, 0, i.mz / l) : this.fwd(), at = v3(this.p.x, this.p.y + .9, this.p.z), begin = (n: KickKind) => { this.kick = this.after = n; this.kickAt = 0; this.kickT = n === 'stomp' ? 9 : KICK[n as 'fly'].len; this.kicked = false; this.kicks++; this.prep = this.brake = this.turnT = 0; this.w.emit({ t: 'kick', p: { ...this.p }, hit: false, go: true, kind: n }); };
-    if (this.fp) return begin('snap');
+    if (this.fp) {   // through his own eyes: right, left, and the heel from above; out of the air with both feet, and straight down if he looks down
+      const f = this.fwd(), up = !this.grounded && this.coyote <= 0, goal = this.w.near(at, f, up ? 6 : 3.2, up ? .82 : .75);
+      if (up && i.pitch < -.62 && this.v.y < 3) { this.v.x *= .3; this.v.z *= .3; this.jumpKind = 'stomp'; begin('stomp'); this.move('stomp'); return; }
+      if (up) {   // where he looks, or right at what is there
+        const s = Math.max(KICK.speed, Math.min(16, this.speed)), g = goal && goal.d > .1 ? goal : null, x = g ? (g.p.x - at.x) / g.d : f.x, z = g ? (g.p.z - at.z) / g.d : f.z, t = g ? Math.max(.06, (g.d - g.r - .5) / s) : 0;
+        this.v.x = x * s; this.v.z = z * s; this.v.y = g ? Math.max(-10, Math.min(9, (g.p.y - at.y) / t + M.gravity / 2 * t)) : i.pitch < -.25 ? Math.sin(i.pitch) * s : Math.max(this.v.y, 2.6); this.dashT = 0; this.jumpKind = 'flykick'; begin('fly'); return;
+      }
+      this.row = this.kickAt < KICK.chain && this.after === 'snap' ? this.row + 1 : 0; if (goal) { const far = Math.max(0, Math.min(1.7, goal.d - goal.r - .8)) * 6.5; this.v.x += f.x * far; this.v.z += f.z * far; } if (this.stance === 'crouch') this.stand('stand'); begin(this.row >= 2 ? 'axe' : 'snap'); return;
+    }
     if (this.state === 'wall') { this.wallJump(); d.x = this.wallN.x; d.z = this.wallN.z; }
     const air = !this.grounded && this.coyote <= 0 || this.state === 'glide', run = this.state === 'slide' || w && this.speed > 3.2, goal = this.w.near(at, d, air || run ? 6 : 2.6, air || run ? .82 : .5);
     if (air && this.v.y < 3 && !(goal && Math.abs(goal.p.y - at.y) < 1.3) || this.state === 'glide') {   // straight down
@@ -406,8 +414,8 @@ export class Player {
   }
   /** everything in front of the foot is hit when the leg is long, and for a few steps after that */
   private foot(i: Intent) {
-    const n = this.kick as 'fly', K = KICK[n]; if (this.kicked || this.kickAt < K.hit || this.kickAt > K.till) return; const f = this.fwd(), k = this.suit ? 1 : KICK.human.power, down = this.kick === 'stomp', o = this.kick === 'spin' ? 0 : .3, p = down ? v3(this.p.x, this.p.y + .4, this.p.z) : v3(this.p.x + f.x * o, this.p.y + .7, this.p.z + f.z * o);
-    if (!this.w.push(p, down ? v3(0, -1, 0) : v3(f.x, .12, f.z), K.reach, K.wide, K.power * k, K.dmg * k, down ? -1 : K.lift)) return; this.kicked = true; this.w.emit({ t: 'kick', p: down ? { ...this.p } : v3(this.p.x + f.x * 1.1, this.p.y + .95, this.p.z + f.z * 1.1), hit: true, go: false, kind: n });
+    const n = this.kick as 'fly', K = KICK[n]; if (this.kicked || this.kickAt < K.hit || this.kickAt > K.till) return; const f = this.fp && n === 'fly' && this.speed > 1 ? v3(this.v.x / this.speed, 0, this.v.z / this.speed) : this.fwd(), k = this.suit ? 1 : KICK.human.power, down = this.kick === 'stomp', o = this.kick === 'spin' ? 0 : .3, p = down ? v3(this.p.x, this.p.y + .4, this.p.z) : v3(this.p.x + f.x * o, this.p.y + .7, this.p.z + f.z * o);
+    if (!this.w.push(p, down ? v3(0, -1, 0) : v3(f.x, .12, f.z), K.reach, K.wide, K.power * k, K.dmg * k, down ? -1 : K.lift)) return; this.kicked = true; this.w.emit({ t: 'kick', p: down ? { ...this.p } : v3(this.p.x + f.x * 1.1, this.p.y + (this.fp ? 1.18 : .95), this.p.z + f.z * 1.1), hit: true, go: false, kind: n });
     // off an enemy he may jump, dash and dive again
     if (n === 'fly') { this.v.x *= .65; this.v.z *= .65; this.v.y = Math.max(this.v.y, 4.2); this.coyote = .25; this.dashUsed = this.diveUsed = false; }
     else if (down) { const l = Math.hypot(i.mx, i.mz), s = l > .2 ? M.run / l : 0; this.v.x = i.mx * s; this.v.z = i.mz * s; if (s) this.yaw = Math.atan2(-i.mx, -i.mz); this.endKick(); this.safe = Math.max(this.safe, .25); this.dashUsed = this.diveUsed = false; this.launch(this.suit ? KICK.bounce : KICK.human.bounce, 'jump'); this.w.emit({ t: 'jump', n: 1 }); }

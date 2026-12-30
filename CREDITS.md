@@ -25,7 +25,7 @@ The title picture and the icon are pictures of the running game (tools/title.py)
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
-Made for this game: jumps, flips, climbing, gliding and many other key poses of the hero, hero clothing and gear, plasma pistols, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
+Made for this game: jumps, flips, climbing, gliding and many other key poses of the hero, hero clothing and gear, the plasma blasters Twin Novas and everything they shoot, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
 Libraries: three.js (MIT), Rapier (Apache-2.0).
 
 ## Voices
@@ -48,6 +48,7 @@ Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussi
 | Source folder (github.com/zuujis-cc0 or github.com/sgossner) | Files used |
 |---|---|
 | opengameart-kenney-sound-effect/sci-fi-sounds | 15 |
+| opengameart-sound-effect-10/40-cc0-water-splash-slime-sfx | 20 |
 | opengameart-sound-effect-10/50-cc0-sci-fi-sfx | 2 |
 | opengameart-sound-effect-10/50-free-scifi-soundfx-192khz-64-bit-24576kbps-wav | 12 |
 | opengameart-sound-effect-10/75-cc0-breaking-falling-hit-sfx | 31 |

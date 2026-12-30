@@ -92,8 +92,9 @@ export class Hero {
     if (fpK > .5) { const hp = A.hand.getWorldPosition(V()); A.hand.position.add(A.lo.worldToLocal(wrist.clone()).sub(A.lo.worldToLocal(hp))); A.hand.updateMatrixWorld(true); } else A.hand.position.copy(A.hand.userData.rest ??= A.hand.position.clone());
   }
   /** Two short ends of cloth. The wind of his own movement carries them backwards, waves run down to the tips, and they never rise over his shoulders far enough to hide the head. */
-  private scarf(dt: number, me: Player, show: boolean) {
-    const nk = this.bones.neck_01, base = this.bones.spine_03.getWorldPosition(V()), back = V().set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), right = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), up = nk.getWorldPosition(V()).sub(base).normalize(), t = performance.now() * .001, st = Math.min(dt, 1 / 30), wild = !!me.spinRate || me.state === 'roll' || me.state === 'dive' || me.state === 'belly' || me.state === 'swim';
+  private tame = 1; private scarf(dt: number, me: Player, show: boolean) {
+    const nk = this.bones.neck_01, base = this.bones.spine_03.getWorldPosition(V()), back = V().set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), right = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), up = nk.getWorldPosition(V()).sub(base).normalize(), t = performance.now() * .001, st = Math.min(dt, 1 / 30), wild = !me.onFeet && !!me.spinRate || me.state === 'roll' && !me.onFeet || me.state === 'dive' || me.state === 'belly' || me.state === 'swim';
+    this.tame = wild ? 0 : Math.min(1, this.tame + dt / .20); /* after a roll they come down softly */
     // how high the ends may point: flat behind him when he runs, half way up in a long fall
     const fall = clamp((-me.v.y - 4) / 14, 0, 1) * (me.grounded ? 0 : 1); this.lift += ((.10 + .85 * fall) - this.lift) * (1 - Math.exp(-dt * 6)); const pace = clamp(me.speed / 9, 0, 1);
     for (const T of this.tail) {
@@ -106,7 +107,7 @@ export class Hero {
       T.p[0].copy(a); const c = base.clone().addScaledVector(up, -.10).addScaledVector(out, .06);
       for (let k = 0; k < 5; k++) for (let i = 1; i < n; i++) {
         const p = T.p[i], q2 = T.p[i - 1], d = p.clone().sub(q2), l = d.length() || 1; d.multiplyScalar((l - L) / l); i === 1 ? p.sub(d) : (p.addScaledVector(d, -.5), q2.addScaledVector(d, .5)); const e = p.clone().sub(c), el = e.length(); if (el < .27) p.addScaledVector(e, (.27 - el) / (el || 1));
-        if (!wild) { const y = p.y - a.y, b2 = (p.x - a.x) * back.x + (p.z - a.z) * back.z, top = this.lift * Math.max(0, b2) + .02; if (y > top) { const over = y - top; p.y -= over; p.x += back.x * over * .8; p.z += back.z * over * .8; } }
+        if (!wild) { const y = p.y - a.y, b2 = (p.x - a.x) * back.x + (p.z - a.z) * back.z, top = this.lift * Math.max(0, b2) + .02; if (y > top) { const over = (y - top) * this.tame; p.y -= over; p.x += back.x * over * .8; p.z += back.z * over * .8; } }
         T.p[0].copy(a);
       }
       const P = T.mesh.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < n; i++) {   // five points across: soft folds that travel down the cloth, and an end cut at a slant

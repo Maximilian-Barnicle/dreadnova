@@ -2,14 +2,14 @@ import { Builder, Key, Vec, key, other } from './keys';
 import { Clip, rephase } from './motion';
 import { RUN, SPRINT, gait } from './gait';
 import { jumps } from './jumps';
-import { kicks } from './kicks';
+import { kicks } from './kicks'; import { low } from './low';
 /** Every move that was built by hand. Times in the lists are parts of the whole (0..1) unless the clip has its own length.
  *  Arms: [out, up, ahead, elbow out, wrist, twist] in arm lengths from the shoulder. Legs: [out, sole height, ahead, toes down, toes out, knee out]. */
 const S = (k: Key, b?: Vec) => key(k, b ?? null);
 export function build(b: Builder): Record<string, Clip> {
   const C: Record<string, Clip> = {}, add = (n: string, k: [number, Vec][], o: Parameters<Builder['bake']>[2] = {}) => { C[n] = b.bake(n, k, { dur: 1, ...o }); };
   // run and sprint first: the jumps begin and end with their poses
-  C.run = rephase(b.rig, gait(b, 'run', RUN)); C.sprint = rephase(b.rig, gait(b, 'sprint', SPRINT)); jumps(b, C); kicks(b, C);
+  C.run = rephase(b.rig, gait(b, 'run', RUN)); C.sprint = rephase(b.rig, gait(b, 'sprint', SPRINT)); jumps(b, C); kicks(b, C); low(b, C);
   // gathering strength for it
   C.squat = b.bake('squat', [
     [0, S({})], [.6, S({ y: .70, z: -.10, hip: [.62, 0, 0], back: [.28, 0, 0], head: [.12, 0, 0], al: [.26, -.78, -.40, .2], ar: [.26, -.78, -.40, .2], ll: [.12, 0, .04, .12, .14, .15], lr: [.12, 0, -.03, .12, .14, .15] })],
@@ -25,10 +25,6 @@ export function build(b: Builder): Record<string, Clip> {
   // a long way down: arms circle, legs run on the spot
   { const f = (a: number) => { const c = Math.cos(a), s = Math.sin(a); return S({ y: .97, z: -.03, hip: [.20, .06 * s, .05 * c], back: [.06, -.10 * s, 0], head: [.26, 0, 0], sl: [.15, 0], sr: [.15, 0], al: [.62, .22 + .40 * s, .10 + .46 * c, .7], ar: [.62, .22 - .40 * s, .10 - .46 * c, .7], ll: [.14, .20 + .14 * s, .06 + .20 * c, .45, .1, .1], lr: [.14, .20 - .14 * s, .06 - .20 * c, .45, .1, .1] }); };
     add('drop', Array.from({ length: 9 }, (_, i) => [i / 8, f(i / 8 * Math.PI * 2)] as [number, Vec]), { loop: true, dur: .95, n: 32 }); }
-  // bent low and quick: the hips stay at one height, the feet roll from heel to toe, the hands are ready in front of him
-  { const D = .54, far = .40, leg = (u: number, y: number): [number, number, number, number, number, number] => { u -= Math.floor(u); if (u < D) { const k = u / D; return [.10, 0, far * (1 - 2 * k), k < .16 ? -.22 * (1 - k / .16) : k > .6 ? (k - .6) * 1.7 : 0, .10, .12]; } const k = (u - D) / (1 - D), e = k * k * (3 - 2 * k); return [.10 + .02 * Math.sin(Math.PI * k), .15 * Math.sin(Math.PI * Math.pow(k, .8)) * y, far * (2 * e - 1), .68 * (1 - e) * (1 - e) - .22 * e + .45 * Math.sin(Math.PI * k) * (1 - k), .10, .16]; };
-    const f = (u: number) => { const a = u * Math.PI * 2, c = Math.cos(a), s2 = Math.cos(a * 2 - .9), s = Math.sin(a); return S({ y: .655 + .016 * s2, x: .035 * s, z: -.02, hip: [.44 + .02 * s2, -.20 * c, .05 * s], back: [.30, .40 * c, -.05 * s], head: [.0, 0, 0], sl: [.1, .15], sr: [.1, .15], al: [.30, -.58 + .06 * s2, .42 - .20 * c, .4, .1], ar: [.30, -.58 + .06 * s2, .42 + .20 * c, .4, .1], ll: leg(u, 1), lr: leg(u + .5, 1) }); };
-    add('sneak', Array.from({ length: 25 }, (_, i) => [i / 24, f(i / 24)] as [number, Vec]), { loop: true, dur: .5, n: 40 }); C.sneak.stride = 2 * far / D; C.sneak.speed = C.sneak.stride / .5; }
   // the last moment before the ground: legs reach, arms go up
   add('reach', [[0, S({ y: .95, z: -.05, hip: [.14, 0, 0], back: [.12, 0, 0], head: [.30, 0, 0], sl: [.2, 0], sr: [.2, 0], al: [.74, .62, .10, .6], ar: [.74, .60, .14, .6], ll: [.14, .04, .16, .12, .1, .1], lr: [.13, .08, .02, .2, .1, .1] })], [1, S({ y: .93, z: -.05, hip: [.18, 0, 0], back: [.14, 0, 0], head: [.24, 0, 0], al: [.80, .30, .26, .6], ar: [.80, .28, .28, .6], ll: [.14, .0, .14, .08, .1, .1], lr: [.13, .02, .0, .16, .1, .1] })]], { n: 8 });
   // landing on the spot: deep, then up again with a small overshoot
@@ -46,21 +42,6 @@ export function build(b: Builder): Record<string, Clip> {
     [.40, S({ y: .42, z: -.10, hip: [.66, .08, 0], back: [.36, .06, .04], head: [-.10, 0, 0], al: [.60, -.30, -.40, .3], ar: [.10, -.84, .48, .3], ll: [.16, 0, .22, 0, .2, .3], lr: [.12, .02, -.32, 1.1, .05, .1] })],
     [.62, S({ y: .74, z: -.06, hip: [.36, .04, 0], back: [.18, 0, 0], head: [-.04, 0, 0], al: [.32, -.86, .02, .1], ar: [.26, -.84, .20, .1], ll: [.14, 0, .16, 0, .16, .15], lr: [.12, 0, -.18, .5, .1, .1] })],
     [.86, S({ y: .93, ll: [.11, 0, .08, 0, .14, .05], lr: [.11, 0, -.06, .05, .14, .05] })]], { dur: .86, n: 36 });
-  // braking out of the run: the left foot rams into the ground, he sits back, the other foot follows
-  C.brake = b.bake('brake', [
-    [0, S({ y: .88, z: -.04, hip: [.04, .12, 0], back: [.10, -.16, 0], head: [.02, 0, 0], al: [.34, -.50, -.30, .3], ar: [.24, -.36, .56, .2], ll: [.11, .02, .34, -.22, .05, .05], lr: [.10, .18, -.32, .8, .1, 0] })],
-    [.10, S({ y: .77, z: -.16, hip: [-.16, .20, 0], back: [.26, -.22, 0], head: [.04, 0, 0], al: [.62, -.36, .20, .4], ar: [.58, -.30, .44, .4], ll: [.12, 0, .34, -.06, .1, .1], lr: [.11, .02, -.28, .8, .15, .1] })],
-    [.22, S({ y: .80, z: -.08, hip: [.10, .14, 0], back: [.24, -.12, 0], head: [.04, 0, 0], al: [.48, -.66, .26, .3], ar: [.44, -.66, .28, .3], ll: [.12, 0, .22, 0, .12, .1], lr: [.11, .06, -.16, .55, .15, .1] })],
-    [.38, S({ y: .90, z: -.02, hip: [.08, .06, 0], back: [.08, -.04, 0], head: [0, 0, 0], al: [.25, -.91, -.02, .1], ar: [.25, -.91, .0, .1], ll: [.12, 0, .12, 0, .14, .05], lr: [.12, .03, -.04, .2, .14, .05] })],
-    [.54, S({ y: .933, ll: [.115, 0, .08, 0, .14, .05], lr: [.115, 0, -.03, 0, .14, .05] })]], { dur: .54, n: 24 });
-  // sprint to a stop: both feet slide ahead of him, the body hangs back
-  C.skid = b.bake('skid', [
-    [0, S({ y: .84, z: -.08, hip: [-.02, .10, 0], back: [.12, -.10, 0], head: [.04, 0, 0], al: [.40, -.42, -.36, .3], ar: [.34, -.24, .60, .3], ll: [.12, .02, .40, -.24, .05, .05], lr: [.11, .14, -.10, .4, .1, .05] })],
-    [.10, S({ y: .66, z: -.30, hip: [-.34, .38, 0], back: [.40, -.34, .04], head: [.10, -.05, 0], sl: [.15, 0], al: [.80, .12, -.06, .5], ar: [.70, -.10, .52, .5], ll: [.13, 0, .32, -.10, .25, .2], lr: [.14, 0, -.02, -.05, .5, .3] })],
-    [.30, S({ y: .64, z: -.30, hip: [-.34, .42, 0], back: [.44, -.38, .04], head: [.12, -.05, 0], sl: [.15, 0], al: [.84, .22, -.02, .5], ar: [.74, .06, .46, .5], ll: [.13, 0, .30, -.08, .25, .2], lr: [.14, 0, -.02, -.02, .5, .3] })],
-    [.46, S({ y: .78, z: -.08, hip: [.12, .24, 0], back: [.26, -.20, 0], head: [.06, 0, 0], al: [.52, -.62, .26, .3], ar: [.46, -.66, .32, .3], ll: [.13, 0, .20, 0, .18, .15], lr: [.13, 0, -.08, .10, .3, .2] })],
-    [.66, S({ y: .90, z: -.02, hip: [.06, .08, 0], back: [.06, -.06, 0], head: [-.02, 0, 0], al: [.24, -.92, -.05, .1], ar: [.24, -.92, -.03, .1], ll: [.12, 0, .11, 0, .14, .05], lr: [.12, .02, -.06, .1, .2, .1] })],
-    [.80, S({ y: .933, ll: [.115, 0, .08, 0, .14, .05], lr: [.115, 0, -.04, 0, .16, .05] })]], { dur: .80, n: 34 });
   // half turn over the left shoulder. The model turns by itself; at the start the old way lies ahead, in the middle at his right side
   C.turn = b.bake('turn', [
     [0, S({ y: .86, z: -.04, hip: [.10, .10, 0], back: [.10, .10, 0], head: [.05, .30, 0], al: [.40, -.55, -.30, .3], ar: [.34, -.40, .50, .2], ll: [.11, .06, -.22, .5, .1, .1], lr: [.16, .02, .36, -.12, .1, .1] })],

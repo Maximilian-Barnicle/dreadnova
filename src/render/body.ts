@@ -187,7 +187,7 @@ export class Body {
   /** On elbows and knees: the forearm that reaches ahead belongs to the knee that is pulled up on the other side. The hands are put on the ground later. */
   private crawl(v: number, ph: number, k: Vec, dt: number) {
     const a = ph * TAU, m = clamp(ease(this.crawlK, sm(.05, .5, v), .07, dt), 0, 1), s = Math.sin(a) * m, c = Math.cos(a) * m, b = Math.sin(this.wind) * .012, L = Math.max(0, -Math.sin(a + .5)) * m, R = Math.max(0, Math.sin(a + .5)) * m;
-    key({ y: .20 + .02 * (L + R) + b * .5, x: s * .035, z: -.06, hip: [1.47, s * .20, c * .20], back: [-.46 - b * 2, -s * .26, -c * .16], head: [.36, -s * .06, 0], sl: [.20, .30 + .12 * s], sr: [.20, .30 - .12 * s], al: [.20, .30 + .26 * s, .66 - .10 * s, .35], ar: [.20, .30 - .26 * s, .66 + .10 * s, .35], ll: [.17 + .20 * L, .01, -.90 + .36 * L, 1.45, .45, .35 + .5 * L], lr: [.17 + .20 * R, .01, -.90 + .36 * R, 1.45, .45, .35 + .5 * R] }).forEach((x, i) => { k[i] = x; });
+    key({ y: .20 + .02 * (L + R) + b * .5, x: s * .035, z: -.06, hip: [1.47, s * .20, c * .20], back: [-.46 - b * 2, -s * .26, -c * .16], head: [.36, -s * .06, 0], sl: [.20, .30 + .12 * s], sr: [.20, .30 - .12 * s], al: [.20, .30 + .26 * s, .66 - .10 * s, .35], ar: [.20, .30 - .26 * s, .66 + .10 * s, .35], ll: [.11 + .17 * L, .01, -.95 + .33 * L, 1.45, .30, .10 + .50 * L], lr: [.11 + .17 * R, .01, -.95 + .33 * R, 1.45, .30, .10 + .50 * R] }).forEach((x, i) => { k[i] = x; });
   } private crawlK = [0, 0];
   /** legs hang from the hands like a pendulum */
   private hang(dt: number, me: Player, o: Pose) {

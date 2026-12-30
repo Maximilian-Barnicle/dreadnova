@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Lamp } from './lamps';
 import * as TSL from 'three/tsl';
 import type { Player } from '../sim/player';
 import { waterAt } from '../sim/terrain';
@@ -6,7 +7,7 @@ const { Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, no
 const V = () => new THREE.Vector3(), N = 72, COLS = 9, FR = 26, FC = 9, AIR = .95;
 /** Nuvok as a board: liquid metal around a dark core with real machine parts. It skims over the water and leaves a wake. */
 export class Board {
-  root = new THREE.Group(); private hull = new THREE.Group(); private k = 0; private vk = 0; private form = uniform(0); private rush = uniform(0); private cutU = uniform(0); private wake: THREE.Mesh; private pos: THREE.BufferAttribute; private inf: THREE.BufferAttribute; private pts: { x: number; y: number; z: number; rx: number; rz: number; born: number; s: number; d: number; l: number; r: number }[] = []; private fans: { m: THREE.Mesh; a: THREE.BufferAttribute; i: THREE.BufferAttribute; s: number }[] = []; private clock = 0; private roll = 0; private nose = 0; private rings: THREE.Mesh[] = []; private light: THREE.PointLight;
+  root = new THREE.Group(); private hull = new THREE.Group(); private k = 0; private vk = 0; private form = uniform(0); private rush = uniform(0); private cutU = uniform(0); private wake: THREE.Mesh; private pos: THREE.BufferAttribute; private inf: THREE.BufferAttribute; private pts: { x: number; y: number; z: number; rx: number; rz: number; born: number; s: number; d: number; l: number; r: number }[] = []; private fans: { m: THREE.Mesh; a: THREE.BufferAttribute; i: THREE.BufferAttribute; s: number }[] = []; private clock = 0; private roll = 0; private nose = 0; private rings: THREE.Mesh[] = []; private light: Lamp;
   constructor(scene: THREE.Scene, rock: THREE.Texture, fine: boolean) {
     /* one even noise 0..1 out of the photographed stone */ const nz = (c: any) => smoothstep(.07, .27, texture(rock, c).g);
     const skin = this.skin(), core = this.core(), M = (c: number, m: number, r: number, e = 0) => { const x = new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r }); if (e) { x.emissive.set(c); x.emissiveIntensity = e; } return x; }, glow = M(0x58e6ff, 0, .5, 3.4), steel = M(0xaebbc6, 1, .3), amber = M(0xffa030, 0, .5, 2.6), brass = M(0xe0a040, 1, .3);
@@ -16,7 +17,7 @@ export class Board {
     for (const z of [-.40, .42]) { add(new THREE.CylinderGeometry(.150, .165, .018, 6).rotateY(Math.PI / 6), steel, 0, .062, z).scale.set(1, 1, .85); add(new THREE.TorusGeometry(.132, .007, 6, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6), glow, 0, .073, z).scale.set(1, 1, .85); }
     add(new THREE.BoxGeometry(.020, .010, .46), glow, 0, .066, .01); for (const s of [-1, 1]) { add(new THREE.BoxGeometry(.012, .010, .30), amber, s * .07, .064, -.78).rotation.y = s * .16;
       const r = add(new THREE.TorusGeometry(.085, .017, 8, 20), brass, s * .13, .02, 1.06); this.rings.push(r); add(new THREE.TorusGeometry(.060, .010, 8, 20), glow, s * .13, .02, 1.075); add(new THREE.ConeGeometry(.05, .30, 5).rotateX(Math.PI).scale(.35, 1, 1.5), skin, s * .17, -.16, .82); }
-    this.light = new THREE.PointLight(new THREE.Color(.25, .75, 1), 0, 6, 1.6); this.light.position.set(0, -.12, .5); this.hull.add(this.light); this.root.add(this.hull); this.root.visible = false; scene.add(this.root);
+    this.light = new Lamp(new THREE.Color(.25, .75, 1), 6, 1.6, this.hull); this.light.position.set(0, -.12, .5); this.root.add(this.hull); this.root.visible = false; scene.add(this.root);
     // the wake: a strip that lies on the water and widens with age
     const g = new THREE.BufferGeometry(), I: number[] = [], U: number[] = []; for (let i = 0; i < N; i++) for (let j = 0; j < COLS; j++) { U.push(j / (COLS - 1) * 2 - 1, i / (N - 1)); if (i < N - 1 && j < COLS - 1) { const o = i * COLS + j; I.push(o, o + 1, o + COLS, o + 1, o + COLS + 1, o + COLS); } }
     g.setAttribute('position', this.pos = new THREE.BufferAttribute(new Float32Array(N * COLS * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('info', this.inf = new THREE.BufferAttribute(new Float32Array(N * COLS * 2), 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);

@@ -76,13 +76,14 @@ export class Stalker extends Foe {
 
 /** decides when, where and how many */
 export class Pack {
-  foes: Foe[] = []; next = 25; on = true; private turn = 0;
+  foes: Foe[] = []; next = 25; /** wild ones appear by themselves; off until they are tested */ on = false; private turn = 0;
   constructor(public w: World, public me: Player) {}
   /** a camp is every place where one comes back to life */
   static free(x: number, z: number) { for (const [a, b] of checkpoints) if (L2(x - a, z - b) < 38) return false; return Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) > YARD + 25 && L2(x - TEMPLE.x, z - TEMPLE.z) > 95; }
   private spot(): V3 | null { const m = this.me; for (let i = 0; i < 14; i++) { const a = R() * 6.283, r = 40 + R() * 26, x = m.p.x + Math.cos(a) * r, z = m.p.z + Math.sin(a) * r, y = surface(x, z); if (y < waterAt(x, z) + 1 || steep(x, z) > .5 || Math.abs(y - m.p.y) > 22 || !Pack.free(x, z)) continue; /* never pops up in plain sight */ const e = v3(m.p.x, m.p.y + 1.6, m.p.z), d = v3(x - e.x, y + 1.4 - e.y, z - e.z), l = Math.hypot(d.x, d.y, d.z), h = this.w.ray(e, v3(d.x / l, d.y / l, d.z / l), l, G_WORLD), front = (-Math.sin(m.yaw) * d.x - Math.cos(m.yaw) * d.z) / l; if (!h && front > .1 && l < 60) continue; return v3(x, y, z); } return null; }
   add(kind: FoeKind, x: number, y: number, z: number, rank = 1) { void kind; const f = new Stalker(this.w, this.me, x, y, z, rank); this.foes.push(f); this.w.foes = this.foes; return f; }
   clear() { for (const f of this.foes) f.drop(); this.foes = []; this.w.foes = this.foes; }
+  /** the closest one that has seen him */ get near(): V3 | null { let b: Foe | null = null; for (const f of this.foes) if (f.seen && !f.dead && f.far < 45 && (!b || f.far < b.far)) b = f; return b ? v3(b.p.x, b.p.y + .4, b.p.z) : null; }
   get fight() { return this.foes.some(f => f.seen && !f.dead && f.far < 45); }
   step(quiet: boolean, rank = 1) {
     const m = this.me; if (!this.foes.length && this.on && !quiet && m.suit && !m.dead && m.state !== 'swim') { if (L2(m.v.x, m.v.z) > 2 || this.next > 8) this.next -= DT; if (this.next <= 0) { const s = this.spot(); if (s) { const n = R() < .55 ? 1 : R() < .75 ? 2 : 3; for (let i = 0; i < n; i++) { const x = s.x + (i ? (R() - .5) * 9 : 0), z = s.z + (i ? (R() - .5) * 9 : 0); this.add('stalker', x, surface(x, z), z, rank); } this.next = 55 + R() * 75; } else this.next = 3; } }

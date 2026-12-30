@@ -90,7 +90,7 @@ export class Body {
     switch (st) {
       case 'board': return go('board', .10); case 'glide': return go('glide', .12); case 'slide': return go('slide', .06); case 'roll': return go('roll', .045); case 'dive': return go('dive', .07); case 'belly': return go('belly', .06); case 'wall': return go('wall', .06); case 'ledge': return go('hang', .055); case 'climb': return go(me.lastMove === 'vault' ? 'mantle' : 'climb', .045); case 'swim': return go('swim', .15);
       case 'air': {
-        if (this.thrown > 0) return go('thrown', .05); if (me.dashT > 0 || n === 'dash' && me.dashT > -.05) return go('dash', .04); if (me.spinRate) return go(me.jumpKind === 'sideflip' ? 'side' : 'tuck', .06); const j = me.jumpKind;
+        if (this.thrown > 0) return go('thrown', .05); if (this.up > 0 && this.high < .8) return go('rise', .02); if (me.dashT > 0 || n === 'dash' && me.dashT > -.05) return go('dash', .04); if (me.spinRate) return go(me.jumpKind === 'sideflip' ? 'side' : 'tuck', .06); const j = me.jumpKind;
         return go(j === 'jump' ? me.lead ? 'jumpRun' : 'jumpUp' : j === 'double' ? 'jumpTwo' : j === 'long' ? 'leap' : j === 'walljump' ? 'wallJump' : j === 'fall' || j === 'dash' || j === 'glide' || j === 'geyser' ? 'fall' : 'jumpUp', n === 'tuck' || n === 'side' ? .09 : j === 'fall' ? .11 : .05);
       }
       default: {

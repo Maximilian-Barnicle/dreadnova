@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Lamp } from './lamps';
 import * as TSL from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Colossus, PARTS } from '../sim/boss';
@@ -39,7 +40,7 @@ const dye = (g: THREE.BufferGeometry, r: number, gr: number, b: number, a = 0) =
 
 export class SwarmView {
   private fish: THREE.InstancedMesh; private missiles: THREE.InstancedMesh; private orbs: THREE.InstancedMesh; private tails: THREE.InstancedMesh; private floors: THREE.InstancedMesh; private four: THREE.Mesh | null = null; private saws: THREE.InstancedMesh; private scraps: THREE.InstancedMesh[] = []; private trails: Ribbons; private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private S = V(); private P = V(); private D = V(); private C = new THREE.Color(); private F = new THREE.Vector3(0, 0, 1);
-  private ghosts: THREE.InstancedMesh | null = null; private gOn = uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0))) as any; private suns: THREE.InstancedMesh; private sun: THREE.Mesh; private sunK = uniform(0); private rays: THREE.InstancedMesh; private rayK = uniform(0); private safe: THREE.Mesh; private safeK = uniform(0); private wave: THREE.Mesh; private waveK = uniform(2); private light: THREE.PointLight; /** seconds since the blast */ since = 9; private last = V(); private died = 0;
+  private ghosts: THREE.InstancedMesh | null = null; private gOn = uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0))) as any; private suns: THREE.InstancedMesh; private sun: THREE.Mesh; private sunK = uniform(0); private rays: THREE.InstancedMesh; private rayK = uniform(0); private safe: THREE.Mesh; private safeK = uniform(0); private wave: THREE.Mesh; private waveK = uniform(2); private light: Lamp; /** seconds since the blast */ since = 9; private last = V(); private died = 0;
   constructor(scene: THREE.Scene, t: Tex) {
     const lit = (rough = .42, metal = .75) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: metal }), c = varying(attribute('paint', 'vec4'), 'vPaint') as any; m.colorNode = c.rgb; m.emissiveNode = (TSL as any).instanceColor ? c.rgb.mul(0) : c.rgb.mul(0); return { m, c }; };
     { // a small guided missile: body, ring, nose and four fins; the tail glows in the colour of its mind
@@ -69,7 +70,7 @@ export class SwarmView {
     // where Number Four stands, the ground is calm and blue
     this.safe = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 13, 40, 1, true).translate(0, 6.5, 0), glow(() => { const h = uv().y, n = texture(t.rock_c, vec2(uv().x.mul(6), h.mul(.8).sub(time.mul(.22)))).g; return vec4(vec3(.35, 2.1, 5).mul(pow(float(1).sub(h), 2.2)).mul(n.mul(2.2).add(.35)).add(vec3(1.2, 4, 7).mul(smoothstep(.035, 0, h))).mul(this.safeK).mul(pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 1.6).mul(1.25).add(.045)), 1); })); this.safe.renderOrder = 6; this.safe.visible = false; this.safe.frustumCulled = false; scene.add(this.safe);
     this.wave = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), glow(() => { const n = mx_noise_float(positionGeometry.mul(5).add(time)).mul(.5).add(.7), k = max(float(1).sub(this.waveK), 0); return vec4(mix(vec3(9, 2.2, .4), vec3(12, 10, 7), pow(k, 2)).mul(pow(float(1).sub(face()), 1.5).add(k.mul(.35))).mul(n).mul(k), 1); })); this.wave.visible = false; this.wave.renderOrder = 7; this.wave.frustumCulled = false; scene.add(this.wave);
-    this.light = new THREE.PointLight(new THREE.Color(1, .42, .14), 0, 120, 1.2); scene.add(this.light); void step; void fract; void normalLocal; void normalize;
+    this.light = new Lamp(new THREE.Color(1, .42, .14), 120, 1.2); void step; void fract; void normalLocal; void normalize;
   }
   /** makes the light figures of Colossus One to Eight from the model of Number Nine as he stands now, with few triangles */
   async bake(scene: THREE.Scene, root: THREE.Object3D, b: Colossus) {

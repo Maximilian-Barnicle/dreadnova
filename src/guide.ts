@@ -86,7 +86,7 @@ export class Guide {
     if (tip) { this.light(d === 'touch' ? S.press : []); return; } const g = document.createElement('div'); g.className = 'way'; const part = this.steps.filter(x => !!x.human === !!S.human), at = part.indexOf(whole); part.forEach((_, i) => { const u = document.createElement('u'); u.className = i < at ? 'got' : i === at ? 'now' : ''; g.append(u); }); e.append(g); this.light(d === 'touch' ? S.press : []);
   }
   /** the name of a button on this device */
-  private cap(x: Press, d: Device): string[] {
+  cap(x: Press, d: Device): string[] {
     if (x.a === 'charge') return d === 'touch' ? ['↑'] : d === 'pad' ? ['LB'] : [t('k_wheel')]; if (x.a === 'blast' && d !== 'keys') return [d === 'touch' ? t('b_fire') + ' ↓' : 'LB + A']; if (d === 'touch') return x.a === 'look' || x.a === 'walk' || x.a === 'run' ? [] : [t(({ jump: 'b_jump', crouch: 'b_crouch', kick: 'b_kick', view: 'b_view', fire: 'b_fire', guard: 'b_guard', roll: 'b_crouch' } as Partial<Record<Action, Key>>)[x.a] ?? 'jump') + (x.a === 'roll' ? ' ↑' : '')];
     if (d === 'pad') return [({ look: 'R', walk: 'L', run: 'L3', jump: 'A', crouch: 'B', kick: 'X', view: 'R3', fire: 'RT', guard: this.c.me.fp ? 'LB + LT' : 'LT', roll: 'RB' } as Record<string, string>)[x.a] ?? x.a];
     const n = (a: Action) => settings.keys[a].replace(/^Key|^Digit/, '').replace('ShiftLeft', '⇧').replace('Space', langSpace()).replace(/^Mouse(\d)/, (_, k) => k === '0' ? '🖱' : 'M' + (+k + 1)); if (x.a === 'look') return ['🖱']; const w = (['forward', 'left', 'backward', 'right'] as const).map(n); return x.a === 'walk' ? [w[0]] : x.a === 'run' ? [n('sprint'), w[0]] : [n(x.a)];

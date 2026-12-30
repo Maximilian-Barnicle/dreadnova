@@ -35,14 +35,16 @@ export class Chase {
     const s = this.small, d = Math.max(dt, 1e-4); if (!(Math.hypot(pos.x - this.last.x, pos.z - this.last.z) < 4)) this.snap(v3(pos.x, pos.y + 1.05 + eyeH * .28, pos.z));
     // he runs ahead, the camera takes over his speed and closes up again
     { const vx = (pos.x - this.last.x) / d, vz = (pos.z - this.last.z) / d, k = 1 - Math.exp(-dt / CAM.lag), h = Math.exp(-dt / CAM.back); this.lx = (this.lx + (vx - this.vx) * dt) * h; this.lz = (this.lz + (vz - this.vz) * dt) * h; const side = (this.vx * (vz - this.vz) - this.vz * (vx - this.vx)) / Math.max(4, Math.hypot(this.vx, this.vz)); this.vx += (vx - this.vx) * k; this.vz += (vz - this.vz) * k; this.roll += (Math.max(-1, Math.min(1, side / 7)) * (settings.calm ? 0 : .020) * settings.shake - this.roll) * Math.min(1, 5 * dt); this.last = { ...pos }; }
-    const L = Math.hypot(this.lx, this.lz), q = L > 1e-4 ? CAM.far * Math.tanh(L / CAM.far) / L : 0, ax = pos.x - this.lx * q, az = pos.z - this.lz * q; this.away = L * q;
+    const L = Math.hypot(this.lx, this.lz), q = L > 1e-4 ? CAM.far * Math.tanh(L / CAM.far) / L : 0, W = this.world; let ax = pos.x - this.lx * q, az = pos.z - this.lz * q; this.away = L * q;
+    // when a wall stops him the camera must not fly on into it
+    if (this.away > .02) { const l = this.away, X = (ax - pos.x) / l, Z = (az - pos.z) / l, m = W.ball(v3(pos.x, pos.y + 1.05 + eyeH * .28, pos.z), v3(X, 0, Z), l, .22, this.mask, me.body); if (m < l) { ax = pos.x + X * m; az = pos.z + Z * m; } }
     // in height it stays behind on the way up, so jumps look high, and comes along on the way down
     const hy = pos.y + 1.05 + eyeH * .28, ky = me.grounded || me.state === 'swim' || me.state === 'board' && !me.aloft ? 9 : hy < this.at.y ? me.kick === 'stomp' ? 16 : 7 : 3.2; this.at.x = ax; this.at.z = az; this.at.y += (hy - this.at.y) * Math.min(1, ky * dt); this.at.y = Math.max(hy - 1.6, Math.min(hy + 1.2 - .3 * s, this.at.y));
     const v = me.speed, D = (CAM.base - CAM.phone * s) * settings.away + big * 3.4 + wide * 3.6 + Math.min(.32, v * .03) + Math.min(1.5, Math.max(0, v - 11.5) * .09) + Math.max(0, pitch) * -1.2, S = (CAM.side - .07 * s) * (1 - .25 * ease(8.5, 11, v) * (1 - big));
-    const rx = Math.cos(yaw), rz = -Math.sin(yaw), high = this.at.y + big * .95 + wide * .9, bk = v3(-fwd.x, -fwd.y, -fwd.z), chest = v3(pos.x, this.at.y, pos.z), W = this.world;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw), high = this.at.y + big * .95 + wide * .9, bk = v3(-fwd.x, -fwd.y, -fwd.z), chest = v3(pos.x, this.at.y, pos.z);
     const free = (q: number) => {
       const o = v3(ax + rx * q, high, az + rz * q), side = W.ball(chest, v3(rx * Math.sign(q), 0, rz * Math.sign(q)), Math.abs(q), .22, this.mask, me.body); if (side < Math.abs(q) - .05) return Math.max(.6, side * 1.2);
-      const a = W.ball(o, bk, D, .3, this.mask, me.body), t = v3(o.x + bk.x * a - chest.x, o.y + bk.y * a - chest.y, o.z + bk.z * a - chest.z), l = Math.hypot(t.x, t.y, t.z) || 1, b = W.ball(chest, v3(t.x / l, t.y / l, t.z / l), l, .12, this.mask, me.body); return b < l - .4 ? a * b / l : a;
+      let a = W.ball(o, bk, D, .3, this.mask, me.body); if (a < .3) a = W.ball(o, bk, D, .14, this.mask, me.body); /* close to a wall a smaller ball finds the way out */ const t = v3(o.x + bk.x * a - chest.x, o.y + bk.y * a - chest.y, o.z + bk.z * a - chest.z), l = Math.hypot(t.x, t.y, t.z) || 1, b = W.ball(chest, v3(t.x / l, t.y / l, t.z / l), l, .12, this.mask, me.body); return b < l - .4 ? a * b / l : a;
     };
     // a pillar in the way: the camera changes to the other shoulder before it gives up distance
     let want = free(S * this.side); this.swap -= dt; if (want < D * .8 && this.swap < 0) { const o = free(-S * this.side); if (o > want + .8) { this.side = -this.side; this.swap = .7; want = o; } } else if (this.side < 0 && this.swap < -1.5 && free(S) > D - .1) { this.side = 1; this.swap = .7; want = D; }

@@ -157,10 +157,10 @@ def ibeam(M,l,w=.5,h=.7,t=.06,uvs=.3,bend=0):   # along x
 # cover for the player: the seven columns of the fight, now factory columns
 for i in range(7):
     a=i/7*6.283+.5; r=21+(i%3)*3; h=[6.5,4.2,7.5,5,3.6,7,4.6][i]; x,z=math.cos(a)*r,math.sin(a)*r
-    slab(T_((x,-z,(h-.6)/2))@Rz(a),3.0,2.4,h+.6,.05,.9,i+1,.3,9); B.append([round(x,3),-1,round(z,3),3.0,h+.75,2.4,round(-a,3)])
+    slab(T_((x,-z,(h-.6)/2))@Rz(a),3.0,2.4,h+.6,.05,.9,i+1,.3,9); B.append([round(x,3),-1,round(z,3),3.0,h+.75,2.4,round(a,3)])
     slab(T_((x,-z,.12))@Rz(a),3.7,3.1,.5,.05,0,i+20,.3)
     if i%2:
-        x+=math.cos(a+1.4)*3.6; z+=math.sin(a+1.4)*3.6; slab(T_((x,-z,.7))@Rz(a-.3)@Ry(.05),2.6,2.2,2.5,.06,.35,i+40,.3,4); B.append([round(x,3),-1,round(z,3),2.6,2.8,2.2,round(-a+.3,3)])
+        x+=math.cos(a+1.4)*3.6; z+=math.sin(a+1.4)*3.6; slab(T_((x,-z,.7))@Rz(a-.3)@Ry(.05),2.6,2.2,2.5,.06,.35,i+40,.3,4); B.append([round(x,3),-1,round(z,3),2.6,2.8,2.2,round(a-.3,3)])
 # heaps of rubble: the ground rises there, slabs, bricks and beams lie on top
 for x,y,r,h in((-40,-39,9,3.2),(21,-41,8,2.6),(41,-20,6,1.5),(41,8,10,2.8),(40,40,9,2.4),(-22,42,8,2.0),(26,42,6,1.4),(-42,32,7,1.8),(-42,-14,6,1.3),(-3,-42,5,1.0),(7,45,5,.7),(-44,12,5,.7)):
     MOUND.append([x,-y,r,h]); top=lambda px,py:h*math.exp(-(((px-x)**2+(py-y)**2)/(r*.52)**2))

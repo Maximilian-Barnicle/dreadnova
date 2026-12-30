@@ -3,6 +3,8 @@
 Dreadnova is built by two helpers at the same time. This file tells the second one (Duet) what to do next.
 The **main builder** owns this file: it reviews every pull request, merges it, ticks the job off and adds new ones.
 
+> ⚠️ **Make a fresh copy first (`git clone`).** The history of this repository was rewritten on 2026-12-30. The files are the same, but every commit has a new number. Never push a branch that was started from an older copy: if you have unfinished work there, move it over as a patch (`git diff > work.patch`, then `git apply work.patch` in the fresh copy).
+
 🔄 in progress · ⬜ open · ✅ done and merged
 
 | # | Job | Branch | Status |
@@ -21,7 +23,7 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | 11 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
 | 12 | Longer fight music | `longer-fight-music` | ⬜ |
 
-**The main builder is working on:** the opening that teaches every move (`src/guide.ts`, `src/render/story.ts`), sounds for the scenes of the guardians, then wild enemies. The hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, `camera.ts`) stays with the main builder too.
+**The main builder is working on:** mountains and their far view (`src/sim/terrain.ts`, `src/render/ground.ts`, `src/render/sky.ts`, `tools/mountains.py`), sounds for the scenes of the guardians, then wild enemies. The hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, `camera.ts`) stays with the main builder too.
 
 ## How it works
 

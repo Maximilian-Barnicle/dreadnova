@@ -1,4 +1,5 @@
 import yard from './yard.json';
+import { city, inCity } from './city';
 import { YARD, ARENA, FALL, RIVER, height, base, steep, landAt, waterAt, MIRROR, chute, noise, smooth, X0, Z0, SEA } from './terrain';
 
 export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; r: number; kind: 'stone' | 'wood' | 'hull' | 'temple' }
@@ -10,7 +11,7 @@ export const BASE = 2.1;
 export { ARENA } from './terrain';
 /** respawn happens at the nearest one that was reached; nothing is lost */
 /** x, z and, where one stands on a stone instead of the ground, its height */
-export const checkpoints: [number, number, number?][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [START.x + 3, START.z - 4], [-396, -262], [-402, -88], [-168, -50], [-62, -20], [92, -18], [180, 22], [270, 28], [352, 12], [397, -20], [455, -98], [40, -560], [-60, -700], [210, -903], [-32, -508], [-73.2, -399.2, MIRROR + 1.6]];
+export const checkpoints: [number, number, number?][] = [[3, 40], [-9, 10], [27, -2], [1, -28.5], [START.x + 3, START.z - 4], [-396, -262], [-402, -88], [-168, -50], [-62, -20], [92, -18], [180, 22], [270, 28], [352, 12], [397, -20], [455, -98], [40, -560], [-60, -700], [210, -903], [-32, -508], [-73.2, -399.2, MIRROR + 1.6], [-394.6, 524.2], [-1067.2, 1116.1, SEA + 12.55], [-1262.4, 1287.9, SEA + 12.55], [-1399.1, 1408.1, SEA + 12.55]];
 const blocks: Block[] = [];
 /** x, z of the centre, bottom above the meadow, width (x), height, depth (z) */
 const B = (x: number, z: number, bottom: number, w: number, h: number, d: number, r = 0, kind: Block['kind'] = 'stone') => blocks.push({ x, z, y: BASE + bottom + h / 2, w, h, d, r, kind });
@@ -71,6 +72,7 @@ const patches = new Map<number, Patch>();
 /** paths stay free: from the start along the shore to the buddy, the ruins and the arena */
 const PATH: [number, number][] = [[-458, -352], [-420, -270], [-376, -210], [-300, -150], [-235, -100], [-129, -48], [-60, -20], [8, 10], [92, -18], [180, 22], [270, 28], [352, 12], [430, -30]];
 function free(x: number, z: number, r: number) {
+  if (x < -380 && x > -520 && z > 510 && z < 620 && Math.abs((x + 394.6) * .66 + (z - 524.2) * .75) < 7 + r) return false;
   if (Math.hypot(x - 8, z + 2) < 38 + r || Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) < YARD + 4 + r || Math.hypot(x - ARENA.x - 40, z - ARENA.z - 58) < 22 + r || Math.hypot(x - BUDDY.x, z - BUDDY.z) < 12 + r || Math.hypot(x - START.x, z - START.z) < 9 + r || chute(x, z).d < 12 + r) return false;
   if (x > -520 && x < 480 && z > -400 && z < 80) for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], dx = PATH[i + 1][0] - ax, dz = PATH[i + 1][1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 3.5 + r) return false; }
   if (Math.abs(x - FALL.x) < 90 && z < FALL.z + 60 && z > FALL.z - 40) return r < 1 && Math.abs(x - FALL.x) > 16; if (x < 0 && z < FALL.z && z > -1100 && x > -500) for (const [a, b] of RIVER) if (Math.hypot(x - a, z - b) < 34) return false; return true;
@@ -89,5 +91,8 @@ export function patch(i: number, j: number): Patch {
       else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 60) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
     }
   }
+  // gardens that grew on the flat roofs of the drowned city
+  if (inCity(cx, cz, 60)) for (const h of city().houses) { const f = h.roof; if (!f || f.green < .25 || f.x < x0 || f.x >= x0 + PATCH || f.z < z0 || f.z >= z0 + PATCH) continue; const n = 1 + Math.floor(f.green * 3.2); for (let i = 0; i < n; i++) { const u = (R() - .5) * (f.w - 5), v = (R() - .5) * (f.d - 5), a = 2 * Math.atan2(f.q.y, f.q.w); p.trees.push({ x: f.x + u * Math.cos(a) + v * Math.sin(a), z: f.z - u * Math.sin(a) + v * Math.cos(a), y: f.y - .35, s: .5 + R() * .45, r: R() * 6.28, k: R() < .4 ? 3 : R() < .5 ? 1 : 2 }); }
+    for (let i = 0; i < 5 + f.green * 9; i++) { const e = R() < .5, u = e ? (R() - .5) * f.w : Math.sign(R() - .5) * (f.w / 2 - .3), v = e ? Math.sign(R() - .5) * (f.d / 2 - .3) : (R() - .5) * f.d, a = 2 * Math.atan2(f.q.y, f.q.w); p.trees.push({ x: f.x + u * Math.cos(a) + v * Math.sin(a), z: f.z - u * Math.sin(a) + v * Math.cos(a), y: f.y - .55, s: .16 + R() * .16, r: R() * 6.28, k: 2 }); } }
   patches.set(k, p); return p;
 }

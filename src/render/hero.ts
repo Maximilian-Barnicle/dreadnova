@@ -1,25 +1,21 @@
 import * as THREE from 'three/webgpu';
 import type { Player } from '../sim/player';
-import { wrap } from '../sim/player';
 import type { Guns } from '../sim/guns';
-import { MOVE } from '../config';
+import { Body, View } from './body'; import { N, NAMES, ease, spring } from './motion';
 import { Wings } from './wings';
 import { suitParts, stir, helmet, worn } from './suit';
 
-const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
-interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; fingers: { b: THREE.Bone; q: THREE.Quaternion }[] }
-const CLIPS: Record<string, [string, boolean]> = { idle: ['Idle_Loop', true], walk: ['Walk_Loop', true], jog: ['Jog_Fwd_Loop', true], sprint: ['Sprint_Loop', true], crouch: ['Crouch_Idle_Loop', true], sneak: ['Crouch_Fwd_Loop', true], jump: ['Jump_Start', false], fall: ['Jump_Loop', true], land: ['Jump_Land', false], roll: ['Roll', false], slide: ['Slide_Loop', true], tuck: ['NinjaJump_Idle_Loop', true], climb: ['ClimbUp_1m', false], swim: ['Swim_Fwd_Loop', true], float: ['Swim_Idle_Loop', true], hang: ['Pistol_Aim_Up', true], down: ['Hit_Knockback', false] };
-
+const HOT = new THREE.Color(.35, 1.5, 2.6), V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp;
+interface Arm { s: 1 | -1; up: THREE.Bone; lo: THREE.Bone; hand: THREE.Bone; a: number; b: number; gun: THREE.Object3D; off: THREE.Quaternion; grip: THREE.Vector3; tip: THREE.Object3D; w: number; e: number[]; dir: THREE.Vector3; size: number; off0?: boolean; fingers: { b: THREE.Bone; grip: THREE.Quaternion; calm: THREE.Quaternion; fist: THREE.Quaternion; wide: THREE.Quaternion }[] }
 export class Hero {
-  root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; private mix: THREE.AnimationMixer; private act: Record<string, THREE.AnimationAction> = {}; private cur = ''; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
-  private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private lean = 0; private lift = 0; private pitch = 0; private landT = 0; private bob = 0; private bend = 0; private twist = 0; muzzles = [V(), V()]; private kickV = 0; private helm: THREE.Mesh[] = []; private hair: THREE.Mesh[] = []; private cq = Qn();
+  root = new THREE.Group(); private pivot = new THREE.Group(); model: THREE.Object3D; /** poses, transitions, feet and hands */ body: Body; private skel: THREE.Bone[] = []; arms: Arm[] = []; private bones: Record<string, THREE.Bone> = {};
+  private tail: { p: THREE.Vector3[]; o: THREE.Vector3[]; mesh: THREE.Mesh; side: number }[] = []; private yaw = 0; private bob = 0; private armed = 0; private grow = 0; private growV = 0; private guns: THREE.MeshStandardMaterial[] = []; /** something the head turns to, and whether a fight is on */ focus: { x: number; y: number; z: number } | null = null; alert = false; muzzles = [V(), V()]; private kickV = 0; private helm: THREE.Mesh[] = []; private hair: THREE.Mesh[] = []; private cq = Qn();
   wings!: Wings;
-  constructor(scene: THREE.Scene, gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, gun: THREE.Group) {
+  constructor(scene: THREE.Scene, gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, gun: THREE.Group, /** recordings of real people, if they could be loaded */ moves: any = null) {
     this.model = gltf.scene; this.model.rotation.y = Math.PI; this.pivot.add(this.model); this.root.add(this.pivot); scene.add(this.root);
     this.model.traverse(o => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o as THREE.Bone; const m = o as THREE.SkinnedMesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } });
     const parts = suitParts(); this.model.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const n = (m.material as THREE.Material).name; if (parts[n]) { m.material = parts[n]; if (/^(helm|visor)/.test(n)) this.helm.push(m); } else if (n.startsWith('MI_Hair')) this.hair.push(m); });
-    this.mix = new THREE.AnimationMixer(this.model);
-    for (const [k, [n, loop]] of Object.entries(CLIPS)) { const c = gltf.animations.find(a => a.name === n)!.clone(); c.tracks = c.tracks.filter(t => !t.name.endsWith('.scale')); const a = this.act[k] = this.mix.clipAction(c); if (!loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
+    this.body = new Body(this.model, gltf.animations, moves); this.skel = NAMES.slice(0, N).map(n => this.bones[n]);
     this.root.updateMatrixWorld(true);
     // how a pistol sits in each hand, measured in the bind pose
     const grab = gltf.animations.find(a => a.name === 'Pistol_Aim_Neutral')!;
@@ -28,59 +24,46 @@ export class Hero {
       const M = new THREE.Matrix4().makeBasis(fr.clone().cross(f.clone().negate()).normalize(), fr, f.clone().negate()), G = Qn().setFromRotationMatrix(M), H = hand.getWorldQuaternion(Qn()), off = H.clone().invert().multiply(G), hs = hand.getWorldScale(V()).x;
       const gp = ph.clone().addScaledVector(f, .088).addScaledVector(V().set(0, -1, 0), .022).addScaledVector(fr, -.012), grip = gp.sub(ph).applyQuaternion(H.clone().invert());
       const g = gun.clone(true); g.traverse(o => { (o as THREE.Mesh).castShadow = true; o.frustumCulled = false; }); const holder = new THREE.Group(); holder.quaternion.copy(off); holder.position.copy(grip).divideScalar(hs); holder.scale.setScalar(1 / hs); g.position.set(0, .012, 0); holder.add(g); const tip = new THREE.Object3D(); tip.position.set(0, .078, -.30); holder.add(tip); hand.add(holder);
-      const fingers: Arm['fingers'] = []; for (const t of grab.tracks) { const [bn, prop] = t.name.split('.'); if (prop === 'quaternion' && /^(index|middle|ring|pinky|thumb)/.test(bn) && bn.endsWith('_r')) { const q = Qn().fromArray(Array.from(t.values).slice(0, 4)); if (s > 0) { q.y *= -1; q.z *= -1; } fingers.push({ b: this.bones[bn.slice(0, -1) + n], q }); } }   // the clip only closes the right hand well, so the left one mirrors it
-      this.arms.push({ s, up, lo, hand, a: pu.distanceTo(pl), b: pl.distanceTo(ph), gun: holder, off, grip, tip, w: 0, fingers });
+      const fingers: Arm['fingers'] = [], of = (clip: string, bone: string, mirror: boolean) => { const t = gltf.animations.find(a => a.name === clip)!.tracks.find(t => t.name === bone + '.quaternion'), q = Qn(); if (t) q.fromArray(Array.from(t.values).slice(0, 4)); else q.copy(this.bones[bone].quaternion); if (mirror) { q.y *= -1; q.z *= -1; } return q; };
+      for (const b of Object.values(this.bones)) if (/^(index|middle|ring|pinky|thumb)_0[123]/.test(b.name) && b.name.endsWith('_' + n)) { const r = b.name.slice(0, -1) + 'r', flat = b.quaternion.clone(), grip = of(grab.name, r, s > 0), thumb = b.name.startsWith('thumb'), first = b.name.includes('_01'); /* the clip only closes the right hand well, so the left one mirrors it */
+        const wide = flat.clone(); if (first && !thumb) wide.multiply(Qn().setFromAxisAngle(V().set(0, 0, 1), ({ index: 1, middle: .25, ring: -.45, pinky: -1.1 } as Record<string, number>)[b.name.split('_')[0]] * .20 * s)); fingers.push({ b, grip, calm: flat.clone().slerp(grip, thumb ? .35 : first ? .30 : .38), fist: thumb ? grip.clone() : flat.clone().slerp(grip, 1.12), wide: wide.slerp(grip, .06) }); }
+      this.arms.push({ s, up, lo, hand, a: pu.distanceTo(pl), b: pl.distanceTo(ph), gun: holder, off, grip, tip, w: 0, e: [0, 0], dir: V(), size: 1 / hs, fingers });
     }
     let cloth: THREE.Material | null = null; this.model.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'scarf') cloth = m; });
     for (const side of [0, 1]) { const n = 9, g = new THREE.BufferGeometry(), I: number[] = []; for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const o = i * 5 + k; I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 15), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 15), 3)); g.setIndex(I); const mt = (cloth! as THREE.MeshStandardMaterial).clone(); mt.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mt); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh); this.tail.push({ p: Array.from({ length: n }, () => V()), o: Array.from({ length: n }, () => V()), mesh, side }); }
-    this.wings = new Wings(scene, this.pivot); this.play('idle', 0);
+    this.wings = new Wings(scene, this.pivot); gun.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.isMeshStandardMaterial && !this.guns.includes(m)) { m.userData.glow = [m.emissive.clone(), m.emissiveIntensity]; this.guns.push(m); } });
   }
-  private side = 0;
-  private play(k: string, fade = .14, speed = 1) { const a = this.act[k]; a.timeScale = speed; if (k === this.cur) return; const old = this.act[this.cur]; a.reset(); a.timeScale = speed; a.play(); if (old) { old.fadeOut(fade); a.fadeIn(fade); } this.cur = k; }
-  onLand(v: number) { if (v > 9) this.landT = .22; }
-  private pick(me: Player, dt: number) {
-    const s = me.speed, st = me.state; this.landT -= dt;
-    if (st === 'board') { this.play('crouch', .14); return; } if (st === 'glide') { this.play('swim', .22, 0); this.act.swim.time = .27; return; } if (st === 'slide') return this.play('slide', .1); if (st === 'roll') { this.play('roll', .06, 1.9); return; } if (st === 'dive') { this.play('swim', .10, .0); this.act.swim.time = .27; return; }
-    if (st === 'belly') { this.play('swim', .1, 0); return; } if (st === 'climb') return this.play('climb', .08, 1.5); if (st === 'ledge') return this.play('fall', .1, .25); if (st === 'wall') return this.play('tuck', .1, .3); if (st === 'swim') return s > 1 || me.under && Math.abs(me.v.y) > 1.4 ? this.play('swim', .25, me.dashT > 0 ? .2 : .55 + Math.hypot(s, me.v.y) / 7.5) : this.play('float', .3);
-    if (st === 'air') { if (me.spinRate) return this.play('tuck', .07); if (me.jumpKind === 'long') { this.play('jump', .1, 0); this.act.jump.time = .62; return; } if (me.v.y > 1 && !me.fp) { this.play('jump', .08, 0); this.act.jump.time = .5; return; } return this.play('fall', .2); }
-    if (me.stun > 0 || this.landT > 0 && s < 2) return this.play('land', .06, 1.6);
-    if (me.stance === 'prone') return this.play('swim', .22, Math.min(1, s * .75));
-    if (me.stance === 'crouch') return s > .4 ? this.play('sneak', .16, clamp(s / 2.1, .5, 1.8)) : this.play('crouch', .16);
-    if (s < .35) this.play('idle', .2); else if (s < 4.4) this.play('walk', .16, clamp(s / 1.75, .6, 1.9)); else if (s < 9) this.play('jog', .16, clamp(s / 6.2, .7, 1.45)); else this.play('sprint', .16, clamp(s / 9.4, .85, 1.5));
-  }
+  /** everything that happens in the game and moves his body */
+  on(e: any, me: Player) { this.body.on(e, me); if (e.t === 'shot') this.armed = 3; }
+  says() { return this.body.says(); }
+  private hold = { yaw: 0, pitch: 0, x: [0, 0], y: [0, 0], z: [0, 0], r: [0, 0] };
+  private view: View = { yaw: 0, pitch: 0, aim: false, fp: 0, at: null, alert: false };
   /** fpK: 0 third person … 1 first person */
   update(dt: number, me: Player, guns: Guns, p: THREE.Vector3, camera: THREE.PerspectiveCamera, aim: THREE.Vector3, fpK: number, charge: number) {
-    this.pick(me, dt); this.mix.update(dt); const wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
+    const body = this.body, W = this.view, wild = Math.max(me.spinRate || ['dive', 'roll', 'slide'].includes(me.state) ? .8 : 0, charge, Math.sin(Math.PI * fpK), guns.recoil * .5); stir.value += (Math.min(1, wild) - stir.value) * Math.min(1, 7 * dt);
     // the helmet closes for first person, in a dive, while swimming and at high speed
     const shut = worn.value < .9 ? 0 : me.fp || me.state === 'dive' || me.state === 'glide' || me.state === 'swim' || me.state === 'board' || Math.hypot(me.v.x, me.v.y, me.v.z) > 17 ? 1 : 0, hv = helmet.value as number; helmet.value = clamp(hv + clamp(shut - hv, -dt * 2.6, dt * 5), 0, 1); for (const h of this.helm) h.visible = helmet.value > .01; for (const h of this.hair) h.visible = helmet.value < .8;
-    for (const A of this.arms) A.gun.visible = worn.value > .97;
-    const turn = me.fp ? 30 : 16, old = this.yaw; this.yaw += wrap(me.yaw - this.yaw) * Math.min(1, turn * dt); if (fpK > .98) this.yaw = me.yaw;
-    const rate = wrap(this.yaw - old) / Math.max(dt, .001), flat = me.state === 'dive' || me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' || me.state === 'swim' && me.speed > 1;
-    this.lean += (clamp(rate * (me.state === 'glide' ? .52 : .035), me.state === 'glide' ? -.85 : -.22, me.state === 'glide' ? .85 : .22) * Math.min(1, me.speed / 7) - this.lean) * Math.min(1, 8 * dt);
-    const lift = me.state === 'dive' ? .75 : me.state === 'glide' ? 1.0 : me.state === 'belly' || me.stance === 'prone' && me.state === 'ground' ? .20 : me.state === 'swim' ? (me.speed > 1 || me.under && Math.abs(me.v.y) > 1.4 ? 1.16 : .1) : 0; this.lift += (lift - this.lift) * Math.min(1, 14 * dt);
-    const slope = me.grounded && (me.state === 'slide' || me.state === 'belly' || me.stance === 'prone') ? Math.asin(clamp(-(me.normal.x * -Math.sin(this.yaw) + me.normal.z * -Math.cos(this.yaw)), -.9, .9)) : 0, dive = me.state === 'glide' ? Math.atan2(-me.v.y, Math.max(8, me.speed)) * .8 : me.state === 'dive' ? Math.atan2(-me.v.y, Math.max(6, me.speed)) * .95 : me.under && Math.hypot(me.speed, me.v.y) > 1.2 ? Math.atan2(-me.v.y, Math.max(1.2, me.speed)) * .85 : 0;
-    this.pitch += (-slope + dive - this.pitch) * Math.min(1, 12 * dt); void flat;
-    const riding = me.state === 'board', aimed = guns.aimT > 0; this.side += ((riding && fpK < .5 ? aimed ? -.5 : -1.12 : 0) - this.side) * Math.min(1, 9 * dt); if (riding) { this.lean += (-me.carve * .55 - this.lean) * Math.min(1, 9 * dt); this.pitch *= Math.exp(-8 * dt); }
-    this.root.position.copy(p); this.root.rotation.set(0, this.yaw + (riding ? me.trick : 0), 0); const h = me.spinRate ? .92 : me.state === 'dive' ? .75 : me.state === 'glide' ? 1.0 : me.under ? 1.1 : .1; this.pivot.position.set(0, h, 0); this.model.position.set(0, -h + this.lift, 0); this.pivot.rotation.set(0, 0, this.lean); this.model.rotation.set(0, Math.PI + this.side, 0);
-    const spin = me.spin * (me.state === 'roll' ? 0 : 1); this.pivot.rotation.x = spin - this.pitch; if (fpK > .5) { this.pivot.rotation.set(0, 0, 0); this.model.position.set(0, 0, .13); }
-    this.wings.update(dt, me, fpK);
-    // torso looks where the pistols point
-    const B = this.bones, aimYaw = Math.atan2(-aim.x, -aim.z), aimP = Math.asin(clamp(aim.y, -1, 1)), aiming = fpK > .4 || guns.aimT > 0 && !['roll', 'ledge', 'climb'].includes(me.state), tw = aiming ? clamp(wrap(aimYaw - this.yaw - this.side), -1.25, 1.25) : 0; this.twist += (tw - this.twist) * Math.min(1, 16 * dt); this.bend += ((aiming ? aimP * (fpK > .4 ? .55 : .35) : 0) - this.bend) * Math.min(1, 16 * dt);
-    this.root.updateMatrixWorld(true);
-    if (Math.abs(this.twist) > .01 || Math.abs(this.bend) > .01) { const q = Qn().setFromAxisAngle(V().set(0, 1, 0), this.twist * .5), right = V().set(Math.cos(aimYaw), 0, -Math.sin(aimYaw)); q.premultiply(Qn().setFromAxisAngle(right, this.bend * .5)); for (const n of ['spine_01', 'spine_03']) this.turn(B[n], q); }
-    if (me.kickT > 0 && fpK < .9) { const k = Math.sin(Math.PI * Math.min(1, (.42 - me.kickT) / .36)), right = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); this.turn(B.thigh_r, Qn().setFromAxisAngle(right, k * 1.5)); this.turn(B.calf_r, Qn().setFromAxisAngle(right, k * .15)); }
+    const aiming = fpK > .4 || guns.aimT > 0 && !['roll', 'ledge', 'climb'].includes(me.state) && me.dead <= 0; W.yaw = Math.atan2(-aim.x, -aim.z); W.pitch = Math.asin(clamp(aim.y, -1, 1)); W.aim = aiming; W.fp = fpK; W.at = aiming ? null : this.focus; W.alert = this.alert;
+    body.update(dt, me, p, W); this.yaw = body.yaw; this.skel.forEach((b, i) => { const q = body.pose, k = i * 4; b.quaternion.set(q[k], q[k + 1], q[k + 2], q[k + 3]); }); this.skel[0].position.set(body.pose[N * 4], body.pose[N * 4 + 1], body.pose[N * 4 + 2]);
+    this.root.position.copy(p); this.root.rotation.set(0, body.turnY, 0); { const R = body.R, S = body.shift, h = body.centre; this.pivot.quaternion.set(R[0], R[1], R[2], R[3]); this.pivot.position.set(0, h, 0).applyQuaternion(this.pivot.quaternion); this.pivot.position.x += S[0]; this.pivot.position.y += S[1]; this.pivot.position.z += S[2]; this.model.position.set(0, -h, 0); }
+    // Nuvok makes the pistols out of his own metal: they grow out of the gauntlets when they are needed and melt away again
+    this.armed = aiming || guns.charge > 0 || this.alert && !body.busy ? Math.max(this.armed, aiming ? 3 : .8) : this.armed - dt; const need = worn.value > .97 && (fpK > .1 || this.armed > 0 && (!body.busy || aiming)) ? 1 : 0; this.growV += ((need - this.grow) * (need ? 2300 : 900) - this.growV * (need ? 62 : 60)) * Math.min(dt, .02); this.grow = clamp(this.grow + this.growV * Math.min(dt, .02), 0, 1.15); if (fpK > .5) { this.grow = Math.max(this.grow, .9); }
+    { const g = this.grow, melt = clamp(Math.abs(this.growV) * .05 + (1 - g) * (need ? 1 : .3), 0, 1); for (const A of this.arms) { A.gun.visible = g > .03; const a = Math.min(1.15, g), l = Math.min(1.1, g * g * 1.05); A.gun.scale.set(A.size * (.35 + .65 * a), A.size * (.35 + .65 * a), A.size * Math.max(.02, l)); } for (const m of this.guns) { const [c, k] = m.userData.glow as [THREE.Color, number]; m.emissive.copy(c).lerp(HOT, melt); m.emissiveIntensity = k * (1 - melt) + melt * 3.2; } }
+    this.wings.update(dt, me, fpK); const B = this.bones; this.root.updateMatrixWorld(true);
     const hide = fpK > .72 ? .0001 : 1; B.neck_01.scale.setScalar(hide);
     // arms: solved so each pistol points exactly at the target
     this.bob += dt * (me.grounded ? me.speed * 1.55 : 1.2); this.kickV += (guns.recoil - this.kickV) * Math.min(1, 40 * dt); const cq = this.cq.copy(camera.quaternion), bobA = Math.min(1, me.speed / 6) * (me.grounded ? 1 : .2);
+    // First person: the pistols have weight. They lag behind when he looks around, ride the steps, sink when he lands and lean when he goes sideways.
+    { const h = this.hold, yaw = Math.atan2(-aim.x, -aim.z), pitch = Math.asin(clamp(aim.y, -1, 1)), dy = Math.atan2(Math.sin(yaw - h.yaw), Math.cos(yaw - h.yaw)) / Math.max(dt, 1e-3), dp = (pitch - h.pitch) / Math.max(dt, 1e-3); h.yaw = yaw; h.pitch = pitch; const c = Math.cos(yaw), z = Math.sin(yaw), side = me.v.x * c - me.v.z * z, ahead = -me.v.x * z - me.v.z * c; spring(h.x, clamp(dy, -9, 9) * .0075, 15, .55, dt); spring(h.y, clamp(dp, -8, 8) * -.0065, 15, .6, dt); spring(h.r, clamp(-side * .010, -.09, .09), 12, .7, dt); spring(h.z, clamp(-ahead * .0022, -.02, .02) + clamp(me.v.y * .0035, -.05, .03) * (me.grounded ? 0 : 1), 13, .6, dt); }
     this.arms.forEach((A, i) => {
-      const own = guns.recoil * (guns.hand === (A.s > 0 ? 1 : 0) ? .35 : 1), want = aiming ? 1 : 0; A.w += (want - A.w) * Math.min(1, (fpK > .1 ? 26 : 18) * dt); const w = Math.max(A.w, fpK > .5 ? 1 : 0);
-      for (const f of A.fingers) f.b.quaternion.copy(f.q); if (w < .01) return;
+      const own = guns.recoil * (guns.hand === (A.s > 0 ? 1 : 0) ? .35 : 1), want = aiming ? 1 : 0; A.w = clamp(ease(A.e, want, fpK > .1 ? .018 : want ? .030 : .055, dt), 0, 1); const w = Math.max(A.w, fpK > .5 ? 1 : 0);
+      { const g = clamp(this.grow * 1.3, 0, 1), fist = body.fist, wide = body.spread; for (const f of A.fingers) { const q = f.b.quaternion.copy(f.calm); if (g < 1) { if (wide > .01) q.slerp(f.wide, wide); if (fist > .01) q.slerp(f.fist, fist); } if (g > 0) q.slerp(f.grip, g); } } if (w < .01) { if (A.off0) { A.off0 = false; A.up.position.copy(A.up.userData.rest); A.hand.position.copy(A.hand.userData.rest ?? A.hand.position); } return; } A.off0 = true;
       A.up.position.copy(A.up.userData.rest ??= A.up.position.clone()); A.up.updateMatrixWorld(true);
       // first person: the shoulders ride with the camera, so the arms always come in from below
       if (fpK > .5) { const at = V().set((A.s > 0 ? -1 : 1) * .235, -.40, .02).applyQuaternion(cq).add(camera.position); A.up.position.copy(A.up.parent!.worldToLocal(at)); A.up.updateMatrixWorld(true); }
-      const sp = A.up.getWorldPosition(V()), G = Qn(), T = V(), side = A.s > 0 ? -1 : 1, sway = V().set(Math.sin(this.bob) * .012, -Math.abs(Math.cos(this.bob)) * .014, 0).multiplyScalar(bobA), breath = Math.sin(performance.now() * .0014 + i) * .0022;
-      const tp = sp.clone().addScaledVector(aim, .47 - own * .05).add(V().set(0, .015, 0)), m4 = new THREE.Matrix4().lookAt(V(), aim, V().set(0, 1, 0)), gq = Qn().setFromRotationMatrix(m4); gq.multiply(Qn().setFromEuler(new THREE.Euler(own * .28, 0, side * -.06)));
-      const off = V().set(side * (.185 - charge * .055), -.175 + breath + charge * .02 - Math.max(0, me.v.y * -.002), -.40 + own * .055).add(sway), fq = cq.clone().multiply(Qn().setFromEuler(new THREE.Euler(own * .13, side * .035, side * (-.05 + charge * .22)))), fpT = off.applyQuaternion(cq).add(camera.position);
+      if (w < .05 && A.w < .05 || fpK > .5) A.dir.copy(aim); else A.dir.lerp(aim, 1 - Math.exp(-dt * 30)).normalize(); if (A.dir.dot(aim) < -.2) A.dir.addScaledVector(V().set(-aim.z, 0, aim.x), .4 * (A.dir.x * -aim.z + A.dir.z * aim.x < 0 ? -1 : 1)).normalize(); const at = A.dir, sp = A.up.getWorldPosition(V()), G = Qn(), T = V(), side = A.s > 0 ? -1 : 1, H = this.hold, a2 = me.gait * Math.PI * 2, sway = V().set(Math.sin(a2) * .015, -Math.abs(Math.cos(a2)) * .017, 0).multiplyScalar(bobA).add(V().set(clamp(H.x[0], -.07, .07), clamp(H.y[0], -.06, .06) + body.sinks * .30, 0)), breath = Math.sin(performance.now() * .0014 + i) * .0022;
+      const tp = sp.clone().addScaledVector(at, .47 - own * .05).add(V().set(0, .015, 0)), m4 = new THREE.Matrix4().lookAt(V(), at, V().set(0, 1, 0)), gq = Qn().setFromRotationMatrix(m4); gq.multiply(Qn().setFromEuler(new THREE.Euler(own * .28, 0, side * -.06)));
+      const off = V().set(side * (.185 - charge * .055), -.175 + breath + charge * .02 - Math.max(0, me.v.y * -.002), -.40 + own * .055).add(sway), fq = cq.clone().multiply(Qn().setFromEuler(new THREE.Euler(own * .13 + H.z[0] * 1.5 + body.sinks * .42 - H.y[0] * .9, side * .035 + H.x[0] * 1.1, side * (-.05 + charge * .22) + H.r[0] + H.x[0] * .8 + Math.sin(a2) * .012 * bobA))), fpT = off.applyQuaternion(cq).add(camera.position);
       if (guns.locked > 0) { fpT.y -= .035; fq.multiply(Qn().setFromEuler(new THREE.Euler(.35, 0, side * -.25))); } if (me.kickT > 0) fpT.y -= .03;
       T.lerpVectors(tp, fpT, fpK); G.slerpQuaternions(gq, fq, fpK); this.solve(A, sp, T, G, w, fpK);
     });
@@ -114,4 +97,3 @@ export class Hero {
     }
   }
 }
-void MOVE;

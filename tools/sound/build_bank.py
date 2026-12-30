@@ -71,7 +71,7 @@ def air(x, g, f=1800):
     """lift everything above f by g dB: the crack and grit that lets a sound cut through music"""
     return x + flt(x, None, f, 1) * (10 ** (g / 20) - 1)
 
-AIR = {'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 6, 'doomfire': 10, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
+AIR = {'wingsout': 11, 'wingsin': 10, 'u_burst': 13, 'u_blade': 10, 'u_wall': 13, 'u_skyrise': 15, 'u_skyfall': 13, 'u_roar': 10, 'u_skybreak': 6, 'u_drop': 8, 'shot': 9, 'charged': 9, 'boom': 12, 'bigboom': 12, 'slam': 12, 'step': 12, 'nova': 11, 'dronedown': 7, 'roar': 11, 'collapse': 8, 'swing': 9, 'rocket': 5, 'warn': 9, 'servo': 9, 'hurt': 9, 'die': 5, 'landhard': 4, 'land': 4, 'stepsnow': 9, 'stepsuit': 10, 'flip': 9, 'jump': 10, 'timejump': 9, 'novacharge': 10, 'beam': 5, 'beamstart': 5, 'salvo': 7, 'block': 7, 'guardon': 6, 'throwback': 7, 'magnet': 11, 'bloom': 5, 'sawthrow': 10, 'u_rain': 15, 'u_dark': 13, 'doomfire': 10, 'f_land': 9, 'f_leap': 5, 'f_growl': 7, 'f_spot': 6, 'f_die': 5, 'f_home': 5, 'doomrise': 8, 'doom': 5, 'mpop': 8, 'fall': 8, 'waterfall': 8, 'wind': 0}
 R = {}
 def snd(name, db, n=1, stereo=False, kind='one', length=0):
     def d(fn): R[name] = (fn, db, n, stereo, kind, length); return fn
@@ -260,6 +260,35 @@ def whale(f, dur, gain=1, bend=.5, seed=1, buzz=.25):
 def _(i):
     p = [1, .9][i]; x = M((0, whale(96 * p, 3.6, 1, .5, i)), (.05, whale(193 * p, 3.2, .7, .7, 4 + i)), (.1, whale(612 * p, 2.4, .30, .8, 8 + i, .1)), (.25, S('roar_0%d.ogg' % (i + 1), .55, dur=3, gain=.9, drive=2, fade=1.4)), (0, S('monster_roar.wav', .5 * p, dur=3.6, gain=.6, drive=2, fade=1.6)), (0, S('waterflow.mp3', .6, dur=3.4, gain=.35, atk=.4, fade=1.6, trim=False)), (0, T(62, 34, 2.8, .6, 2, decay=2, atk=.1, drive=2)))
     return room(eq(sat(x, 1.7), 1100, 3, .6), 3.6, .38, 3600, 70, i)
+# ---------- the Stalker: animal throats, dry blades, stone claws ----------
+@snd('f_spot', -6, 2, True)
+def _(i):
+    p = [1, .88][i]; x = M((0, S(f'roar_0{i + 2}.ogg', .72 * p, dur=2.4, gain=1, drive=2.5, fade=1)), (.03, S('scream_01.ogg', .55 * p, dur=2.0, gain=.45, drive=2, fade=1)), (0, whale(240 * p, 1.9, .35, .8, 31 + i, .5)), (0, S('monster_roar.wav', .95 * p, dur=2.2, gain=.6, drive=2, fade=1)), (0, S('fan_interval.wav', 1.6, at=.3, dur=.5, gain=.18, atk=.05, fade=.3, trim=False)))
+    return room(eq(sat(x, 1.8), 2300, 4, .7), 2.2, .28, 4200, 90, i)
+@snd('f_growl', -13, 3)
+def _(i): return room(M((0, S(['monster_02.ogg', 'monster_05.ogg', 'troll_02.ogg'][i], [.62, .55, .7][i], dur=1.8, gain=1, drive=2, fade=.6)), (.1, S('snore.ogg', .6, dur=1.4, gain=.35, atk=.1, fade=.5, trim=False))), 1, .14, 3500, 90, i)
+@snd('f_windup', -9, 3)
+def _(i): return room(M((0, S(['monster_04.ogg', 'monster_07.ogg', 'roar_01.ogg'][i], [1.05, .95, 1.2][i], dur=.6, gain=.7, drive=2, fade=.2)), (0, S('rapid_clangs_01_44k_32bit_stereo.wav', 1.3, dur=.5, gain=.3, hp=1500, fade=.3)), (0, T(260, 1300, .5, .30, -2.4, decay=.2, atk=.25, drive=2)), (0, T(268, 1360, .5, .22, -2.4, decay=.2, atk=.25, drive=2))), .7, .16, 5500, 200, i)
+@snd('f_leap', -9, 2)
+def _(i): return room(M((0, S(f'swosh-{[7, 14][i]:02d}.flac', .55, gain=1)), (0, S(['scream_02.ogg', 'roar_03.ogg'][i], [.9, 1.15][i], dur=.9, gain=.7, drive=2, fade=.4)), (0, S('explosion1_0.ogg', 1.6, dur=.3, gain=.3, lp=900, fade=.2))), .9, .16, 5000, 120, i)
+@snd('f_land', -7, 2, True)
+def _(i): return room(M((0, S(['cannon_03.ogg', 'cannon_05.ogg'][i], .62, dur=.5, gain=.8, lp=2400, fade=.35)), (0, T(120, 34, .4, .9, 6, drive=2)), (.01, S('Black Powder.wav', .7, at=.3, dur=.5, gain=.22, hp=900, fade=.4)), (.02, S(['hurt_03.ogg', 'grunt_04.ogg'][i], .7, dur=.5, gain=.3, fade=.2))), .8, .15, 3500, 70, i)
+@snd('f_slash', -8, 3, True)
+def _(i): return room(M((0, S(f'swosh-{[3, 12, 7][i]:02d}.flac', [.95, .85, .75][i], gain=1)), (.03, S(f'dull_metal_collision_{[4, 8, 11][i]:02d}_44k_32bit_stereo.wav', 2.1, dur=.6, gain=.30, hp=2200, fade=.5)), (0, S(['monster_04.ogg', 'grunt_05.ogg', 'roar_03.ogg'][i], 1.1, dur=.45, gain=.45, drive=2, fade=.2))), .9, .18, 6500, 180, i)
+@snd('f_howl', -6, 1, True)
+def _(i): return room(eq(sat(M((0, whale(330, 2.1, .8, .9, 41, .35)), (.03, whale(498, 1.9, .4, .9, 42, .3)), (0, S('scream_01.ogg', .75, dur=2, gain=.6, drive=2, fade=.9)), (0, S('roar_02.ogg', .6, dur=2.2, gain=.6, drive=2, fade=1))), 1.6), 1900, 4, .7), 2.8, .36, 4600, 120)
+@snd('f_volley', -8, 1, True)
+def _(i): return room(M(*[(k * .035, S(f'dull_metal_collision_{[5, 10, 2, 7][k % 4]:02d}_44k_32bit_stereo.wav', 1.6 + k * .12, dur=.35, gain=.30, hp=900, fade=.25)) for k in range(9)], (0, S('launch.wav', 1.3, dur=1.0, gain=.7, fade=.6)), (0, S('laserLarge_002.ogg', .8, dur=.8, gain=.35, fade=.5))), 1.6, .25, 5200, 150)
+@snd('f_mark', -13, 2)
+def _(i): return room(M((0, T(2600 + 300 * i, 700, .74, .35, 1.6, decay=-.6, atk=.2)), (0, T(2610 + 300 * i, 690, .74, .25, 1.6, decay=-.6, atk=.2)), (0, S('fan_interval.wav', 2.1, at=.3, dur=.7, gain=.4, hp=1500, atk=.4, fade=.05, trim=False))), .5, .15, 6000, 400, i)
+@snd('f_blade', -8, 4)
+def _(i): return room(M((0, S(f'dull_metal_collision_{[4, 8, 11, 14][i]:02d}_44k_32bit_stereo.wav', [1.5, 1.35, 1.65, 1.45][i], dur=.7, gain=.6, fade=.5)), (0, S('Unkown.wav', .8, dur=.15, gain=.5, fade=.1)), (0, T(180, 50, .2, .6, 6, drive=2)), (.02, S('Black Powder.wav', 1, at=.3, dur=.35, gain=.25, hp=1200, fade=.3))), .8, .16, 5500, 120, i)
+@snd('f_home', -11, 2)
+def _(i): return room(M((0, S(f'swosh-{[14, 3][i]:02d}.flac', .7, gain=.8)), (0, S('laserLarge_000.ogg', .9, dur=.5, gain=.3, atk=.1, fade=.3)), (0, T(300, 1500, .5, .25, -2, decay=.4, atk=.2))), .6, .16, 6000, 250, i)
+@snd('f_stun', -7, 2, True)
+def _(i): return room(M((0, S(['hurt_02.ogg', 'hurt_05.ogg'][i], .62, dur=1.3, gain=1, drive=2, fade=.6)), (0, S('dull_metal_collision_02_44k_32bit_stereo.wav', 1.2, dur=.8, gain=.55, fade=.6)), (.05, T(900, 240, .8, .25, 3, atk=.01))), 1.2, .2, 4800, 120, i)
+@snd('f_die', -7, 2, True)
+def _(i): return room(sat(M((0, S(['scream_02.ogg', 'monster_06.ogg'][i], .55, dur=2.2, gain=1, drive=2, fade=1.2)), (0, whale(210 - 30 * i, 2.0, .5, -.7, 51 + i, .4)), (.2, S('Black Powder.wav', .6, at=.35, dur=1.6, gain=.3, hp=1500, fade=1.3)), *[(.15 + k * .11, S(f'dull_metal_collision_{[4, 8, 11, 14, 5, 10][k]:02d}_44k_32bit_stereo.wav', 1.9 + k * .15, dur=.5, gain=.16, hp=1500, fade=.4)) for k in range(6)]), 1.4), 2.2, .3, 4500, 100, i)
 @snd('u_song', -10, 2, True)
 def _(i): return room(M((0, whale([310, 262][i], 2.6, .8, .55, 11 + i, .06)), (.5, whale([466, 392][i], 2.1, .4, .6, 14 + i, .04)), (.2, rv(gl(76, 2.0, .35)))), 3.8, .6, 5000, 120)
 @snd('u_rain', -11, 1, True)

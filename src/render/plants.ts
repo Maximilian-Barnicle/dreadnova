@@ -4,7 +4,7 @@ import * as TT from 'three/tsl';
 const mx_noise_float = (TT as any).mx_noise_float;
 import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
 import { blocks, patch, patchKey, PATCH, Tree, Rock } from '../sim/level';
-import { RANGE, Trample } from './trample';
+import { RANGE, Trample, tracks } from './trample'; import { settings, on } from '../options';
 import type { Tex } from './ground';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../config';
@@ -43,6 +43,7 @@ export class Field {
     let n = 0; while (this.cx !== i && n < 3) { const s = Math.sign(i - this.cx), a = s > 0 ? this.cx + h : this.cx - h - 1; this.cx += s; for (let b = -h; b < h; b++) this.put(a, this.cz + b); n++; } while (this.cz !== j && n < 6) { const s = Math.sign(j - this.cz), b = s > 0 ? this.cz + h : this.cz - h - 1; this.cz += s; for (let a = -h; a < h; a++) this.put(this.cx + a, b); n++; } if (n) this.tex.needsUpdate = true;
   }
 }
+/** how far the grass bends, 1 = as always */ const sway = uniform(settings.bend); on('bend', () => { sway.value = settings.bend; });
 export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
   if (!q.grass) return (_: THREE.Camera) => {};
   // one tuft of curved blades; further away it has fewer and wider ones
@@ -74,10 +75,10 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
     const f0 = texture(field.tex, vec2(wx.sub(X0), wz.sub(Z0)).div(CELL).add(.5).div(FN)).level(0), f = vec2(f0.r.add(f0.g), f0.b), press = texture(trample.tex, vec2(wx, wz).div(RANGE)).level(0).r;
     const dist = length(vec2(wx.sub(center.x), wz.sub(center.z))), edge = smoothstep(side * .5, side * .36, dist), pet = varying(attribute('pet', 'float'), 'vPet') as any, field2 = mx_noise_float(vec2(wx, wz).mul(.031)).add(mx_noise_float(vec2(wx, wz).mul(.17)).mul(.4)), on = step(hsh(3).mul(.85).add(.08), f.g).mul(edge).mul(mix(float(1), smoothstep(FL[0], FL[1], field2.add(hsh(11).mul(.25))), step(.1, pet)).mul(smoothstep(.9, 2.4, length(vec2(wx, wz).sub(cameraPosition.xz)))));
     const s = on.mul(hsh(4).mul(.75).add(.65)).mul(f.g.mul(.5).add(.5)), a = hsh(5).mul(6.283), c = cos(a), sn = sin(a), L = positionLocal, top = attribute('blade', 'vec2') as any;
-    const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
-    const gust = sin(wx.mul(.11).add(wz.mul(.07)).sub(time.mul(1.5))).mul(.5).add(.5), w = gust.mul(gust).mul(.24).add(sin(time.mul(4.3).add(hsh(6).mul(6.3)).add(wx)).mul(.035));
+    const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).mul(tracks.min(1)).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
+    const gust = sin(wx.mul(.11).add(wz.mul(.07)).sub(time.mul(1.5))).mul(.5).add(.5), w = gust.mul(gust).mul(.24).add(sin(time.mul(4.3).add(hsh(6).mul(6.3)).add(wx)).mul(.035)).mul(sway);
     q0.x.addAssign(w.mul(k).mul(s)); q0.z.addAssign(w.mul(.45).mul(k).mul(s)); q0.y.subAssign(w.mul(k).mul(.2).mul(s));
-    Loop(4, ({ i }: any) => { const u = pushers.element(i), d = vec2(wx, wz).sub((u as any).xz), l = max(length(d), .05), near = smoothstep((u as any).w, float((u as any).w).mul(.25), l).mul(smoothstep(1.6, .4, f.r.sub((u as any).y).abs())); q0.x.addAssign(d.x.div(l).mul(near).mul(k).mul(.42)); q0.z.addAssign(d.y.div(l).mul(near).mul(k).mul(.42)); q0.y.mulAssign(near.mul(-.55).add(1)); });
+    Loop(4, ({ i }: any) => { const u = pushers.element(i), d = vec2(wx, wz).sub((u as any).xz), l = max(length(d), .05), near = smoothstep((u as any).w, float((u as any).w).mul(.25), l).mul(smoothstep(1.6, .4, f.r.sub((u as any).y).abs())); q0.x.addAssign(d.x.div(l).mul(near).mul(k).mul(.42).mul(sway.min(1.6))); q0.z.addAssign(d.y.div(l).mul(near).mul(k).mul(.42).mul(sway.min(1.6))); q0.y.mulAssign(near.mul(-.55).mul(sway.min(1)).add(1)); });
     tint.assign(vec4(top.x, hsh(7), gust, press));
     return vec3(wx, f.r.sub(.03), wz).add(q0);
   })();
@@ -161,7 +162,7 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
 const known = new Set<number>();
 
 export function buildRocks(scene: THREE.Scene, models: Record<string, THREE.Group>, reach: number) {
-  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), CAP = 260;
+  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), CAP = Math.max(260, Math.round(260 * (reach / 210) ** 1.6));
   const ims = ['boulder_01', 'coast_rocks_05'].map(name => {
     let src!: THREE.Mesh; models[name].traverse(o => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; }); src.updateWorldMatrix(true, false); const g = src.geometry.clone().applyMatrix4(src.matrixWorld), old = src.material as THREE.MeshStandardMaterial;
     const m = new THREE.MeshStandardNodeMaterial({ map: old.map, normalMap: old.normalMap, roughness: .9, metalness: 0 });

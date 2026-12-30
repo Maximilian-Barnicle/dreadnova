@@ -5,7 +5,7 @@ import { ARENA, YARD } from '../sim/terrain';
 import { waterMaterial } from './water';
 import * as TSL from 'three/tsl'; const TS = TSL as any;
 import { blocks, TEMPLE } from '../sim/level';
-import { RANGE, Trample } from './trample';
+import { RANGE, Trample, tracks } from './trample'; import { net, wet as under, shine } from './deep';
 import { CAST } from './shadows';
 
 export type Tex = Record<string, THREE.Texture>;
@@ -36,13 +36,15 @@ function stone(t: Tex, scale: number, n: any) { const p = positionWorld.mul(scal
 
 /** shape and colours of the land, read from the pictures of its squares */ interface Skin { position: any; normal: any; mask: any; land: any; /** x: 1 = the slope comes from the picture of the whole map, y: 1 = grass and snow still have to look at the slope */ far: any }
 /** yard: also paints the concrete floor of the factory; only squares that touch it use this version */
-function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: Skin, relief: Relief, yard = false) {
+/** Loose stones that really stand out: every pixel follows its line of sight a little way into the ground until it meets a stone. Only close to the camera, farther away nobody could see it */
+const dig = (t: Tex, flat: any, away: any) => { const v = cameraPosition.sub(positionWorld).normalize(), N = 12, deep = float(.075).mul(smoothstep(15, 6, away)), go = v.xz.div(max(v.y, .22)).mul(deep).div(N).toVar(), lod = log2(away.mul(.46).add(1)), h = (p: any) => texture(t.pebble_c, p.mul(.36)).level(lod).g.mul(1.9).min(1), p = vec2(flat).toVar(), k = float(1).toVar(), was = float(1).toVar(), now = float(h(p)).toVar(); TS.If(away.lessThan(15), () => { TS.Loop(N, () => { TS.If(now.greaterThanEqual(k), () => { TS.Break(); }); p.subAssign(go); k.subAssign(1 / N); was.assign(now); now.assign(h(p)); }); /* between the last two steps */ const a = now.sub(k), b = k.add(1 / N).sub(was), f = clamp(a.div(max(a.add(b), .001)), 0, 1); p.addAssign(go.mul(f)); }); return p; };
+function groundMaterial(t: Tex, detail: number, depth: boolean, trample: Trample | null, skin: Skin, relief: Relief, yard = false) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const land = skin.land;        // x sand, y rust or ash, z forest floor, w under water
   const n0 = normalize(skin.normal); m.positionNode = skin.position;
   const bentN = property('vec3', 'groundN'), rough = property('float', 'groundR'), hot = property('vec3', 'groundH');     // filled by the colour pass below
   const parts = Fn(() => {
-    const xz = positionWorld.xz, spot = relief.uv(xz), map = texture(relief.a, spot).toVar(), plan = texture(relief.b, spot).toVar(), n = normalize(mix(n0, relief.normal(map), skin.far.x)).toVar(), away = length(positionWorld.sub(cameraPosition)), wide = smoothstep(120, 700, away).toVar();
+    const away = length(positionWorld.sub(cameraPosition)), xz = depth ? dig(t, positionWorld.xz, away) : positionWorld.xz, spot = relief.uv(xz), map = texture(relief.a, spot).toVar(), plan = texture(relief.b, spot).toVar(), n = normalize(mix(n0, relief.normal(map), skin.far.x)).toVar(), wide = smoothstep(120, 700, away).toVar();
     const r = cliff(t, n, away), huge = stone(t, .0031, n); if (detail) r.c.mulAssign(mix(stone(t, .0357, n).mul(1.7).add(.42), float(1), smoothstep(35, 300, away))); r.c.mulAssign(mix(float(1), huge.mul(2.6).add(.12), smoothstep(60, 600, away))); r.b.mulAssign(wide.mul(.5).add(1));
     const wob = mix(texture(t.rock_c, xz.mul(.043)).g.sub(.35), texture(t.rock_c, xz.mul(.0031)).g.add(texture(t.rock_c, positionWorld.zy.mul(.006)).g).mul(1.15).sub(.80), wide).toVar(), wob2 = texture(t.grass_c, xz.mul(.011)).g;
     // far squares know what could grow there, the picture of the map says how steep it really is
@@ -64,6 +66,7 @@ function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: S
     // the bed of lakes and sea: pale sand in ripples, dark mud and green growth in large patches
     const bed = land.w.mul(smoothstep(.55, .80, n.y)).toVar(), bw = texture(t.grass_c, xz.mul(.0077)).g.add(texture(t.rock_c, xz.mul(.029)).g.mul(.7)), /* bends the ripples softly: a blurred copy of the picture, its fine grain would draw lines like on a map */ warp = texture(t.grass_c, xz.mul(.013).add(.3)).level(5.5).rg.sub(.3).mul(26), rp = xz.x.mul(.8).add(xz.y.mul(.6)).add(warp.x).add(sin(xz.y.mul(.33).add(warp.y)).mul(.55)).mul(5.2), rk = smoothstep(.55, .30, bw).mul(bed).mul(smoothstep(46, 14, away));
     { const grain = texture(t.pebble_c, xz.mul(.57)).g.mul(texture(t.pebble_c, xz.mul(.13).add(.4)).g).mul(3.2).add(.55), pale = vec3(.60, .54, .38).mul(grain).mul(sin(rp).mul(rk).mul(.16).add(1)), mud = vec3(.13, .135, .10).mul(grain), alga = texture(t.grass_c, xz.mul(.21)).rgb.mul(vec3(.9, 1.35, .45)), gr = smoothstep(.38, .52, texture(t.grass_c, xz.mul(.019).add(.7)).g.add(wob.mul(.25))); c.assign(mix(c, mix(mix(pale, mud, smoothstep(.42, .70, bw)), alga, gr.mul(.8)), bed)); }
+    /* the net of light that the waves draw, seen from above; under water ./deep.ts does it */ if (detail) TS.If(bed.greaterThan(.02).and(under.lessThan(.5)).and(away.lessThan(90)), () => { c.mulAssign(net(xz).mul(bed).mul(smoothstep(90, 40, away)).mul(shine).mul(.55).add(1)); });
     const bend = r.b.mul(float(.95).sub(max(g, earth).mul(.8))).toVar();
     if (detail) { const gn = texture(t.grass_n, xz.mul(.31)).xyz.mul(2).sub(1), pn = texture(t.pebble_n, xz.mul(.34)).xyz.mul(2).sub(1); bend.addAssign(vec3(gn.x, 0, gn.y.negate()).mul(g.mul(.6)).add(vec3(pn.x, 0, pn.y.negate())  .mul(max(wet, earth).mul(.8)))); }
     bend.assign(mix(bend, bend.mul(.45).add(vec3(.8, 0, .6).mul(TS.cos(rp).mul(-.34).mul(rk))), bed));
@@ -71,8 +74,8 @@ function groundMaterial(t: Tex, detail: number, trample: Trample | null, skin: S
     if (trample) {
       const uv = xz.div(RANGE), e = 1.3 / 384, near = smoothstep(RANGE * .48, RANGE * .40, length(xz.sub(cameraPosition.xz)));
       const h = texture(trample.tex, uv), hx = texture(trample.tex, uv.add(vec2(e, 0))), hz = texture(trample.tex, uv.add(vec2(0, e))), H = (q: any) => q.g.mul(.7).sub(q.r);
-      sb.addAssign(vec3(H(h).sub(H(hx)), 0, H(h).sub(H(hz))).mul(1.9).mul(near)); snow.assign(mix(snow, vec3(.42, .55, .76), h.r.mul(.75).mul(near)));
-      c.assign(mix(c, c.mul(.68), h.r.mul(near).mul(g).mul(.55)));
+      sb.addAssign(vec3(H(h).sub(H(hx)), 0, H(h).sub(H(hz))).mul(1.9).mul(near).mul(tracks)); snow.assign(mix(snow, vec3(.42, .55, .76), h.r.mul(.75).mul(near).mul(tracks.min(1.25))));
+      c.assign(mix(c, c.mul(.68), h.r.mul(near).mul(g).mul(.55).mul(tracks)));
     }
     // the yard of the old factory: stained concrete slabs with joints, cracks, puddles of oil and water, broken brick towards the walls
     const yp = xz.sub(vec2(ARENA.x, ARENA.z)), yd = max(abs(yp.x), abs(yp.y)), ye = texture(t.grass_c, xz.mul(.021)).g.sub(.3).mul(14), wetY = float(0).toVar(), inY = float(0).toVar(); if (yard) {
@@ -111,7 +114,7 @@ export class Ground {
   /** the pictures: height, slope and lowest ground around; grass, snow, wet, shade; sand, rust or ash, forest, under water; depth of the water */
   private high: THREE.DataArrayTexture; private mask: THREE.DataArrayTexture; private land: THREE.DataArrayTexture; private depth: THREE.DataArrayTexture; private side: number; private free: Slot[][] = [[], []];
   private flat: Batch[] = []; private water: Batch; private shade: Batch[] = []; private box = new THREE.Box3(); private view = new THREE.Frustum(); private pv = new THREE.Matrix4();
-  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, relief: Relief, private cells: number, private near: number, private cast: number) {
+  constructor(scene: THREE.Scene, t: Tex, detail: number, trample: Trample, clock: any, relief: Relief, private cells: number, private near: number, private cast: number, more = { relief: false, reflect: false, refract: false }) {
     this.fine = detail > 0; scene.add(this.group); const e = [TC + 1, cells + 1], S = this.side = this.fine ? 2 * Math.max(e[0], e[1]) : Math.max(e[0], 2 * e[1]), many = [Math.ceil(40 * near ** 1.5 + 24), Math.ceil(170 * near ** 1.15 + 60)]; let layers = 0;
     many.forEach((n, kind) => { const w = Math.floor(S / e[kind]); for (let left = n; left > 0; layers++) for (let y = 0; y < w; y++) for (let x = 0; x < w; x++, left--) this.free[kind].push({ layer: layers, x: x * e[kind], y: y * e[kind], kind }); this.free[kind].reverse(); });
     const pic = (d: any, f: THREE.PixelFormat, k: THREE.TextureDataType, soft = false) => { const x = new THREE.DataArrayTexture(d, S, S, layers); x.format = f; x.type = k; x.minFilter = x.magFilter = soft ? THREE.LinearFilter : THREE.NearestFilter; x.generateMipmaps = false; x.needsUpdate = true; return x; }, N = S * S * layers;
@@ -119,14 +122,14 @@ export class Ground {
     // what every point reads: tile = corner x and z, size of a cell, layer; spot = place in the layer
     const tile = attribute('tile', 'vec4') as any, spot = attribute('spot', 'vec4') as any, grid = positionGeometry, at = ivec2(spot.xy.add(grid.xy)), layer = int(tile.w), read = (x: THREE.Texture) => TS.textureLoad(x, at).depth(layer), H = read(this.high).toVar();
     const place = (y: any) => vec3(tile.x.add(grid.x.mul(tile.z)), y, tile.y.add(grid.y.mul(tile.z))), skin: Skin = { position: place(H.x.sub(grid.z.mul(tile.z).mul(2.2))), normal: varying(vec3(H.y, sqrt(max(float(1).sub(H.y.mul(H.y)).sub(H.z.mul(H.z)), 0)), H.z), 'vLandN'), mask: varying(read(this.mask).mul(vec4(1, 1, 1, 1.25)), 'vLandM'), land: varying(read(this.land).mul(vec4(1, 2, 1, 1)).sub(vec4(0, 1, 0, 0)), 'vLandL'), far: varying(vec2(smoothstep(5, 18, tile.z), step(1.5, spot.w)), 'vLandF') };
-    const mat = groundMaterial(t, detail, trample, skin, relief), yard = groundMaterial(t, detail, trample, skin, relief, true), grids = [this.grid(TC, 1, true), this.grid(cells, 1, true)]; if (!this.fine) grids.push(this.grid(TC, 2, true));
+    const mat = groundMaterial(t, detail, more.relief, trample, skin, relief), yard = groundMaterial(t, detail, more.relief, trample, skin, relief, true), grids = [this.grid(TC, 1, true), this.grid(cells, 1, true)]; if (!this.fine) grids.push(this.grid(TC, 2, true));
     // 0 near squares, 1 far ones, 2 near ones with half the points; the same again for squares with the yard of the factory on them
     for (const m of [mat, yard]) for (const g of grids) this.flat.push(this.batch(g, m, 700));
     for (const b of this.flat) { b.mesh.receiveShadow = true; b.mesh.renderOrder = 1; }
     // shadows come from a coarser grid that only the shadow maps see; every corner takes the lowest ground around it, so it never shades itself
     dull.positionNode = place(H.w); this.shade = (this.fine ? [this.grid(TC, 2, false), this.grid(cells, 2, false)] : [this.grid(TC, 4, false)]).map(g => this.batch(g, dull, 260)); for (const b of this.shade) { b.mesh.castShadow = true; b.mesh.layers.set(CAST); }
     // water: tile = corner and size, spot = place in the layer, layer, height; one flat square is enough, its depth stands in the picture. The open sea around the map belongs to it
-    { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), cell = attribute('cell', 'float') as any, u = positionGeometry.xz, q = varying(spot.xy.add(.5).add(u.mul(cell)).div(S), 'vPoolQ'), lay = varying(spot.z, 'vPoolL'), m = waterMaterial(t, clock, mix(float(80), TS.texture(this.depth, q).depth(int(max(lay, 0).add(.5))).r, step(-.5, lay))); m.positionNode = vec3(tile.x.add(u.x.mul(tile.z)), spot.w, tile.y.add(u.y.mul(tile.w)));
+    { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), cell = attribute('cell', 'float') as any, u = positionGeometry.xz, q = varying(spot.xy.add(.5).add(u.mul(cell)).div(S), 'vPoolQ'), lay = varying(spot.z, 'vPoolL'), m = waterMaterial(t, clock, mix(float(80), TS.texture(this.depth, q).depth(int(max(lay, 0).add(.5))).r, step(-.5, lay)), more); m.positionNode = vec3(tile.x.add(u.x.mul(tile.z)), spot.w, tile.y.add(u.y.mul(tile.w)));
       this.water = this.batch(g, m, 700, true); this.water.mesh.renderOrder = 2; }
   }
   /** a flat square of points (place in the picture, 1 = lowered edge that hides the seam to the next square) */

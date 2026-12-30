@@ -32,11 +32,12 @@ addEventListener('pagehide', () => keep.set('dn-open', '')); document.addEventLi
 
 // ---- the picture
 /** a way that opened but showed nothing is not taken again in this visit */ export const avoid = (w: string) => visit.set('dn-not', visit.get('dn-not') + ' ' + w), avoided = () => visit.get('dn-not').trim().split(' ').filter(Boolean);
+/** he wants more than white, and the screen can show it */ const bright = () => settings.hdr && matchMedia('(dynamic-range: high)').matches && !u.has('light');
 async function open(old: HTMLCanvasElement, way: Way, smooth: boolean, plain: boolean) {
-  const c = document.createElement('canvas'); c.id = 'c'; c.width = old.width; c.height = old.height; let renderer: THREE.WebGPURenderer;
+  const c = document.createElement('canvas'); c.id = 'c'; c.width = old.width; c.height = old.height; let renderer: THREE.WebGPURenderer, hdr = false;
   if (way === 'webgpu') {
     if (!(navigator as any).gpu) throw new Error('not there'); const a = await limit<any>((navigator as any).gpu.requestAdapter({ powerPreference: 'high-performance' }), 6); if (!a) throw new Error('no adapter');
-    renderer = new THREE.WebGPURenderer({ canvas: c, antialias: smooth, powerPreference: 'high-performance' }); (renderer as any)._getFallback = null;
+    hdr = bright(); renderer = new THREE.WebGPURenderer({ canvas: c, antialias: smooth, powerPreference: 'high-performance', ...(hdr ? { outputType: THREE.HalfFloatType } : {}) } as any); (renderer as any)._getFallback = null;
   } else {
     const gl = c.getContext('webgl2', { antialias: smooth && !plain, alpha: true, depth: true, stencil: false, ...(iOS || plain ? {} : { powerPreference: 'high-performance' }) }) as WebGL2RenderingContext | null; if (!gl) throw new Error('no context');
     if (gl.isContextLost()) { // dead from the start: the system may still bring it back
@@ -44,7 +45,7 @@ async function open(old: HTMLCanvasElement, way: Way, smooth: boolean, plain: bo
     }
     renderer = new THREE.WebGPURenderer({ canvas: c, context: gl as any, antialias: smooth && !plain, forceWebGL: true });
   }
-  await limit(renderer.init(), 12); old.replaceWith(c); return { renderer, canvas: c };
+  await limit(renderer.init(), 12); old.replaceWith(c); return { renderer, canvas: c, hdr };
 }
 /** tries one way after the other; the page must be visible, because hidden pages get no graphics on some phones */
 export async function openPicture(old: HTMLCanvasElement, smooth: boolean) {

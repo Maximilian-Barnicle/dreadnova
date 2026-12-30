@@ -5,13 +5,13 @@ import type { Buddy } from './buddy';
 import type { Player } from '../sim/player';
 import { worn, stir, helmet } from './suit';
 
-const V = () => new THREE.Vector3(), PATH: [number, number][] = [[START.x + 8, START.z + 14], [-420, -270], [-376, -210], [-300, -150], [-235, -100], [BUDDY.x - 5, BUDDY.z - 4]];
+const V = () => new THREE.Vector3(), PATH: [number, number][] = [[START.x + 6, START.z + 1], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]];
 /** The first minutes: a lost human follows drops of living metal along the shore to a broken shell, and what waits there becomes the suit. */
 export class Opening {
   /** seconds into the meeting, or -1 */ t = -1; on = false; private drops: { m: THREE.Mesh; v: THREE.Vector3; home: THREE.Vector3; mine: number }[] = []; private shell = new THREE.Group(); private n = 0; at = new THREE.Vector3(BUDDY.x, 0, BUDDY.z); private light = new THREE.PointLight(0x4db8ff, 0, 16, 1.6); private said = 0; private clock = 0;
   constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void, pod: THREE.Object3D) {
     this.at.y = surface(BUDDY.x, BUDDY.z); const g = new THREE.IcosahedronGeometry(1, 4);
-    let left = 6; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1], l = Math.hypot(bx - ax, bz - az); for (; left < l; left += 17) { const x = ax + (bx - ax) * left / l, z = az + (bz - az) * left / l, m = new THREE.Mesh(g, buddy.metal), h = V().set(x, surface(x, z) + .75, z); m.position.copy(h); m.scale.setScalar(.12); m.frustumCulled = false; m.renderOrder = 4; this.drops.push({ m, v: V(), home: h, mine: -1 }); this.shell.add(m); } left -= l; }
+    let left = 6; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1], l = Math.hypot(bx - ax, bz - az); for (; left < l; left += 13) { const x = ax + (bx - ax) * left / l, z = az + (bz - az) * left / l, m = new THREE.Mesh(g, buddy.metal), h = V().set(x, surface(x, z) + .75, z); m.position.copy(h); m.scale.setScalar(.12); m.frustumCulled = false; m.renderOrder = 4; this.drops.push({ m, v: V(), home: h, mine: -1 }); this.shell.add(m); } left -= l; }
     // the shell he fell from the sky in: armoured petals burst open around an empty cradle
     pod.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; }); pod.position.copy(this.at).y -= .06; this.shell.add(pod);
     this.light.position.copy(this.at).add(V().set(0, 1.6, 0)); scene.add(this.shell, this.light); this.shell.visible = true;

@@ -40,10 +40,10 @@ export class Body {
   reset(me: Player) { this.effort = 0; this.alert = 0; this.asked = ''; this.fid = null; this.yaw = me.yaw; this.yawV = 0; this.pace = [me.speed, 0]; this.was = me.speed; this.tilt = [[0, 0], [0, 0]]; this.snap = [0, 0, 0]; for (const h of this.holds) { h.k = [0, 0]; h.want = 0; } this.v1 = [me.v.x, me.v.z]; this.lastY = me.p.y; for (const l of this.L) { l.on = false; l.ex = l.ez = l.ey = l.step = 0; } this.g = [0, 0]; this.hipOff = this.stepOff = 0; this.dip = [0, 0]; this.gaze = [me.yaw, 0, 0]; this.shock = [[0, 0], [0, 0], [0, 0]]; this.lean = [[0, 0], [0, 0]]; }
 
   /** what happened in the game since the last picture */
-  on(e: { t: string; name?: string; v?: number; d?: number; on?: boolean }, me: Player) {
+  on(e: { t: string; name?: string; v?: number; d?: number; on?: boolean; go?: boolean }, me: Player) {
     if (e.t === 'land') { const v = e.v ?? 0; if (v > 2.5) this.dip[1] -= clamp(v * .40, 0, 7.5); this.landV = v; this.landing = me.state !== 'ground' && me.state !== 'air' ? 0 : v > MOVE.hardLand && !me.fp ? 2 : me.speed < 2.6 && v > 4.5 ? 1 : 0; this.effort += v * .004; this.thrown = 0; if (v > 14.5 && me.speed > 5 && me.state === 'ground') this.trip = 0; }
     else if (e.t === 'move' && LAUNCH.includes(e.name!)) { this.again = true; this.u = 0; this.effort += .05; } else if (e.t === 'respawn') { this.up = 1; this.name = ''; this.reset(me); this.fresh = true; }
-    else if (e.t === 'block') { this.jolt[1] += e.d! > 15 ? 13 : 8; this.shock[0][1] -= e.d! > 15 ? 6 : 3.2; this.dip[1] -= e.d! > 15 ? 1.8 : .8; } else if (e.t === 'parry') { this.parry = 0; this.dip[1] -= 1.6; } else if (e.t === 'guardbreak') { this.open = .5; this.shock[0][1] -= 6; } else if (e.t === 'kick') this.effort += .04;
+    else if (e.t === 'block') { this.jolt[1] += e.d! > 15 ? 13 : 8; this.shock[0][1] -= e.d! > 15 ? 6 : 3.2; this.dip[1] -= e.d! > 15 ? 1.8 : .8; } else if (e.t === 'parry') { this.parry = 0; this.dip[1] -= 1.6; } else if (e.t === 'guardbreak') { this.open = .5; this.shock[0][1] -= 6; } else if (e.t === 'kick' && e.go) this.effort += .04;
   }
 
   // ---------------------------------------------------------------- every picture

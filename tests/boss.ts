@@ -11,6 +11,7 @@ const fight = (rank: number, phase: number) => { b.reset(rank); b.state = 'fight
 function stepAll(i: Intent) { me.step(i); b.step(); w.step(); }
 const bad4 = () => { for (const n of PARTS) { const p = b.parts[n], q = p.q; if (![p.p.x, p.p.y, p.p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)) return n; } return ''; };
 if (only !== 'duel') {
+  { const n: number[] = []; for (const h of [0, 3, 3.8, 3.333]) { b.reset(1); b.hush = h; w.events.length = 0; b.wake(); let k = 0; for (let i = 0; i < 300; i++) { stepAll(idle()); k += w.events.filter(e => e.t === 'bosswake').length; w.events.length = 0; } n.push(k); } b.hush = 0; b.reset(1); w.events.length = 0; ok('his name appears when he wakes', n.every(x => x === 1), n.join(' ')); }
   // every attack must hurt someone who does nothing, and hardly hurt someone who answers it the right way. A swarm is counted by its whole damage, not by single hits.
   const D: Record<string, number> = { storm: 18, scrap: 16, saws: 16, bloom: 14, loom: 14, stomp: 10, slam: 7, rush: 16, cage: 14, nova: 16, doom: 14 };
   const away = (i: Intent, x: number, z: number) => { const l = Math.hypot(x, z) || 1; i.mx = x / l; i.mz = z / l; i.sprint = true; };

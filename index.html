@@ -3,7 +3,7 @@
 /* ?reset in the address takes everything off the device before anything of the game is loaded, so it helps even if a stored copy of the program is broken */
 if (/[?&]reset(?=&|$)/.test(location.search)) { stop(); (async () => { try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* there was nothing */ } location.replace(location.pathname + location.search.replace(/([?&]reset)(?=&|$)/, '$1=done') + location.hash); })(); }
 </script><title>Dreadnova</title>
-<meta name="claude:search" content="Dreadnova, a playable 3D browser game test. Run, slide, dive and somersault across a chain of islands in third person, then switch to first person for stronger dual plasma pistols. Works with touch, controller, keyboard and mouse, in English and German.">
+<meta name="claude:search" content="Dreadnova, a playable 3D browser game test. Run, slide, dive and somersault across a chain of islands in third person, then switch to first person, where two caged plasma stars over your fists hit much harder. Works with touch, controller, keyboard and mouse, in English and German.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#14252b">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dreadnova"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="./app.webmanifest"><link rel="icon" type="image/png" sizes="64x64" href="./icon/64.png"><link rel="icon" type="image/png" sizes="192x192" href="./icon/192.png"><link rel="apple-touch-icon" href="./icon/180.png">
@@ -14,6 +14,7 @@ if (/[?&]reset(?=&|$)/.test(location.search)) { stop(); (async () => { try { for
 <div id="hud" hidden>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
   <svg id="heat" viewBox="0 0 100 100"><path d="M 78 24 A 38 38 0 0 1 78 76" pathLength="100"/><path id="heatv" d="M 78 76 A 38 38 0 0 0 78 24" pathLength="100"/></svg>
+  <svg id="load" viewBox="0 0 100 100"><path d="M 22 76 A 38 38 0 0 1 22 24" pathLength="100"/><path id="loadv" d="M 22 76 A 38 38 0 0 1 22 24" pathLength="100"/></svg>
   <div id="doom"></div><div id="boss"><b></b><div></div><p id="poise"><i></i></p></div><div id="name"></div><div id="guard"><i></i></div><div id="hp"><i></i></div><div id="air"><i></i><b></b></div><div id="harm"></div><div id="white"></div>
   <div id="goal" hidden><i></i><b></b></div><div id="guide"></div><div id="finger"><i></i></div><div id="hint"></div><div id="trick"></div><div id="fps"></div>
   <div id="film"><i></i><i></i><div id="card"><small></small><b></b><div><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div><p></p></div><button id="skip"></button></div>
@@ -21,7 +22,7 @@ if (/[?&]reset(?=&|$)/.test(location.search)) { stop(); (async () => { try { for
   <button id="menu" aria-label="Menu"><span></span><span></span></button>
   <div id="touch">
     <div id="base"><div id="knob"></div></div>
-    <button id="tFire"></button><button id="tJump"></button><button id="tCrouch"></button><button id="tGuard"></button><button id="tKick"></button><button id="tView"></button><button id="tPower"></button>
+    <button id="tFire"></button><button id="tJump"></button><button id="tCrouch"></button><button id="tGuard"></button><button id="tKick"></button><button id="tView"></button>
   </div>
 </div>
 <div id="screen"><div id="panel"><h1 id="title">DREADNOVA</h1><div id="body"><p class="note">&nbsp;</p><div id="bar"><i></i></div></div></div></div>

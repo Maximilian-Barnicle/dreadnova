@@ -1,6 +1,6 @@
 # Dreadnova
 
-A single-player open-world shooter for phone and PC browsers. Third person is parkour with weak plasma pistols, first person is slower and hits hard.
+A single-player open-world shooter for phone and PC browsers. Third person is parkour with two weak plasma blasters, first person is slower and hits hard.
 
 ![Colossus Nine, the first boss](docs/colossus-nine.jpg)
 

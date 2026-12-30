@@ -6,25 +6,28 @@ import type { Buddy } from './buddy';
 import type { Player } from '../sim/player';
 import { worn, stir, helmet } from './suit';
 
+/** how high the one drop hangs that he has to jump for */ const HIGH = 3.0;
 const V = () => new THREE.Vector3(), PATH: [number, number][] = [[START.x + 6, START.z + 1], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]];
 /** The first minutes: a lost human follows drops of living metal along the shore to a broken shell, and what waits there becomes the suit. */
 export class Opening {
-  /** seconds into the meeting, or -1 */ t = -1; on = false; private drops: { m: THREE.Mesh; v: THREE.Vector3; home: THREE.Vector3; mine: number }[] = []; shell = new THREE.Group(); private n = 0; at = new THREE.Vector3(BUDDY.x, 0, BUDDY.z); private light = new Lamp(0x4db8ff, 16, 1.6); private said = 0; private clock = 0;
+  /** seconds into the meeting, or -1 */ t = -1; on = false; private drops: { m: THREE.Mesh; v: THREE.Vector3; home: THREE.Vector3; mine: number; /** hangs so high that he has to jump */ high: boolean }[] = []; shell = new THREE.Group(); private n = 0; at = new THREE.Vector3(BUDDY.x, 0, BUDDY.z); private light = new Lamp(0x4db8ff, 16, 1.6); /** seconds until Nuvok calls again */ said = 0; private clock = 0;
   constructor(scene: THREE.Scene, private buddy: Buddy, private say: (mood: string, d: number) => void, pod: THREE.Object3D) {
     this.at.y = surface(BUDDY.x, BUDDY.z); const g = new THREE.IcosahedronGeometry(1, 4);
-    let left = 6; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1], l = Math.hypot(bx - ax, bz - az); for (; left < l; left += 13) { const x = ax + (bx - ax) * left / l, z = az + (bz - az) * left / l, m = new THREE.Mesh(g, buddy.metal), h = V().set(x, surface(x, z) + .75, z); m.position.copy(h); m.scale.setScalar(.12); m.frustumCulled = false; m.renderOrder = 4; this.drops.push({ m, v: V(), home: h, mine: -1 }); this.shell.add(m); } left -= l; }
+    let left = 6; for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], [bx, bz] = PATH[i + 1], l = Math.hypot(bx - ax, bz - az); for (; left < l; left += 13) { const x = ax + (bx - ax) * left / l, z = az + (bz - az) * left / l, m = new THREE.Mesh(g, buddy.metal), high = this.drops.length === 5, h = V().set(x, surface(x, z) + (high ? HIGH : .75), z); m.position.copy(h); m.scale.setScalar(.12); m.frustumCulled = false; m.renderOrder = 4; this.drops.push({ m, v: V(), home: h, mine: -1, high }); this.shell.add(m); } left -= l; }
     // the shell he fell from the sky in: armoured petals burst open around an empty cradle
     pod.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; }); pod.position.copy(this.at).y -= .06; this.shell.add(pod);
     this.light.position.copy(this.at).add(V().set(0, 1.6, 0)); scene.add(this.shell); this.shell.visible = true;
   }
-  begin() { this.on = true; this.t = -1; worn.value = 0; for (const d of this.drops) { d.m.visible = true; d.m.position.copy(d.home); d.mine = -1; } }
+  /** for the first lessons: how many drops follow him, the next one on the way, and the high one as long as it hangs there */
+  get drift() { const D = this.drops, last = D.reduce((a, d, i) => d.mine >= 0 ? i : a, -1), next = D.find((d, i) => i > last && d.mine < 0), high = D.find(d => d.high && d.mine < 0); return { n: this.n, next: next?.home ?? null, high: high?.home ?? null }; }
+  begin() { this.on = true; this.t = -1; this.n = 0; worn.value = 0; for (const d of this.drops) { d.m.visible = true; d.m.position.copy(d.home); d.mine = -1; } }
   end() { this.on = false; this.t = -1; worn.value = 1; this.buddy.hold = null; this.buddy.pour = false; this.light.intensity = 0; for (const d of this.drops) d.m.visible = false; }
   /** the player has seen enough: the suit is there at once */ skip() { if (this.t >= 0) this.t = Math.max(this.t, 9.6); }
   /** 0..1 how far the suit has formed; true when the scene has just finished */
   update(dt: number, me: Player, pos: THREE.Vector3, /** where the camera looks */ view: number): boolean {
     if (!this.on) return false; const T = this.clock += dt, far = Math.hypot(pos.x - this.at.x, pos.z - this.at.z), chest = V().set(pos.x, pos.y + 1.25, pos.z), h = Math.min(dt, 1 / 30);
     this.light.intensity = 26 + 8 * Math.sin(T * 2.2); const rest = V().copy(this.at).add(V().set(0, 1.55 + .12 * Math.sin(T * 1.4), 0));
-    if (this.t < 0) { this.buddy.hold = rest; if ((this.said -= dt) < 0) { this.said = far < 40 ? 4.5 : 9; this.say(far < 40 ? 'call' : 'far', far); } if (far < 5.2 && me.grounded) { this.t = 0; this.say('curious', 0); } }
+    if (this.t < 0) { this.buddy.hold = rest; if ((this.said -= dt) < 0) { this.said = far < 40 ? 4.5 : 9; this.say(far < 40 ? 'call' : 'far', far); } if (far < 6 && me.grounded) { this.t = 0; this.say('curious', 0); } }
     else {
       const t0 = this.t, t = this.t += dt, once = (a: number) => t0 < a && t >= a;
       // shy look from both sides, a circle around the stranger, a moment of quiet, then in
@@ -37,7 +40,7 @@ export class Opening {
     }
     // drops hover over the ground, join whoever walks by, and melt back into the buddy in the end
     let c = 0; for (const [i, d] of this.drops.entries()) {
-      const p = d.m.position, w = .10 + .025 * Math.sin(T * 3 + i * 2); if (d.mine < 0 && p.distanceTo(chest) < 4.2) { d.mine = this.n++; this.say('drop', this.n); }
+      const p = d.m.position, w = (d.high && d.mine < 0 ? .15 : .10) + .025 * Math.sin(T * 3 + i * 2); if (d.mine < 0 && (d.high ? !me.grounded && Math.hypot(p.x - chest.x, p.z - chest.z) < 1.9 && p.y - chest.y < .95 : p.distanceTo(chest) < 4.2)) { d.mine = this.n++; this.say('drop', this.n); }
       const a = T * 1.7 + d.mine * 2.4, go = d.mine < 0 ? d.home.clone().add(V().set(0, Math.sin(T * 1.6 + i) * .12, 0)) : this.t > 1 ? this.buddy.root.position : /* they play behind him and at his sides as the camera sees him, never in front of him */ chest.clone().add(V().set(-Math.sin(view + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16), .1 + .45 * Math.sin(a * .7 + d.mine), -Math.cos(view + Math.sin(a) * 1.75) * (1.15 + d.mine % 4 * .16)));
       const run = V().set(me.v.x, me.v.y * .6, me.v.z).multiplyScalar(d.mine >= 0 && this.t < 1 ? .9 : 0); d.v.addScaledVector(V().copy(go).sub(p), (d.mine < 0 ? 12 : 46) * h).sub(run).multiplyScalar(Math.exp(-(d.mine < 0 ? 3 : 7) * h)).add(run); p.addScaledVector(d.v, h); if (d.mine >= 0 && this.t < 1) this.buddy.aside.push(dt, p, d.v, .66); const sp = Math.min(1.2, d.v.length() * .07); d.m.scale.set(w / (1 + sp * .4), w / (1 + sp * .4), w * (1 + sp)); if (sp > .05) d.m.lookAt(p.x + d.v.x, p.y + d.v.y, p.z + d.v.z); if (this.t > 1.4 && p.distanceTo(this.buddy.root.position) < .35) d.m.visible = false; if (d.m.visible) c++;
     } void c; return false;

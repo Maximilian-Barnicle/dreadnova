@@ -47,7 +47,7 @@ export class Player {
   private move(name: string) { this.lastMove = name; this.w.emit({ t: 'move', name }); }
   private resize(h: number) { if (h === this.h) return; this.h = h; this.col.setHalfHeight(Math.max(.01, h / 2 - R)); this.col.setTranslationWrtParent(v3(0, h / 2, 0)); /* at once, or he stands in the floor for one step and is thrown up */ this.col.setTranslation(v3(this.p.x, this.p.y + h / 2, this.p.z)); }
   private room(h: number) { for (const [x, z] of [[0, 0], [.22, 0], [-.22, 0], [0, .22], [0, -.22]]) if (this.w.ray(v3(this.p.x + x, this.p.y + .4, this.p.z + z), v3(0, 1, 0), h - .38, G_WORLD, this.body)) return false; return true; }
-  private stand(s: 'stand' | 'crouch' | 'prone') { const h = s === 'stand' ? TALL : s === 'crouch' ? LOW : FLAT; if (h > this.h && !this.room(h)) return false; this.stance = s; this.resize(h); return true; }
+  stand(s: 'stand' | 'crouch' | 'prone') { const h = s === 'stand' ? TALL : s === 'crouch' ? LOW : FLAT; if (h > this.h && !this.room(h)) return false; this.stance = s; this.resize(h); return true; }
   hp = 100; dead = 0; safe = 0; dashT = 0; canDash = false; private dashUsed = false; private calm = 0;
   /** the shield Nuvok makes: energy 0..1, how long it has been up, and how long it stays broken */
   guard = false; guardT = 9; /** missiles stuck in it; they fly back when it opens */ stuck = 0; shield = 1; broken = 0; private look = 0; last: '' | 'block' | 'parry' = ''; private rest = 0;

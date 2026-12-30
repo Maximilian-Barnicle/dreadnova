@@ -142,6 +142,7 @@ export const POSE = {
   // the last moment of a dive: arms bend towards the ground, chest comes up
   dive2: S({ y: .74, z: -.12, hip: [1.42, 0, 0], back: [-.40, 0, 0], head: [.50, 0, 0], sl: [.35, .2], sr: [.35, .2], al: [.32, .72, .46, .6], ar: [.32, .72, .46, .6], ll: [.12, .62, -.94, 1.7, 0, 0], lr: [.12, .66, -.90, 1.8, 0, 0] }),
   // sliding on the chest
+  /** asleep on his front: one arm beside his head, one along the body, his cheek on the sand */ faint: S({ y: .115, x: 0, z: 0, hip: [1.56, 0, .06], back: [.02, -.10, .06], head: [-.10, 1.05, .10], sl: [.02, .1], sr: [.02, .1], al: [.42, .02, .52, .5], ar: [.30, -.02, -.34, .3], ll: [.13, .05, -.95, 2.45, .35, 0], lr: [.27, .05, -.74, 2.35, .5, .7] }),
   belly: S({ y: .17, z: -.05, hip: [1.52, 0, 0], back: [-.36, 0, 0], head: [.42, 0, 0], sl: [.2, .2], sr: [.2, .2], al: [.50, .66, .30, .7], ar: [.50, .66, .30, .7], ll: [.14, .10, -.90, 1.75, 0, 0], lr: [.16, .24, -.80, 2.1, 0, 0] }),
   // arms of the guard: crossed in front of face and chest
   guard: S({ y: .86, z: -.03, hip: [.10, .20, 0], back: [.16, -.10, 0], head: [.10, 0, 0], sl: [.12, .35], sr: [.12, .35], al: [-.14, .18, .52, -.35, .2, .4], ar: [-.10, .32, .44, -.35, .2, .4], ll: [.13, 0, .20, 0, .1, .1], lr: [.14, 0, -.20, .1, .35, .1] }),
@@ -150,5 +151,7 @@ export const POSE = {
   // the moment the guard is thrown open
   open: S({ y: .88, z: -.02, hip: [-.02, .1, 0], back: [-.14, 0, 0], head: [.02, 0, 0], sl: [.1, -.2], sr: [.1, -.2], al: [.84, .24, .22, .5], ar: [.84, .24, .22, .5] }),
   // on the board: left foot ahead, body sideways
+  /** high over the water: the back hand grabs the edge in front of his toes, the other arm points to the sky */ indy: S({ y: .37, x: .02, z: -.02, hip: [.98, -1.20, 0], back: [.46, .04, .26], head: [-.62, .60, 0], sl: [.45, -.1], sr: [0, .25], al: [.15, .97, .05, .2], ar: [.02, -.92, .30, .3], ll: [0, 0, .40, 0, -1.10, .55], lr: [0, 0, -.42, 0, 1.42, .45] }),
+  /** the front hand pulls the edge behind his heels up, he bends like a bow */ bow: S({ y: .31, x: .10, z: .06, hip: [-.72, -1.0, -.38], back: [.05, .42, -.26], head: [.35, .35, .1], sl: [0, -.35], sr: [.35, .1], al: [.20, -.88, -.36, .3], ar: [.62, .76, .12, .3], ll: [0, 0, .40, 0, -1.10, .10], lr: [0, 0, -.42, 0, 1.42, .0] }),
   board: S({ y: .80, x: .02, z: -.03, hip: [.20, -1.12, 0], back: [.24, .34, 0], head: [.06, -.12, 0], al: [.80, -.10, .26, .5], ar: [.86, .10, .02, .5], ll: [0, 0, .40, 0, -1.10, .25], lr: [0, 0, -.42, 0, 1.42, .1] }),
 };

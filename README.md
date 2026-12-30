@@ -13,6 +13,8 @@ npm run build      # finished game in dist/
 npm test           # automatic tests of movement and boss fights
 ```
 
+To change a voice line, edit `src/lines.json` and run `tools/voice/build_voices.py` with the name of the line. How to get the voice model stands at the top of that file. `node tests/voice.mjs` checks the voices in the running game.
+
 Add `?webgl` to the address to use WebGL 2 instead of WebGPU.
 
 
@@ -39,6 +41,8 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/sim` | Rules, movement, physics, bosses. Runs without graphics |
 | `src/render` | Everything you see |
 | `src/music.ts`, `src/audio.ts` | Music and sounds, made in the browser |
+| `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
+| `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
 | `tools/blender` | Scripts that build the 3D models |
 | `tests` | Automatic tests and screenshot tools |
 

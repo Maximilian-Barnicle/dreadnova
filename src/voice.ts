@@ -24,7 +24,7 @@ const NUVOK: Record<string, { s: [string, number][]; en: string; de: string }> =
 export interface Scene { boss: Colossus; nine: Colossus; tow: Undertow; me: Player; meeting: number; suit: boolean; first: boolean; /** where Nuvok is on the screen, 0..1, or null when he is not to be seen */ nuvok: { x: number; y: number } | null }
 
 export class Talk {
-  private cur: { id: LineId; left: number; prio: number } | null = null; private queue: { id: LineId; o: Opt; wait: number }[] = []; private cools = new Map<string, number>(); private clock = 0; private quiet = 0; private subT = 0; private nuT = 0; private old = { dead: -1, final: -1, meet: -1 }; private idle = 0; private count = ''; private fresh = new Set<string>(); private heads: Record<string, () => P3 | null>;
+  private cur: { id: LineId; left: number; prio: number } | null = null; private queue: { id: LineId; o: Opt; wait: number }[] = []; private cools = new Map<string, number>(); private clock = 0; private quiet = 0; private subT = 0; private nuT = 0; private old = { dead: -1, final: -1, meet: -1 }; private idle = 0; private count = ''; private fresh = new Set<string>(); /** half the width of what Nuvok says */ private half = 60; private heads: Record<string, () => P3 | null>;
   private say$ = document.getElementById('say')!; private nu$ = document.getElementById('nuvok')!;
   constructor(private snd: Sound, private s: () => Scene) { const at = (b: () => Colossus) => () => b().parts.head.p; this.heads = { nine: at(() => this.s().nine), tow: at(() => this.s().tow) }; }
   static text(id: LineId) { const l = LINES[id] as Line; return l.key ? t(l.key as Key) : l[langNow()]!; }
@@ -44,7 +44,7 @@ export class Talk {
   nuvok(mood: string, d = 0) {
     if (!settings.subs) return; const e = this.nu$, p = e.firstElementChild!, L: [string, number][] = mood === 'note' ? [['♪', [0, .9, .4, .7, .3, 1, .8, 1][d % 8]]] : NUVOK[mood]?.s; if (!L) return; const song = mood === 'note' && this.nuT > .4 && e.classList.contains('song');
     if (!song) p.replaceChildren(); L.forEach(([x, h], i) => { const b = document.createElement('i'); b.textContent = x; b.style.setProperty('--h', String(h)); b.style.setProperty('--d', i * .16 + 's'); p.append(b); });
-    e.lastElementChild!.textContent = mood === 'note' ? '' : NUVOK[mood][langNow()]; e.className = mood === 'note' ? 'on song' : 'on'; this.nuT = mood === 'note' ? 2 : 2.6;
+    e.lastElementChild!.textContent = mood === 'note' ? '' : NUVOK[mood][langNow()]; e.className = mood === 'note' ? 'on song' : 'on'; this.nuT = mood === 'note' ? 2 : 2.6; this.half = (p as HTMLElement).offsetWidth / 2 + 6;
   }
   /** a feeling out of the game itself, with its sound */
   feel(mood: string, cool: number) { if (!this.s().suit || !this.ready('nu', 3) || !this.ready('nu_' + mood, cool)) return; this.snd.buddy(mood); this.nuvok(mood); }
@@ -67,7 +67,7 @@ export class Talk {
       case 'move': if (e.name === 'bigwave' || e.name === 'boardspin') this.feel('wow', 35); break;
     }
   }
-  /** decodes the lines that may come next, one at a time, so that they start without a pause */ private warm(near: (b: Colossus) => number) { if ((this.warmT += 1) % 6) return; const { nine, tow } = this.s(), a = near(nine) < 260, b = near(tow) < 260, id = (Object.keys(LINES) as LineId[]).find(i => (i[0] === 'h' || i[0] === 'u' && b || 'ngf'.includes(i[0]) && a) && this.snd.lasts(i) && !this.snd.knows(i)); if (id) this.snd.learn(id).catch(() => {}); } private warmT = 0;
+  /** decodes the lines that may come next, one at a time, so that they start without a pause */ private warm(near: (b: Colossus) => number) { if ((this.warmT += 1) % 6) return; const { nine, tow } = this.s(), a = near(nine) < 260, b = near(tow) < 260; if (near(nine) > 330) this.snd.forget(/^[nfg]_/); if (near(tow) > 330) this.snd.forget(/^u_/); const id = (Object.keys(LINES) as LineId[]).find(i => (i[0] === 'h' || i[0] === 'u' && b || 'ngf'.includes(i[0]) && a) && this.snd.lasts(i) && !this.snd.knows(i)); if (id) this.snd.learn(id).catch(() => {}); } private warmT = 0;
   private lastFour: P3 = { x: 0, y: 0, z: 0 };
   /** the scenes: lines that belong to a moment of a scene, not to an event */
   update(dt: number) {
@@ -84,6 +84,6 @@ export class Talk {
     if (!boss.active && !this.cur && S.suit) { const d = near(nine), e = near(tow); if (nine.state === 'sleep' && d < 82 && d > nine.arena.r) { if (this.ready('n_sleep', 50)) this.say('n_sleep', { prio: 1 }); else if (S.first && d < 64 && this.ready('h_huge', 1e9)) this.say('h_huge', { prio: 1 }); } if (tow.state === 'sleep' && e < 66 && e > 36 && !me.under) this.say('u_watch', { prio: 1, cool: 60 }); }
     this.idle = me.speed < .3 && me.grounded && !boss.active && S.suit ? this.idle + dt : 0; if (this.idle > 16) { this.idle = -30; this.feel('bored', 60); }
     if ((this.subT -= dt) < 0 || !settings.subs) this.say$.classList.remove('on'); if ((this.nuT -= dt) < 0 || !settings.subs) this.nu$.classList.remove('on');
-    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(.14, Math.min(.7, q ? q.x : .22)), y = Math.max(.26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${(x * innerWidth).toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
+    { const q = S.nuvok, e = this.nu$.style; if (this.nuT > -1) { const x = Math.max(this.half, Math.min(innerWidth - this.half, (q ? Math.min(.7, q.x) : .22) * innerWidth)), y = Math.max(.26, Math.min(.72, q ? q.y : .62)); e.transform = `translate(${x.toFixed(1)}px,${(y * innerHeight).toFixed(1)}px)`; } }
   }
 }

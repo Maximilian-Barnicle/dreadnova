@@ -142,7 +142,7 @@ export const POSE = {
   // the last moment of a dive: arms bend towards the ground, chest comes up
   dive2: S({ y: .74, z: -.12, hip: [1.42, 0, 0], back: [-.40, 0, 0], head: [.50, 0, 0], sl: [.35, .2], sr: [.35, .2], al: [.32, .72, .46, .6], ar: [.32, .72, .46, .6], ll: [.12, .62, -.94, 1.7, 0, 0], lr: [.12, .66, -.90, 1.8, 0, 0] }),
   // sliding on the chest
-  /** asleep on his front: one arm beside his head, one along the body, his cheek on the sand */ faint: S({ y: .115, x: 0, z: 0, hip: [1.56, 0, .06], back: [.02, -.10, .06], head: [-.10, 1.05, .10], sl: [.02, .1], sr: [.02, .1], al: [.42, .02, .52, .5], ar: [.30, -.02, -.34, .3], ll: [.13, .05, -.95, 2.45, .35, 0], lr: [.27, .05, -.74, 2.35, .5, .7] }),
+  /** asleep on his front: one arm beside his head, one along the body, his cheek on the sand */ faint: S({ y: .125, x: .02, z: -.12, hip: [1.58, .02, .05], back: [.02, -.05, -.06], head: [.02, -1.42, -1.38], sl: [.05, .05], sr: [.22, .10], al: [.34, -.84, .10, .2], ar: [.52, .58, .16, .4], ll: [.12, .06, -1.05, 2.55, .30, 0], lr: [.30, .05, -.84, 2.30, .55, .9] }),
   belly: S({ y: .17, z: -.05, hip: [1.52, 0, 0], back: [-.36, 0, 0], head: [.42, 0, 0], sl: [.2, .2], sr: [.2, .2], al: [.50, .66, .30, .7], ar: [.50, .66, .30, .7], ll: [.14, .10, -.90, 1.75, 0, 0], lr: [.16, .24, -.80, 2.1, 0, 0] }),
   // arms of the guard: crossed in front of face and chest
   guard: S({ y: .86, z: -.03, hip: [.10, .20, 0], back: [.16, -.10, 0], head: [.10, 0, 0], sl: [.12, .35], sr: [.12, .35], al: [-.14, .18, .52, -.35, .2, .4], ar: [-.10, .32, .44, -.35, .2, .4], ll: [.13, 0, .20, 0, .1, .1], lr: [.14, 0, -.20, .1, .35, .1] }),

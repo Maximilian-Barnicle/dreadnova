@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { dFdx, dFdy, log2, time, property, positionGeometry, ivec2, int, sqrt, Fn, vec2, vec3, vec4, float, attribute, positionWorld, normalWorldGeometry, cameraViewMatrix, cameraPosition, texture, mix, smoothstep, abs, pow, max, clamp, fract, floor, sin, step, positionLocal, uniform, length, normalize, varying, min, dot, atan } from './tsl';
 import { height, tile, TILE, TC, X0, Z0, WORLD, SEA, waterAt, landAt, grassAt, snowAt, noise, smooth, scar } from '../sim/terrain';
 import { ARENA, YARD } from '../sim/terrain';
-import { waterMaterial } from './water';
+import { swell, waterMaterial } from './water';
 import * as TSL from 'three/tsl'; const TS = TSL as any;
 import { blocks, TEMPLE } from '../sim/level';
 import { RANGE, Trample, tracks } from './trample'; import { net, wet as under, shine } from './deep';
@@ -129,7 +129,7 @@ export class Ground {
     // shadows come from a coarser grid that only the shadow maps see; every corner takes the lowest ground around it, so it never shades itself
     dull.positionNode = place(H.w); this.shade = (this.fine ? [this.grid(TC, 2, false), this.grid(cells, 2, false)] : [this.grid(TC, 4, false)]).map(g => this.batch(g, dull, 260)); for (const b of this.shade) { b.mesh.castShadow = true; b.mesh.layers.set(CAST); }
     // water: tile = corner and size, spot = place in the layer, layer, height; one flat square is enough, its depth stands in the picture. The open sea around the map belongs to it
-    { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), cell = attribute('cell', 'float') as any, u = positionGeometry.xz, q = varying(spot.xy.add(.5).add(u.mul(cell)).div(S), 'vPoolQ'), lay = varying(spot.z, 'vPoolL'), m = waterMaterial(t, clock, mix(float(80), TS.texture(this.depth, q).depth(int(max(lay, 0).add(.5))).r, step(-.5, lay)), more); m.positionNode = vec3(tile.x.add(u.x.mul(tile.z)), spot.w, tile.y.add(u.y.mul(tile.w)));
+    { const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), cell = attribute('cell', 'float') as any, u = positionGeometry.xz, q = varying(spot.xy.add(.5).add(u.mul(cell)).div(S), 'vPoolQ'), lay = varying(spot.z, 'vPoolL'), X = tile.x.add(u.x.mul(tile.z)), Z = tile.y.add(u.y.mul(tile.w)), rise = swell(TS.vec2(X, Z), clock, spot.w), m = waterMaterial(t, clock, mix(float(80), TS.texture(this.depth, q).depth(int(max(lay, 0).add(.5))).r, step(-.5, lay)).add(varying(rise, 'vPoolH')), more); m.positionNode = vec3(X, spot.w.add(rise), Z);
       this.water = this.batch(g, m, 700, true); this.water.mesh.renderOrder = 2; }
   }
   /** a flat square of points (place in the picture, 1 = lowered edge that hides the seam to the next square) */

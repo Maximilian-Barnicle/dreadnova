@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Player } from '../sim/player';
 import { surface, waterAt } from '../sim/terrain';
-import { Aside } from './aside'; import { stir } from './suit'; import { ease, spring, sm } from './motion';
+import { Aside } from './aside'; import { Rig, plainMaterial } from './rig'; import { stir } from './suit'; import { ease, spring, sm } from './motion';
 const { Fn, If, vec3, float, positionGeometry, mx_worley_noise_float, normalView, mx_noise_float, mx_noise_vec3, smoothstep, uniform, dot, positionViewDirection, pow, max, mix, varying, cross, normalize, abs, transformNormalToView } = TSL as any;
 const V = () => new THREE.Vector3(), TAU = Math.PI * 2;
 /** joy: he hops and circles you. fear: hides behind your back. wow: stands tall and swells. yes, no: nods, shakes. sad: hangs like a drop. mad: spikes. look: flies ahead and points at a place. loop: copies your somersault */
@@ -11,7 +11,7 @@ export type Mood = 'joy' | 'fear' | 'wow' | 'yes' | 'no' | 'sad' | 'mad' | 'look
 export class Buddy {
   /** a place to be instead of the hero's shoulder, for scenes */ hold: THREE.Vector3 | null = null; /** 1 = he is pouring into the suit */ pour = false; metal!: THREE.Material;
   /** everything he is made of; it hops and shakes inside `root` */ private all = new THREE.Group(); private glow = uniform(0); private spike = uniform(0); private axis = uniform(new THREE.Vector3(0, 1, 0)); private squash = uniform(0); private tip = uniform(new THREE.Vector3(0, 0, 1)); private reach = uniform(0);
-  root = new THREE.Group(); private body: THREE.Mesh; private drops: THREE.Mesh[] = []; private bits: { m: THREE.Mesh; a: THREE.Vector3; w: THREE.Vector3; r: number }[] = [];
+  root = new THREE.Group(); /** the pieces of technology in him, drawn as one */ private gears: Rig; private body: THREE.Mesh; private drops: THREE.Mesh[] = []; private bits: { m: THREE.Mesh; a: THREE.Vector3; w: THREE.Vector3; r: number }[] = [];
   private v = V(); private flow = uniform(0); private wild = uniform(.2); private seed = 0; private k = 1; private room = 0; private stretch = 0; private q = new THREE.Quaternion(); private to = V(); private dir = V();
   /** 0..1: in a fight he makes himself small and stays out of the view */
   shy = 0; /** he is the shield right now */ away = false;
@@ -23,7 +23,7 @@ export class Buddy {
     const M = (c: number, metalness: number, roughness: number, e = 0) => { const m = new THREE.MeshStandardMaterial({ color: c, metalness, roughness }); if (e) { m.emissive.set(c); m.emissiveIntensity = e; } return m; }, steel = M(0xc9d3dc, 1, .28), brass = M(0xe0a040, 1, .3), dark = M(0x10202e, .6, .4), cyan = M(0x58e6ff, 0, .5, 3.2), amber = M(0xffa030, 0, .5, 2.6);
     const L: [THREE.BufferGeometry, THREE.Material][] = [[gear(.085, 9), brass], [gear(.058, 7), steel], [new THREE.TorusGeometry(.062, .012, 8, 22), cyan], [new THREE.BoxGeometry(.095, .068, .012), dark], [new THREE.CylinderGeometry(.036, .036, .034, 6), steel], [new THREE.OctahedronGeometry(.036), cyan], [new THREE.CapsuleGeometry(.016, .062, 4, 10), amber], [gear(.044, 6), brass], [new THREE.TorusGeometry(.040, .014, 6, 6), steel], [new THREE.BoxGeometry(.03, .03, .03), amber]];
     L.forEach(([g, m], i) => { const b = new THREE.Mesh(g, m); if (i === 3) { for (const [x, y, c] of [[-.024, .012, cyan], [.02, -.012, amber], [.018, .018, steel]] as const) { const s = new THREE.Mesh(new THREE.BoxGeometry(.022, .014, .018), c); s.position.set(x, y, 0); b.add(s); } } this.all.add(b); this.bits.push({ m: b, a: V().set(i * 2.4, i * 1.7 + 1, i * 3.1), w: V().set(.31 + i % 3 * .11, .43 + i % 4 * .07, .37 + i % 5 * .06), r: i < 3 ? .075 : .15 }); });
-    for (const b of this.bits) b.m.traverse(o => { o.renderOrder = 2; });
+    this.gears = new Rig(this.bits.map(b => b.m)); for (const m of this.gears.fuse(this.all, () => false, plainMaterial())) { m.renderOrder = 2; m.castShadow = false; }
     scene.add(this.root);
   }
   private liquid() {
@@ -81,7 +81,7 @@ export class Buddy {
     this.stretch += (Math.min(.75, sp * .055) - this.stretch) * Math.min(1, 9 * dt); if (sp > .4) { this.q.setFromUnitVectors(V().set(0, 0, 1), this.dir.copy(this.v).normalize()); this.body.quaternion.slerp(this.q, Math.min(1, 8 * dt)); }
     const C = this.ch; this.all.position.set(C.x[0] * c + C.z[0] * s, C.y[0], -C.x[0] * s + C.z[0] * c); this.iq.copy(this.body.quaternion).invert(); this.axis.value.set(0, 1, 0).applyQuaternion(this.iq); this.squash.value = Math.max(-.5, Math.min(.9, C.sq[0])); this.spike.value = Math.max(0, C.spike[0]); this.glow.value = C.glow[0]; this.reach.value = Math.max(0, C.tip[0]); if (this.mood === 'sad') this.dir.set(0, -1, 0); else { this.dir.copy(this.at).sub(R); if (this.dir.lengthSq() < .04) this.dir.set(0, 1, 0); } this.tip.value.copy(this.dir.normalize()).applyQuaternion(this.iq);
     const a = .34 * (1 - this.shy * .55) * (.35 + .65 * this.k) * (1 + C.grow[0]), w = 1 / Math.sqrt(1 + this.stretch), pulse = 1 + .05 * Math.sin(this.seed * 2.6); this.body.scale.set(a * w * pulse, a * w / pulse, a * (1 + this.stretch));
-    for (const b of this.bits) { const t = this.seed, r = b.r * this.k; b.m.position.set(Math.sin(t * b.w.x + b.a.x) * r, Math.sin(t * b.w.y + b.a.y) * r * .9, Math.sin(t * b.w.z + b.a.z) * r).multiplyScalar(1 / (1 + this.stretch * .4)); b.m.rotation.set(t * b.w.x + b.a.x, t * b.w.y + b.a.y, t * .3); b.m.scale.setScalar(Math.max(.01, this.k * 1.25 * (1 - this.shy * .55))); }
+    for (const b of this.bits) { const t = this.seed, r = b.r * this.k; b.m.position.set(Math.sin(t * b.w.x + b.a.x) * r, Math.sin(t * b.w.y + b.a.y) * r * .9, Math.sin(t * b.w.z + b.a.z) * r).multiplyScalar(1 / (1 + this.stretch * .4)); b.m.rotation.set(t * b.w.x + b.a.x, t * b.w.y + b.a.y, t * .3); b.m.scale.setScalar(Math.max(.01, this.k * 1.25 * (1 - this.shy * .55))); } this.gears.update();
     // drops leave the blob, circle once and melt back in
     this.drops.forEach((d, i) => { const u = (this.seed * (.21 + i * .035) + i * .27) % 1, out = Math.sin(u * Math.PI), g = this.seed * .8 + i * 1.9; d.position.set(Math.cos(g) * (.22 + .34 * out), Math.sin(g * .7 + i) * .30 * out, Math.sin(g) * (.22 + .34 * out)).multiplyScalar(1 - this.shy * .55).addScaledVector(this.v, -.028 * out); d.scale.setScalar((.030 + i * .010) * this.k * Math.min(1, out * 3)); });
   }

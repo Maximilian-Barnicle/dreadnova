@@ -19,7 +19,8 @@ export const MOVE = {
 
 /** Kicks. Seconds: `len` the whole move, `hit` the foot arrives, `till` it has passed, `free` he may run on, `next` the button counts again. Then how hard, how much it hurts, how far it reaches and how wide (1 = straight ahead, -2 = all around) */
 export const KICK = {
-  snap: { len: .42, hit: .075, till: .16, free: 0, next: .42, power: 15, dmg: 6, reach: 2.3, wide: .35, lift: .36 },        // first person
+  snap: { len: .46, hit: .085, till: .18, free: 0, next: .34, power: 17, dmg: 10, reach: 2.4, wide: .35, lift: .36 },       // first person: straight ahead, right and left in turn
+  axe: { len: .62, hit: .19, till: .30, free: 0, next: .48, power: 21, dmg: 22, reach: 2.6, wide: .20, lift: .55 },         // first person, the third in a row: the heel comes down from above
   round: { len: .46, hit: .09, till: .17, free: .27, next: .24, power: 17, dmg: 8, reach: 2.2, wide: .10, lift: .38 },      // on the spot; a short step towards the target comes with it
   spin: { len: .62, hit: .15, till: .30, free: .42, next: .46, power: 22, dmg: 14, reach: 2.4, wide: -2, lift: .42 },       // the second one: a whole turn, everything around him flies
   fly: { len: .60, hit: .07, till: .60, free: 0, next: .40, power: 20, dmg: 12, reach: 2.1, wide: .25, lift: .46 },         // out of the run, or while he still rises

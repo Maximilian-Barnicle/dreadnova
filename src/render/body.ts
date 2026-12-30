@@ -108,7 +108,7 @@ export class Body {
         if (me.prep > 0) return go('squat', .025); if (me.dashT > 0) return go('dash', .04); if (me.stance === 'prone') { this.landing = 0; return go('crawl', n === 'belly' ? .12 : .16); } if (me.turnT > 0) { this.landing = 0; return go('turn', .045); }
         if (this.landing) { const hard = this.landing > 1, D = hard ? this.C.landHard.dur : this.C.land.dur; if (v > 2.6 && me.stun <= 0 || (n === 'land' || n === 'landHard') && this.t > D - .05 || me.stance !== 'stand') this.landing = 0; else return go(hard ? 'landHard' : 'land', hard ? .035 : .04); }
         if (me.stance === 'crouch') return go('sneak', n === 'slide' ? .12 : .11);
-        if (kick === 'snap' && v < 3.2) return go('kick', .04); if (this.up > 0) { if (v > .5 || n === 'rise' && this.t > this.C.rise.dur / 1.5) this.up = 0; else return go('rise', .02); }
+        if ((kick === 'snap' || kick === 'axe') && v < 3.2) return go('kick', .04); if (this.up > 0) { if (v > .5 || n === 'rise' && this.t > this.C.rise.dur / 1.5) this.up = 0; else return go('rise', .02); }
         if (me.brake) return go(me.brake > 1 ? 'skid' : 'brake', .05); if ((n === 'brake' || n === 'skid') && v < 1.2 && this.t < this.C[n].dur - .04) return;
         if (n === 'slide' && v > 2 || n === 'slideOut' && this.t < .20 && v > 1) return go('slideOut', .05);
         if (v > .35) return go('move', n === 'idle' ? .05 : n === 'turn' ? .06 : n === 'slideOut' ? .07 : .085); return go('idle', n === 'move' ? .13 : .15);
@@ -139,7 +139,7 @@ export class Body {
       case 'turn': { const T = me.turned ? Math.max(t, .22) : Math.min(t, .20); this.turnAt = t < dt * 1.5 ? 0 : Math.min(T, (this.turnAt ?? 0) + dt * 1.6); clip(C.turn, this.turnAt); spread = .7; break; }
       case 'land': { clip(C.land, t); const k = sm(3.5, 11, this.landV); if (k < 1) { sample(C.idle, clock, X); mix(X, A, .35 + .65 * k, A); } st[0] = st[1] = 1; spread = .5; break; }
       case 'landHard': clip(C.landHard, t); spread = .8 - t; break;
-      case 'kick': clip(C.kick, KICK.snap.len - me.kickT); fist = .9; break;
+      case 'kick': clip(C.kick, me.kickAt); fist = .9; break;
       // the picture has its own clock and stays with the one of the game. While he steps up to the target no foot is fixed
       case 'round': case 'spin': case 'stomp': case 'pound': { const T = this.name === 'pound' ? me.stomped : me.kickAt; if (Math.abs(T - t) > .025) this.t = T; clip(C[this.name], Math.min(this.t, C[this.name].dur)); if (this.name !== 'pound' && T < KICK.step) st[0] = st[1] = 0; if (this.name === 'pound') this.busy = true; fist = 1; break; }
       // the long shape stays until the ground comes near, then the legs get ready to run on
@@ -172,7 +172,7 @@ export class Body {
     // a wall right in front of him: the legs find room and a foot goes against it
     if (this.nearK[0] > .01 && (AIR.has(this.name) || this.name === 'squat')) { this.solve(POSE.near, X, mir); mix(A, X, clamp(this.nearK[0], 0, 1) * (this.name === 'squat' ? .5 : .85), A); }
     // the front kick of the first person while he runs or flies: only the leg
-    if (me.kick === 'snap' && this.name !== 'kick' && (this.name === 'move' || AIR.has(this.name))) { const k = sm(0, .06, .42 - me.kickT) * sm(0, .10, me.kickT); sample(C.kick, .42 - me.kickT, X); mixMask(A, X, k, LEGR, A); st[1] *= 1 - k; }
+    if ((me.kick === 'snap' || me.kick === 'axe') && this.name !== 'kick' && (this.name === 'move' || AIR.has(this.name))) { const k = sm(0, .06, me.kickAt) * sm(0, .10, me.kickT); sample(C.kick, me.kickAt, X); mixMask(A, X, k, LEGR, A); st[1] *= 1 - k; }
     // tripped: he runs on, but arms and back fight for the balance
     if (this.trip < .9) { this.trip += dt; if (C.stumble && (this.name === 'move' || this.name === 'fall')) { sample(C.stumble, this.trip, X); mixMask(A, X, sm(0, .07, this.trip) * sm(.85, .45, this.trip) * .85, BUST, A); spread = .8; } }
     if (view.aim) fist = 0; this.fist += (fist - this.fist) * damp(.06, dt); this.spread += (spread * (1 - this.fist) - this.spread) * damp(.06, dt); void W;

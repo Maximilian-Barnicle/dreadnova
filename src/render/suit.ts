@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import * as T from 'three/tsl';
-const { texture, normalMap, positionView, normalGeometry, attribute, varying, Fn, vec3, float, positionGeometry, Discard, normalView, mx_noise_float, mx_noise_vec3, smoothstep, time, fract, floor, sin, length, mix, uniform, dot, positionViewDirection, pow, max } = T as any;
+const { texture, normalMap, positionView, normalGeometry, attribute, varying, Fn, vec3, float, positionGeometry, Discard, normalView, mx_noise_float, mx_noise_vec3, smoothstep, time, fract, floor, sin, length, mix, uniform, dot, positionViewDirection, pow, max, atan } = T as any;
 /** 0 calm … 1 stirred up: rises when the hero does something wild, so the metal ripples */
 export const stir = uniform(0);
 /** 0 plain clothes … 1 the whole suit: the metal spreads from the chest over the body */
@@ -35,18 +35,26 @@ export function eyeMaterial(o: THREE.MeshStandardMaterial) {
   m.name = o.name; m.vertexColors = o.vertexColors; m.side = o.side; m.colorNode = mix(mix(texture(o.map!).rgb, vec3(.300, .160, .095), lid), vec3(.018, .010, .008), lash.mul(.85)); m.roughnessNode = mix(float(.16), float(.62), lid); return m;
 }
 const spread = (T as any).Fn(() => length(positionGeometry.sub(vec3(0, 1.30, .02))).add(mx_noise_float(positionGeometry.mul(9)).mul(.07)).sub(worn.mul(1.75)));      // below 0: metal is here
+/** The liquid metal lies on him like muscles: long strands along arms, legs and back, thick in the middle of a limb and thin at the joints. So every movement can be read from far away, where a wild pattern only looks like camouflage.
+ *  x: 0 dark skin … 1 metal, y: how near the middle of a strand, z: place along the limb in metres, for lights that run along it */
+const strands = (T as any).Fn(() => {
+  const p = positionGeometry, ax = p.x.abs(), n = mx_noise_float(p.mul(5.5).add(vec3(0, time.mul(.06), time.mul(.04)))), arm = smoothstep(.185, .235, ax).mul(smoothstep(1.15, 1.25, p.y)).toVar(), leg = smoothstep(1.0, .93, p.y).toVar(), swell = (x: any, a: number, b: number) => smoothstep(a, a + (b - a) * .32, x).mul(smoothstep(b, b - (b - a) * .32, x));
+  const round = mix(mix(atan(ax, p.z.add(.015)).mul(6).add(p.y.sub(1.25).mul(9)), atan(p.z.add(.036), ax.sub(.112)).mul(3).add(p.y.mul(5.5)), leg), atan(p.z.add(.068), p.y.sub(1.455)).mul(3).add(ax.mul(7)), arm);
+  const thick = mix(mix(swell(p.y, .93, 1.52), max(swell(p.y, .50, 1.02), swell(p.y, .05, .56)), leg), max(swell(ax, .17, .49), swell(ax, .44, .73)), arm), edge = mix(float(.90), float(.30), thick), s = sin(round.add(n.mul(1.15))).toVar();
+  return vec3(smoothstep(edge, edge.add(.24), s), smoothstep(edge.add(.10), 1, s), mix(p.y, ax, arm));
+});
 /** The buddy as a suit: blue liquid metal with tiny pieces of technology drifting inside it. */
 export function suitMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide }), p = positionGeometry, flow = vec3(0, time.mul(.10), time.mul(.05));
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide }), p = positionGeometry, flow = vec3(0, time.mul(.10), time.mul(.05)), S = strands().toVar(), vein = S.x, deep = S.y;
   const n = mx_noise_vec3(p.mul(7).add(flow)).mul(.10).add(mx_noise_vec3(p.mul(21).sub(flow.mul(3))).mul(stir.mul(.22).add(.035)));
-  // dark woven armour skin; the liquid metal runs through it in wide veins that slowly change their way
-  const w1 = mx_noise_float(p.mul(5.2).add(flow.mul(1.4))), w2 = mx_noise_float(p.mul(11.5).sub(flow.mul(2)).add(3.7)), vein = smoothstep(.13, .035, w1.abs().add(w2.mul(.05))).add(smoothstep(.16, .42, w2.mul(.7).add(w1.mul(.6)))).min(1);
-  const hx = (q: any) => { const r = vec3(q.x.add(q.z), q.y, 0), a = fract(r.x).sub(.5).abs(), b = fract(r.y.add(floor(r.x).mul(.5))).sub(.5).abs(); return max(a, b); }, weave0 = hx(p.mul(150)), rib = smoothstep(.36, .5, weave0);
-  m.normalNode = normalView.add(n.mul(vein)).normalize(); m.metalness = 1; m.roughnessNode = mix(rib.mul(.22).add(.50), mx_noise_float(p.mul(9).add(flow)).mul(.10).add(.20), vein);
+  // dark woven armour skin between the strands
+  const hx = (q: any) => { const r = vec3(q.x.add(q.z), q.y, 0), a = fract(r.x).sub(.5).abs(), b = fract(r.y.add(floor(r.x).mul(.5))).sub(.5).abs(); return max(a, b); }, near = smoothstep(3.2, 1.3, positionView.z.negate()).toVar(), weave0 = hx(p.mul(150)), rib = mix(float(.35), smoothstep(.36, .5, weave0), near);
+  m.normalNode = normalView.add(n.mul(vein)).normalize(); m.metalness = 1; m.roughnessNode = mix(rib.mul(.22).add(.50), mx_noise_float(p.mul(9).add(flow)).mul(.08).add(.24), vein);
   const fres = pow(float(1).sub(max(dot(normalView, positionViewDirection), 0)), 3);
-  m.colorNode = Fn(() => { const v = smoothstep(-.35, .45, w1); const liquid = mix(mix(vec3(.020, .10, .40), vec3(.080, .36, .92), v), vec3(.35, .75, 1), fres.mul(.6)), skin = mix(vec3(.030, .040, .058), vec3(.010, .013, .020), rib).add(vec3(.02, .05, .10).mul(fres)); return mix(skin, liquid, vein); })();
-  // drifting bits: small cubes on a jittered grid, seen through the surface
-  const bits = Fn(() => { const sum = float(0).toVar(); for (const [s, sp] of [[34, .5], [57, .8]]) { const q = p.mul(s).add(vec3(0, time.mul(-sp), 0)), c = floor(q), h = fract(sin(dot(c, vec3(12.99, 78.23, 37.72))).mul(43758.55)), f = fract(q).sub(.5), d = max(f.x.abs(), max(f.y.abs(), f.z.abs())); sum.addAssign(smoothstep(.17, .11, d).mul(smoothstep(.80, .86, h)).mul(sin(time.mul(2.2).add(h.mul(40))).mul(.4).add(.6))); } return vec3(.25, 1.25, 2.2).mul(sum.min(1)).mul(stir.mul(1.6).add(1)); })(); m.emissiveNode = (bits as any).mul(vein).add(vec3(.01, .06, .16).mul(vein)); void length;
+  m.colorNode = Fn(() => { const liquid = mix(mix(vec3(.016, .075, .28), vec3(.055, .27, .74), deep), vec3(.30, .68, 1), fres.mul(.55)), skin = mix(vec3(.044, .058, .084), vec3(.016, .021, .032), rib).add(vec3(.03, .07, .13).mul(fres)); return mix(skin, liquid, vein); })();
+  // drifting bits: small cubes on a jittered grid, seen through the surface when the camera is near; from far away only the light that runs along the strands
+  const bits = Fn(() => { const sum = float(0).toVar(); for (const [s, sp] of [[34, .5], [57, .8]]) { const q = p.mul(s).add(vec3(0, time.mul(-sp), 0)), c = floor(q), h = fract(sin(dot(c, vec3(12.99, 78.23, 37.72))).mul(43758.55)), f = fract(q).sub(.5), d = max(f.x.abs(), max(f.y.abs(), f.z.abs())); sum.addAssign(smoothstep(.17, .11, d).mul(smoothstep(.80, .86, h)).mul(sin(time.mul(2.2).add(h.mul(40))).mul(.4).add(.6))); } return vec3(.25, 1.25, 2.2).mul(sum.min(1)).mul(near).mul(stir.mul(1.6).add(1)); })();
+  const pulse = sin(S.z.mul(9).sub(time.mul(2.6))).mul(.5).add(.5).pow(3).mul(.8).add(.2); m.emissiveNode = (bits as any).mul(vein).add(vec3(.010, .055, .15).mul(vein)).add(vec3(.02, .22, .62).mul(deep.pow(3)).mul(pulse).mul(stir.mul(1.8).add(.55))); void length;
   // under it: the walking clothes of somebody who only wanted to go hiking
   const edge = spread().toVar(), metal = smoothstep(.01, -.02, edge), rim = smoothstep(.10, .0, edge).mul(smoothstep(-.10, .0, edge)).mul(smoothstep(.001, .03, worn));
   const x = positionGeometry.x.abs(), y = positionGeometry.y, weave = sin(p.x.add(p.z).mul(900)).mul(sin(p.y.mul(900))).mul(.10).add(mx_noise_float(p.mul(30)).mul(.18)).add(1);
@@ -67,7 +75,7 @@ export const suitGlow = uniform(1);
 export const helmet = uniform(0);
 const LO = 1.50, HI = 1.90;
 /** every piece of armour: colour, roughness, metal, how much it glows, 1 = part of the helmet */
-export const PLATES: Record<string, number[]> = { armor: [.052, .060, .074, .40, .88, 0, 0], armor2: [.30, .33, .38, .34, .88, 0, 0], glow: [.1, .5, .7, .4, 0, 2.0, 0], helm: [.052, .060, .074, .38, .88, 0, 1], helm2: [.30, .33, .38, .34, .88, 0, 1], helmglow: [.1, .5, .7, .4, 0, 2.2, 1], visor: [.006, .02, .05, .08, .55, 0, 1] };
+export const PLATES: Record<string, number[]> = { armor: [.080, .096, .125, .40, .88, 0, 0], armor2: [.38, .42, .48, .34, .88, 0, 0], glow: [.1, .5, .7, .4, 0, 2.0, 0], helm: [.080, .096, .125, .38, .88, 0, 1], helm2: [.38, .42, .48, .34, .88, 0, 1], helmglow: [.1, .5, .7, .4, 0, 2.2, 1], visor: [.006, .02, .05, .08, .55, 0, 1] };
 /** armour of our own design in dark plasma steel. Of the helmet only as much exists as the liquid metal has already formed */
 function plates() {
   const P = varying(attribute('plate', 'vec4'), 'vPlate') as any, K = varying(attribute('kind', 'vec3'), 'vKind') as any, cap = K.z, glow = K.y;

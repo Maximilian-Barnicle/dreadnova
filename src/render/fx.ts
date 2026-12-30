@@ -61,6 +61,11 @@ export class Fx {
   ring(p: V3, r: number, speed: number, k: number, c: number[]) { for (let i = 0; i < k; i++) { const a = (i + R() * .8) / k * 6.283, X = Math.cos(a), Z = Math.sin(a), v = speed * (.75 + R() * .5); this.dust.add({ x: p.x + X * r, y: p.y + r * .22, z: p.z + Z * r }, { x: X * v, y: .4 + R() * .9, z: Z * v }, 1.3 + R() * 1.1, r * .55, r * (1.1 + R() * .7), c, -.15, 2.6); } }
   /** a heavy foot or fist hits the ground */
   stomp(p: V3, v: number) { const r = .9 + v * .75; this.ring(p, r, 3.5 + v * 3.6, Math.min(16, 6 + Math.round(v * 4)), [.66, .59, .48, .30 + Math.min(.35, v * .16)]); this.chunks.burst(p, Math.round(2 + v * 5), 4 + v * 2.2, .35 + v * .2); if (v > .8) this.scars.put(p.x, p.z, r * 1.5, 0); }
+  /** two fists of many tons: the ground bursts, stones fly up and a wall of dust runs outwards */
+  crush(p: V3, r: number) {
+    this.ring(p, r * .34, 15, 16, [.66, .59, .48, .55]); this.ring(p, r * .8, 7, 10, [.58, .52, .43, .5]); this.chunks.burst(p, 34, 11, 1.25); this.scars.put(p.x, p.z, r * 1.15); this.spark(p, { x: 0, y: 1, z: 0 }, 26, 13, [6, 3.2, 1.2], .7);
+    for (let i = 0; i < 9; i++) { const a = R() * 6.283, d = r * (.2 + R() * .55); this.dust.add({ x: p.x + Math.cos(a) * d, y: p.y + .3, z: p.z + Math.sin(a) * d }, { x: Math.cos(a) * 1.6, y: 5 + R() * 6, z: Math.sin(a) * 1.6 }, 1.5 + R() * .8, r * .22, r * .62, [.5, .45, .37, .7], .5, 1.9); }
+  }
   splinter(p: V3) { this.puff(p, 9, [.46, .36, .25, .55], .95, 1.6, 3, .9); this.weight.add(.16); }
   update(dt: number, guns: Guns, falls: { foot: THREE.Vector3; lip: THREE.Vector3 }, camera: THREE.Camera, charge: THREE.Vector3[] | null, chargeK: number) {
     const cam = camera.position;

@@ -1,6 +1,6 @@
 # Asset sources
 
-Everything below is CC0 1.0 (public domain), except the recorded human movements, which are free to use with the note under the table. Files were read through public GitHub mirrors; the original source is listed.
+Everything below is CC0 1.0 (public domain), except the recorded human movements, which are free to use with the note under the table, the voices and the libraries. Files were read through public GitHub mirrors; the original source is listed.
 
 | Used for | Asset | Original source | Read from |
 |---|---|---|---|
@@ -22,6 +22,19 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 
 Made for this game: jumps, flips, climbing, gliding and many other key poses of the hero, hero clothing and gear, plasma pistols, wooden barrels, crashed pod, palms, flowers and grass, Colossus Nine and his armour texture, missiles, saw wheels and ghosts, Nuvok, terrain, water, broken concrete, chimneys, all fire and smoke (own gas simulation), all music.
 Libraries: three.js (MIT), Rapier (Apache-2.0).
+
+## Voices
+
+**All spoken voices in this game are made with AI. Nobody was recorded and no real person is imitated.**
+
+| Used for | Tool | Licence |
+|---|---|---|
+| Colossus Nine, Undertow, Number Four, the other seven of the Eight, the lost human, in English and German | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone Inc., every character is a mix of its preset voices, then changed with own effects. Read from the npm packages @3sln/donki-lle-voice-multi, -multi-2 and -multi-3 (0.1.1), a copy in the sherpa-onnx form | Model: BigScience Open RAIL-M (free, also for published games, as long as it is said that the voices are machine made). Code: MIT |
+| Running the model | sherpa-onnx | Apache-2.0 |
+| Nuvok's sounds | calculated by `tools/voice/build_nuvok.py`, no recording and no AI voice | made for this game |
+| Checking every line (not part of the game) | Whisper base by OpenAI | MIT |
+
+The lines stand in `src/lines.json`. `tools/voice/build_voices.py` speaks them again after a change.
 
 ## Sounds and music
 

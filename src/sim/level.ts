@@ -6,7 +6,7 @@ export interface Block { x: number; y: number; z: number; w: number; h: number; 
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
 export interface Tree { x: number; y: number; z: number; s: number; r: number; /** 0 fir, 1 jacaranda, 2 island tree, 3 palm */ k: number }
 
-export const START = { x: -458, z: -352, yaw: -2.0 }, BUDDY = { x: -129, z: -48 };
+export const START = { x: -263, z: -175, yaw: -1.87 }, BUDDY = { x: -129, z: -48 };
 export const BASE = 2.1;
 export { ARENA } from './terrain';
 /** respawn happens at the nearest one that was reached; nothing is lost */

@@ -44,6 +44,8 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
 | `tools/blender` | Scripts that build the 3D models |
+| `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
+| `tools/icon` | Draws the icons from a formula |
 | `tests` | Automatic tests and screenshot tools |
 
 Sources of the free assets are in [CREDITS.md](CREDITS.md).

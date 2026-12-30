@@ -6,6 +6,7 @@ export interface Block { x: number; y: number; z: number; w: number; h: number; 
 export interface Rock { x: number; y: number; z: number; s: number; r: number; type: 0 | 1 | 2; tilt: number }
 export interface Tree { x: number; y: number; z: number; s: number; r: number; /** 0 fir, 1 jacaranda, 2 island tree, 3 palm */ k: number }
 
+/** where he was washed ashore: his boots still lie in the lake, his head points up the beach */ export const LIE = { x: -258.6, z: -186.1, yaw: 2.217 };
 export const START = { x: -263, z: -175, yaw: -1.87 }, BUDDY = { x: -129, z: -48 };
 export const BASE = 2.1;
 export { ARENA } from './terrain';

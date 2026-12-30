@@ -5,13 +5,13 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 
 > ⚠️ **Make a fresh copy first (`git clone`).** The history of this repository was rewritten on 2026-12-30. The files are the same, but every commit has a new number. Never push a branch that was started from an older copy: if you have unfinished work there, move it over as a patch (`git diff > work.patch`, then `git apply work.patch` in the fresh copy).
 
-🔄 in progress · ⬜ open · ✅ done and merged
+🔄 in progress · ⬜ open · ✅ done and merged · 🔧 the main builder does it, please leave it out
 
 | # | Job | Branch | Status |
 |---|---|---|---|
 | 1 | Voices, Nuvok's sounds, subtitles | `voice-lines` | ✅ |
-| 13 | **Small, please first:** nine new spoken lines for the opening | `opening-lines` | ⬜ |
-| 2 | Big settings: graphics, picture, sound, controls, access, speed test | `settings-plus` | ⬜ |
+| 13 | Nine new spoken lines for the opening | `opening-lines` | ✅ |
+| 2 | Big settings: graphics, picture, sound, controls, access, speed test | `settings-plus` | 🔄 |
 | 3 | Automatic checks for every pull request | `checks` | ⬜ |
 | 4 | Play it like an app on the phone | `phone-app` | ⬜ |
 | 5 | World map and compass | `world-map` | ⬜ |
@@ -20,10 +20,10 @@ The **main builder** owns this file: it reviews every pull request, merges it, t
 | 8 | Windows version (.exe) | `windows-app` | ⬜ |
 | 9 | Peaceful animals | `wildlife` | ⬜ |
 | 10 | Base camps | `camps` | ⬜ |
-| 11 | Bodies for five new weapons | `weapon-bodies` | ⬜ |
+| 11 | Bodies for five new weapons | | 🔧 |
 | 12 | Longer fight music | `longer-fight-music` | ⬜ |
 
-**The main builder is working on:** mountains and their far view (`src/sim/terrain.ts`, `src/render/ground.ts`, `src/render/sky.ts`, `tools/mountains.py`), sounds for the scenes of the guardians, then wild enemies. The hero (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, `camera.ts`) stays with the main builder too.
+**The main builder is working on:** the hero and everything he does (`src/sim/player.ts`, `src/render/body.ts`, `hero.ts`, `moves.ts`, `camera.ts`, `dawn.ts`), and since 30 December five new weapons with all their attacks (`src/sim/guns.ts`, `src/render/nova.ts`, `plasma.ts`, `fx.ts`, `src/input.ts`, the buttons on the screen, `tools/blender/build_nova.py` and new files next to it), then wild enemies.
 
 ## How it works
 
@@ -77,7 +77,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 
 ---
 
-## 1 🔄 Voices, Nuvok's sounds, subtitles · `voice-lines`
+## 1 ✅ Voices, Nuvok's sounds, subtitles · `voice-lines`
 
 **Wanted:** voices for the guardians and other people of the story in English and German. Nuvok never says a word: he only makes sounds, and subtitles in a fitting style show what he means.
 
@@ -89,7 +89,7 @@ The picture tests need Google Chrome at `/usr/bin/google-chrome`. In the page, `
 
 **Test:** `node tests/voice.mjs`, the tests above, and a film with sound of both fights. Voices must be easy to understand through a small phone speaker while the music plays.
 
-## 13 ⬜ Nine new spoken lines for the opening · `opening-lines`
+## 13 ✅ Nine new spoken lines for the opening · `opening-lines`
 The beginning of the game now teaches every move, and the hero comments on it. Nine lines in `src/lines.json` carry `"soon": 1`: they appear as subtitles, but nobody speaks them yet, because the main builder cannot download the voice model.
 
 - Speak them with the same voice as his other lines: `python3 tools/voice/build_voices.py <model folder> h_seen h_under h_built h_far h_did h_hum h_shoot h_caught h_down` (English and German). All other lines stay as they are.
@@ -97,7 +97,7 @@ The beginning of the game now teaches every move, and the hero comments on it. N
 - Then take `"soon": 1` away from the nine lines, run `node tools/pack_sound.mjs` and `node tests/voice.mjs`. That test fails when a line without `"soon"` has no recording, or when it is too quiet.
 - Done when: `tests/voice.mjs` passes, and the pull request says how long each line is and how you checked that the words are understood.
 
-## 2 ⬜ Big settings · `settings-plus`
+## 2 🔄 Big settings · `settings-plus`
 
 **Wanted:** settings as deep as in the big games, and still simple for somebody who only wants to press Play.
 
@@ -225,20 +225,9 @@ The beginning of the game now teaches every move, and the hero comments on it. N
 **Your files:** `tools/blender/build_camp.py`, `assets/models/camp.glb`, `src/render/camp.ts` (`buildCamp(kind, x, z, turn)`), `src/sim/camps.ts` (boxes to stand on and bump into). Do not place them in the world yet: show them with `?camp=1..3` next to the start. The main builder chooses the places.
 **Test:** walk, jump and climb through each camp. Pictures by day and in the evening.
 
-## 11 ⬜ Bodies for five new weapons · `weapon-bodies`
+## 11 🔧 Bodies for five new weapons
 
-**Wanted:** only the models, their materials and moving parts. The main builder makes the shooting. The weapons grow out of the suit, so they share its style: dark worn plates, blue liquid metal between them, thin light lines. Look at the hero and the pistol first.
-
-| Name | What it is | Moving parts |
-|---|---|---|
-| Kestrel | precise rifle for bullets | bolt, magazine, scope that unfolds |
-| Cinderjaw | short, wide fire thrower | jaw that opens, glowing teeth, cooling flaps |
-| Rift Lance | tears a line into space | three rings that turn and spread |
-| Hollow Hand | gauntlet that grabs things from far away | fingers, floating pieces in the palm |
-| Ember Edge | burning blade | blade that unfolds from the forearm |
-
-**Your files:** `tools/blender/build_weapons.py`, `assets/models/weapon_*.glb` (each at most 15,000 triangles and 600 KB), `weapons.html` with `src/dev/weapons.ts` to look at them.
-**Test:** pictures in first person in the right hand, from the side, from close by; every moving part with its own named node.
+The main builder makes these himself since 30 December, together with the shooting. Please leave this job out.
 
 ## 12 ⬜ Longer fight music · `longer-fight-music`
 

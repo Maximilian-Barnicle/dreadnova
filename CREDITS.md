@@ -47,6 +47,7 @@ Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussi
 
 | Source folder (github.com/zuujis-cc0 or github.com/sgossner) | Files used |
 |---|---|
+| opengameart-kenney-sound-effect/50-rpg-sound-effects | 4 |
 | opengameart-kenney-sound-effect/sci-fi-sounds | 15 |
 | opengameart-sound-effect-10/40-cc0-water-splash-slime-sfx | 20 |
 | opengameart-sound-effect-10/50-cc0-sci-fi-sfx | 2 |
@@ -96,7 +97,7 @@ Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussi
 | opengameart-sound-effect-9/cannon-hit-cannon | 1 |
 | opengameart-sound-effect-9/cannon-hit-wall | 1 |
 | opengameart-sound-effect-9/cc0-deep-monster-roar | 1 |
-| opengameart-sound-effect-10/80-cc0-creature-sfx | 2 |
+| opengameart-sound-effect-10/80-cc0-creature-sfx | 5 |
 | opengameart-sound-effect-9/waterflow-sound | 1 |
 | opengameart-sound-effect-9/doomsday-laser-cannon-sound-effect | 1 |
 | opengameart-sound-effect-9/electricity-sound-effects-0 | 1 |

@@ -1,6 +1,6 @@
 // near the ground: the slide, slow walking, and what the hero can do before he has the suit: node tests/run.mjs ground
 import './map';
-import { World, DT, v3 } from '../src/sim/world'; import { Player, idle, Intent } from '../src/sim/player'; import { surface, height, normalAt, waterAt } from '../src/sim/terrain'; import { START, BUDDY } from '../src/sim/level'; import { MOVE } from '../src/config';
+import { World, DT, v3 } from '../src/sim/world'; import { Player, idle, Intent } from '../src/sim/player'; import { surface, height, normalAt, waterAt } from '../src/sim/terrain'; import { LIE, BUDDY } from '../src/sim/level'; import { MOVE } from '../src/config';
 const w = await World.create(), me = new Player(w); let bad = 0; const f = (x: number) => x.toFixed(2);
 const ok = (n: string, c: boolean, info = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n + '  ' + info); };
 const press = (t: number, a: number) => t >= a && t < a + DT * .9;
@@ -29,7 +29,7 @@ for (const suit of [false, true]) { // every jump looks different from the two b
 flat(false); r = run(2.4, (t, i) => { i.mz = -1; i.sprint = true; i.dive = press(t, .7); }); ok('a dive ends in a roll', r.moves + '' === 'dive,roll' && me.stance === 'stand', r.moves + ' ' + me.stance);
 flat(false); r = run(2, (t, i) => { i.mz = -1; i.flip = press(t, .7); }); ok('no somersault without the suit', !r.moves.includes('frontflip') && r.moves.includes('jump'), r.moves + '');
 { // the way through the first minutes, played by somebody who only runs towards the light and jumps when something is in the way
-  me.suit = false; me.stand('stand'); me.teleport(START.x, surface(START.x, START.z) + .1, START.z); const P = [[START.x + 6, START.z + 1], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]]; let n = 0, T = 0, still = 0, jumps = 0; const slow: string[] = [];
+  me.suit = false; me.stand('stand'); me.teleport(LIE.x, surface(LIE.x, LIE.z) + .1, LIE.z); const P = [[-251, -181.5], [-210, -157], [-193, -141], [-170, -136], [-143, -121], [-134, -88], [BUDDY.x - 3, BUDDY.z - 5]]; let n = 0, T = 0, still = 0, jumps = 0; const slow: string[] = [];
   while (n < P.length && T < 90) { T += .1; const d = Math.hypot(P[n][0] - me.p.x, P[n][1] - me.p.z); if (d < 4) { n++; continue; } const x = (P[n][0] - me.p.x) / d, z = (P[n][1] - me.p.z) / d, b = { ...me.p }; run(.1, (t, i) => { i.mx = x; i.mz = z; i.yaw = Math.atan2(-x, -z); i.sprint = true; i.jumpHeld = true; if (still > .25 && t < .02) { i.jump = true; jumps++; } }); const q = Math.hypot(me.p.x - b.x, me.p.z - b.z); still = q < .3 ? still + .1 : 0; if (still > .9) slow.push(`${f(me.p.x)},${f(me.p.z)} ${me.state}`); }
   ok('the way to Nuvok works without the suit', n === P.length && T < 60, `${f(T)} s, ${jumps} jumps ${[...new Set(slow)].slice(0, 5).join(' | ')}`); }
 void MOVE; console.log(bad ? bad + ' FAILED' : 'all passed'); process.exit(bad ? 1 : 0);

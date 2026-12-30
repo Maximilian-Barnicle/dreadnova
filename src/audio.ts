@@ -119,6 +119,11 @@ export class Sound {
   /** the wild ones */
   foe(id: string, s: number, p: P3) { this.play('f_' + id, { p, g: s, bus: 'boss', wet: .22, big: id === 'spot' || id === 'howl', duck: id === 'spot' || id === 'howl' ? 3 : id === 'land' ? 1 : 0 }); }
   sfx(n: string, p?: P3 | null, g = 1, r = 1, i?: number) { const own = !p; this.play(n, { p, g, r, i, big: !own, bus: own ? 'weapon' : 'boss', wet: n === 'mpop' ? .12 : .22, duck: n === 'parry' ? 6 : n === 'fall' || n === 'sunout' ? 5 : 0 }); }
+  /** the first seconds on the beach: his heart, his breath, water and sand, everything first dull as if through water */
+  dawn(id: string, p?: P3) {
+    if (!this.c) return; const me = { bus: 'weapon' as Bus, wet: .04 }; if (id === 'dull') { const t = this.now; for (const [f, to] of [[this.lid, 480], [this.lidM, 700]] as const) { f.frequency.cancelScheduledValues(t); f.frequency.setValueAtTime(to, t); f.frequency.setValueAtTime(to, t + 1.9); f.frequency.exponentialRampToValueAtTime(Math.min(21000, this.c.sampleRate / 2), t + 3.4); } }
+    else if (id === 'heart') this.play('d_heart', { bus: 'ui', wet: 0 }); else if (id === 'wave') this.play('d_wave', { p, wet: .1 }); else if (id === 'step') this.step('wet', 2); else if (id === 'drop' || id === 'gone') this.play('b_drop', { g: id === 'drop' ? .30 : .42, r: id === 'drop' ? 1.5 : 2.1, wet: .3 }); else if (id.startsWith('cough')) this.play('d_cough', { ...me, i: +id[5] }); else this.play('d_' + id, me);
+  }
   /** sounds of the hero under water; they are not dulled again by the water filter */ dive(n: 'plunge' | 'emerge' | 'stroke' | 'jetburst' | 'breathe', g = 1) { this.play(n, { g, dry: true, wet: 0, bus: 'weapon' }); }
   boom(r: number, p?: P3) { const big = r > 3.4; this.play(big ? 'bigboom' : 'boom', { p, big: true, bus: 'boss', wet: .32, g: Math.min(1.25, .5 + r * .16), duck: big ? 6 : 3, r: 1.12 - Math.min(.2, r * .03) }); const d = p ? Math.hypot(p.x - this.ear.x, p.z - this.ear.z) : 0; if (d > 60) this.play('farboom', { p, big: true, bus: 'boss', wet: .4 }); }
   clank(level: number, p?: P3) { if (level === 2) this.play('crit', { p, big: true, bus: 'weapon', wet: .2, duck: 2 }); else if (level === 1) this.play('armor', { p, big: true, bus: 'weapon' }); else this.play('ping', { p, big: true, bus: 'weapon', g: .8 }); }

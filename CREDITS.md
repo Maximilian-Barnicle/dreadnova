@@ -1,6 +1,6 @@
 # Asset sources
 
-Everything below is CC0 1.0 (public domain), except the recorded human movements, which are free to use with the note under the table, the voices and the libraries. Files were read through public GitHub mirrors; the original source is listed.
+Everything below is CC0 1.0 (public domain), except the recorded human movements, which are free to use with the note under the table, the letters (SIL Open Font License 1.1), the voices and the libraries. Files were read through public GitHub mirrors; the original source is listed.
 
 | Used for | Asset | Original source | Read from |
 |---|---|---|---|
@@ -17,6 +17,11 @@ Everything below is CC0 1.0 (public domain), except the recorded human movements
 | Sky | Kloofendal 48d Partly Cloudy (Pure Sky), 4k | Poly Haven | api.polyhaven.com |
 | Factory yard | Modular Factory Facade, Overhead Crane, Modular Industrial Pipes 01, Barrel 01, Barrel 02, Concrete Road Barrier 02, Old Tyre, Old Military Compressor | Poly Haven | api.polyhaven.com |
 | Yard floor, rubble, steel | Concrete Floor Damaged 01, Cracked Concrete 02, Concrete Debris, Rusty Metal 04 | Poly Haven | api.polyhaven.com |
+| Letters: titles and buttons | Big Shoulders | The Big Shoulders Project Authors, 2019 | npm @fontsource/big-shoulders, licence in assets/fonts |
+| Letters: texts | Barlow | The Barlow Project Authors, 2017 | npm @fontsource/barlow, licence in assets/fonts |
+| Letters: what Nuvok says | Fredoka | The Fredoka Project Authors, 2016 | npm @fontsource/fredoka, licence in assets/fonts |
+
+The title picture and the icon are pictures of the running game (tools/title.py).
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 

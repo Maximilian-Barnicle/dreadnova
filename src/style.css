@@ -1,3 +1,9 @@
+/* the letters come with the game (SIL Open Font License, see assets/fonts) */
+@font-face{font-family:"Big Shoulders";font-weight:800;font-display:swap;src:url(./fonts/shoulders-800.woff2) format("woff2")}
+@font-face{font-family:"Big Shoulders";font-weight:900;font-display:swap;src:url(./fonts/shoulders-900.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(./fonts/barlow-500.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(./fonts/barlow-600.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(./fonts/fredoka-600.woff2) format("woff2")}
 :root{--ink:#f3ead8;--deep:#14252b;--rust:#d2592a;--teal:#2f5561;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--deep);color:var(--ink);font:500 16px/1.45 Barlow,"Segoe UI",sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -31,9 +37,17 @@ h1{font:900 clamp(46px,12vmin,84px)/.86 "Big Shoulders",Impact,sans-serif;margin
 .row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:46px}.row>span{flex:1}select,.key{background:var(--teal);color:var(--ink);border:0;font:600 16px Barlow,sans-serif;min-height:42px;padding:0 12px;min-width:118px;text-align:center}.key.wait{background:var(--rust)}input[type=range]{width:150px;accent-color:var(--rust)}input[type=checkbox]{width:24px;height:24px;accent-color:var(--rust)}
 h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-size:15px;color:#cfd6cf;margin:0}
 #bar{height:10px;background:var(--teal)}#bar i{display:block;height:100%;width:0;background:var(--rust);transition:width .2s}
-@media(max-height:430px){h1{font-size:42px;margin-bottom:12px}#panel{padding-top:calc(12px + var(--st))}}
+/* while it loads: a picture of the real game over the whole screen, the name and the bar on top of it. Then it fades and the world behind it is there */
+#art{position:fixed;inset:0;background:var(--deep) url(./art/title.webp) 64% 40%/cover no-repeat;opacity:0;transition:opacity .9s;pointer-events:none}#art::after{content:"";position:absolute;inset:0;background:linear-gradient(62deg,#0b1519f2 0,#0b1519a8 24%,#0b151900 50%)}@media(max-width:1000px){#art{background-image:url(./art/title_s.webp)}}.loading #art{opacity:1;transition:none}
+.loading #panel{background:none;clip-path:none;justify-content:flex-end;width:100%;overflow:hidden}.loading h1{font-size:clamp(54px,min(21vh,13vw),148px);margin:0 0 clamp(8px,2.4vh,20px);text-shadow:0 3px 22px #0009}.loading #bar{width:min(420px,46vw);height:8px;background:#f3ead82e}.loading #body{gap:8px}
+/* before the program is there the bar moves by itself */.loading #bar i:not([style]){animation:first 6s ease-out forwards}@keyframes first{to{width:7%}}
+body:not(.loading) #panel{animation:come .5s cubic-bezier(.2,.8,.2,1)}@keyframes come{from{transform:translateX(-60px);opacity:0}}
+@media(max-height:430px){body:not(.loading) h1{font-size:42px;margin-bottom:12px}#panel{padding-top:calc(12px + var(--st));padding-bottom:calc(16px + var(--sb))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
+/* a phone held upright: the menu comes from below, so he stays in the picture */
+@media(max-aspect-ratio:4/5){#screen{align-items:flex-end}#panel{width:100%;max-height:100%;padding:calc(48px + var(--st)*.3) 24px calc(26px + var(--sb));clip-path:polygon(0 30px,100% 0,100% 100%,0 100%)}body:not(.loading) #panel{animation-name:rise}}@keyframes rise{from{transform:translateY(60px);opacity:0}}
+.turn{display:none;font-size:15px;color:#cfd6cf;margin:0}@media(orientation:portrait){.touch .turn{display:block}}
 .key.num{min-width:44px;padding:0}.row:has(.num){flex-wrap:wrap;gap:8px}.row:has(.num)>span{flex-basis:100%}
 .ranks{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.ranks p{flex-basis:100%;margin:0;font:700 19px/1.2 "Big Shoulders",Impact,sans-serif}.ranks button{width:52px;height:52px;font:800 25px/1 "Big Shoulders",Impact,sans-serif;background:var(--rust)}
 #goal{position:absolute;left:0;top:0;pointer-events:none;text-align:center;will-change:transform}#goal i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;background:var(--rust);transform:rotate(45deg);box-shadow:0 0 0 2px #0006}#goal b{position:absolute;left:-40px;width:80px;top:13px;font:700 15px/1 "Big Shoulders",Impact,sans-serif;text-shadow:0 1px 3px #000a}#goal[hidden]{display:none}

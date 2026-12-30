@@ -14,7 +14,7 @@ const lenH = (v: V3) => Math.hypot(v.x, v.z);
 const approach = (a: number, b: number, d: number) => a < b ? Math.min(b, a + d) : Math.max(b, a - d);
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** metres of one full step cycle (left and right) at a speed. The picture uses the same number, so feet and ground agree. */
-export const stride = (v: number, stance = 'stand') => stance === 'prone' ? .95 : stance === 'crouch' ? .6 + v * .32 : v < 2 ? .9 + v * .58 : Math.min(5.2, 2.06 + (v - 2) * .36);
+export const stride = (v: number, stance = 'stand') => stance === 'prone' ? .95 : stance === 'crouch' ? .6 + v * .32 : v < 2 ? .9 + v * .58 : v < 4 ? 2.06 + (v - 2) * .295 : Math.min(5.2, 2.65 + (v - 4) * .24);
 
 export class Player {
   p: V3; v = v3(); yaw = START.yaw; state: State = 'ground'; stance: 'stand' | 'crouch' | 'prone' = 'stand';
@@ -24,6 +24,7 @@ export class Player {
   private coyote = 0; private buffer = 0; private bufferedFlip = false; private chain = 0; private sinceLand = 9; private cut = false; private lockAir = 0; private slideCool = 0; private noGrab = 0; private diveUsed = false;
   /** the step cycle: 0 = the left foot comes down, 0.5 = the right one */ gait = .62; private rested = 1;
   /** the knee that leads in a jump: 1 left, -1 right; how fast he left the ground; steps until he does */ lead = 1; v0 = 0; prep = 0;
+  /** which of the jumps it is (the lists are in render/jumps.ts, never the same twice in a row), whether his legs change in the air, and how many he made */ style = 0; swap = false; jumps = 0; private styles = [-1, -1, -1]; private dice = 7;
   /** after the stick is let go at speed: 1 braking step, 2 skid; seconds since then */ brake = 0; brakeT = 0;
   /** half turn at speed: seconds since it began (0 = none), 1 = over his left shoulder, and which half he is in */ turnT = 0; turnS = 1; turned = false; private yaw0 = 0;
   /** how far the stick is pushed; whether the pistols are pointed at something */ wish = 0; aiming = false; private facing = false;
@@ -123,7 +124,11 @@ export class Player {
     this.body.setNextKinematicTranslation(this.p); if (out) { const k = Math.min(1, 15 / Math.max(1, this.speed)); this.p.y = Math.max(this.p.y, floor + .05); this.v.x *= k; this.v.z *= k; this.launch(7.2, 'leap', this.fp ? 0 : -Math.PI * 2 / .72); this.w.emit({ t: 'move', name: 'offboard' }); }
   }
 
-  private launch(up: number, name: string, spinRate = 0) { this.v.y = this.v0 = up; this.prep = this.brake = this.turnT = 0; this.lead = this.gait > .12 && this.gait < .62 ? -1 : 1; this.grounded = false; this.coyote = 0; this.buffer = 0; this.cut = false; this.airTime = 0; this.jumpKind = name; this.spin = 0; this.spinRate = spinRate; this.set('air'); this.stand('stand') || this.stand('crouch'); this.move(name); }
+  private launch(up: number, name: string, spinRate = 0) { this.v.y = this.v0 = up; this.prep = this.brake = this.turnT = 0; this.lead = this.speed < 2 ? 0 : this.gait > .12 && this.gait < .62 ? -1 : 1; this.another(name); this.grounded = false; this.coyote = 0; this.buffer = 0; this.cut = false; this.airTime = 0; this.jumpKind = name; this.spin = 0; this.spinRate = spinRate; this.set('air'); this.stand('stand') || this.stand('crouch'); this.move(name); }
+  private another(name: string) {
+    const kind = name === 'double' ? 1 : this.lead ? 0 : 2, list = kind === 1 ? [0, 1] : kind === 2 ? [0, 1] : this.suit ? [0, 1, 2, 3, 4] : [0, 1, 5], old = this.styles[kind]; this.jumps++; this.dice = (this.dice * 73 + 41) % 1009;
+    const rest = list.filter(x => x !== old); this.style = this.styles[kind] = rest[this.dice % rest.length]; this.swap = name === 'jump' && kind === 0 && [0, 4, 5].includes(this.style);
+  }
   /** pushes the player, e.g. recoil of the heat blast */
   impulse(d: V3) { this.v.x += d.x; this.v.z += d.z; this.v.y = Math.max(this.v.y, 0) + d.y; if (d.y > 2) { this.grounded = false; this.coyote = 0; if (this.state === 'ground' || this.state === 'slide') this.set('air'); } }
 
@@ -143,7 +148,7 @@ export class Player {
   }
   private spring(i: Intent) {
     const l = Math.hypot(i.mx, i.mz); this.v.x *= .7; this.v.z *= .7; if (l > .2) this.yaw += wrap(Math.atan2(-i.mx, -i.mz) - this.yaw) * .5; if (--this.prep > 0) return;
-    if (!this.grounded && this.coyote <= 0) return; if (l > .2) { const s = (i.sprint ? M.sprint : M.run) * .8 * Math.min(1, l); this.v.x = i.mx / l * s; this.v.z = i.mz / l * s; this.yaw = Math.atan2(-i.mx, -i.mz); } this.launch(M.jumps[0], 'jump'); this.lead = l > .2 ? 1 : 0; this.w.emit({ t: 'jump', n: 0 });
+    if (!this.grounded && this.coyote <= 0) return; if (l > .2) { const s = (i.sprint ? M.sprint : M.run) * .8 * Math.min(1, l); this.v.x = i.mx / l * s; this.v.z = i.mz / l * s; this.yaw = Math.atan2(-i.mx, -i.mz); } this.launch(M.jumps[0], 'jump'); this.w.emit({ t: 'jump', n: 0 });
   }
   private doFlip(i: Intent) {
     const wants = Math.hypot(i.mx, i.mz) > .2; this.bufferedFlip = false; this.w.emit({ t: 'jump', n: 2 });
@@ -304,7 +309,7 @@ export class Player {
     if (this.state === 'slide' || this.state === 'belly' || this.state === 'roll') return;
     if (this.state === 'dive') { if (i.crouchHeld) this.doRoll(i); else { this.set('belly'); this.stance = 'prone'; this.resize(FLAT); this.move('belly'); } return; }
     if (i.crouchHeld && this.speed > 4) { if (v > 12) this.doRoll(i); else { this.stand('crouch'); this.set('slide'); this.move('slide'); } return; }
-    this.set('ground'); this.brake = this.turnT = this.prep = 0; if (this.speed > 2) this.gait = this.lead < 0 ? .52 : .02; else this.gait = .62; if (v > M.hardLand) { this.stun = .45; this.v.x *= .2; this.v.z *= .2; this.move('hardland'); }
+    this.set('ground'); this.brake = this.turnT = this.prep = 0; if (this.speed > 2) this.gait = this.lead < 0 !== this.swap ? .52 : .02; else this.gait = .62; if (v > M.hardLand) { this.stun = .45; this.v.x *= .2; this.v.z *= .2; this.move('hardland'); }
   }
   private wallJump() { const n = this.wallN; this.v.x = n.x * M.wallOut; this.v.z = n.z * M.wallOut; this.yaw = Math.atan2(-n.x, -n.z); this.lockAir = .22; this.launch(M.wallUp, 'walljump'); this.diveUsed = false; this.w.emit({ t: 'jump', n: 1 }); }
   private walls(i: Intent, ml: number) {

@@ -8,7 +8,7 @@ import type { Foe } from './foes';
 export type V3 = { x: number; y: number; z: number };
 export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 export const DT = 1 / 60;
-export type KickKind = '' | 'snap' | 'round' | 'spin' | 'fly' | 'stomp';
+export type KickKind = '' | 'snap' | 'axe' | 'round' | 'spin' | 'fly' | 'stomp';
 /** something worth a kick: its middle, how far away it is and how thick */ export interface Aim { p: V3; d: number; r: number }
 
 export interface Barrel { body: RAPIER.RigidBody; col: RAPIER.Collider; hp: number; alive: boolean; home: V3; back: number; last: V3 }

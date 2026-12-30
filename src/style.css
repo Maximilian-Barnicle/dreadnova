@@ -54,7 +54,7 @@ h2{font:800 25px/1 "Big Shoulders",Impact,sans-serif;margin:14px 0 0}.note{font-
 #nuvok i{display:inline-block;margin:0 3px;font:600 27px/1.1 Fredoka,ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",sans-serif;background:linear-gradient(170deg,#f0fbff 8%,#79c8ff 38%,#2f78ff 66%,#a5e4ff 96%);background-size:100% 220%;-webkit-background-clip:text;background-clip:text;color:transparent;translate:0 calc(var(--h)*-19px);animation:blob .42s cubic-bezier(.2,1.7,.4,1) var(--d) backwards,flow 1.5s ease-in-out var(--d) infinite alternate}
 #nuvok small{font:600 14px/1.2 Barlow,sans-serif;color:#c4e6ff;text-shadow:0 1px 4px #04102a,0 0 2px #04102a}#nuvok.song i{font-size:34px}
 @keyframes blob{from{opacity:0;scale:.2 .5;rotate:-14deg}}@keyframes flow{from{background-position:0 0;scale:1.04 .96}to{background-position:0 100%;scale:.97 1.05}}
-@media(max-height:430px){#hud:has(#say.on) #trick{bottom:max(23%,calc(112px + var(--sb)))}#say{font-size:14px;padding:4px 10px 5px;bottom:calc(42px + var(--sb))}#say b{font-size:14px}#nuvok i{font-size:22px}#nuvok small{font-size:12.5px}}@media(orientation:portrait){#say{max-width:86vw;bottom:36%}}
+@media(max-height:430px){#say{font-size:14px;padding:4px 10px 5px;bottom:calc(42px + var(--sb))}#say b{font-size:14px}#nuvok i{font-size:22px}#nuvok small{font-size:12.5px}}@media(orientation:portrait){#say{max-width:86vw;bottom:36%}}
 @media(prefers-reduced-motion:reduce){#nuvok i{animation:none!important}}
 /* while a guardian wakes: below the name, and Nuvok keeps quiet */
 #film:has(#card.on)~#say{bottom:calc(10px + var(--sb));max-width:min(900px,66vw)}.film #nuvok{opacity:0!important}@media(orientation:portrait){#film:has(#card.on)~#say{bottom:calc(10% + 10px);max-width:86vw}}

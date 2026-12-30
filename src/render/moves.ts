@@ -151,5 +151,7 @@ export const POSE = {
   // the moment the guard is thrown open
   open: S({ y: .88, z: -.02, hip: [-.02, .1, 0], back: [-.14, 0, 0], head: [.02, 0, 0], sl: [.1, -.2], sr: [.1, -.2], al: [.84, .24, .22, .5], ar: [.84, .24, .22, .5] }),
   // on the board: left foot ahead, body sideways
+  /** high over the water: the back hand grabs the edge in front of his toes, the other arm points to the sky */ indy: S({ y: .37, x: .02, z: -.02, hip: [.98, -1.20, 0], back: [.46, .04, .26], head: [-.62, .60, 0], sl: [.45, -.1], sr: [0, .25], al: [.15, .97, .05, .2], ar: [.02, -.92, .30, .3], ll: [0, 0, .40, 0, -1.10, .55], lr: [0, 0, -.42, 0, 1.42, .45] }),
+  /** the front hand pulls the edge behind his heels up, he bends like a bow */ bow: S({ y: .31, x: .10, z: .06, hip: [-.72, -1.0, -.38], back: [.05, .42, -.26], head: [.35, .35, .1], sl: [0, -.35], sr: [.35, .1], al: [.20, -.88, -.36, .3], ar: [.62, .76, .12, .3], ll: [0, 0, .40, 0, -1.10, .10], lr: [0, 0, -.42, 0, 1.42, .0] }),
   board: S({ y: .80, x: .02, z: -.03, hip: [.20, -1.12, 0], back: [.24, .34, 0], head: [.06, -.12, 0], al: [.80, -.10, .26, .5], ar: [.86, .10, .02, .5], ll: [0, 0, .40, 0, -1.10, .25], lr: [0, 0, -.42, 0, 1.42, .1] }),
 };

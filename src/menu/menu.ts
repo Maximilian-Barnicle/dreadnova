@@ -71,12 +71,12 @@ export class Menu {
   // ---- one option
   private row(id: Id): HTMLElement {
     const o = option(id), name = this.two(o.name), what = el('small', 'say', this.two(o.say)), text = el('div', 'text', el('b', '', name), o.reload && el('span', 'later', this.w('restart')), what), r = el('div', 'opt', text); r.dataset.id = id;
-    const mark = () => { text.querySelector('.undo')?.remove(); if (o.kind === 'pick' || !changed(id)) return; const u = this.button('', () => { undo(id); this.again(); }, 'undo'); u.setAttribute('aria-label', this.w('undo', name)); u.title = this.w('undo', name); what.before(u); };
+    const mark = () => { text.querySelector('.undo')?.remove(); if (id === 'lang' || !changed(id)) return; const u = this.button('', () => { undo(id); this.again(); }, 'undo'); u.setAttribute('aria-label', this.w('undo', name)); u.title = this.w('undo', name); what.before(u); };
     if (o.cost) { const c = el('small', 'cost'); (['chip', 'processor', 'memory'] as const).forEach((k, i) => { const n = o.cost?.[i] ?? 0; if (!n) return; const s = el('span', '', this.w(k)), e = el('i', 'n' + n); s.append(e); s.title = `${this.w('cost')}: ${this.w(k)} ${n}/3`; c.append(s); }); text.append(c); }
     if (o.kind === 'check') {
       const b = this.button('', () => { put(id, !settings[id] as never); b.setAttribute('aria-checked', String(settings[id])); say(); mark(); }, 'switch'), say = () => { b.textContent = t(settings[id] ? 'on' : 'off'); }; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(settings[id])); b.setAttribute('aria-label', name); say(); r.append(b);
     } else if (o.kind === 'pick') {
-      const g = el('div', 'pick'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', name); for (const [v, n] of Object.entries(o.of) as [string, readonly [string, string]][]) { const b = this.button(this.two(n), () => { put(id, v as never); if (this.at) this.again(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(settings[id] === v)); g.append(b); } r.append(g);
+      const g = el('div', 'pick'), n = Object.keys(o.of).length; r.classList.toggle('three', n === 3); r.classList.toggle('many', n > 3); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', name); for (const [v, n] of Object.entries(o.of) as [string, readonly [string, string]][]) { const b = this.button(this.two(n), () => { put(id, v as never); if (this.at) this.again(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(settings[id] === v)); g.append(b); } r.append(g);
     } else r.append(this.slider(id, o, name, r, mark));
     mark(); return r;
   }

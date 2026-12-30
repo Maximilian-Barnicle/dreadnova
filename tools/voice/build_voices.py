@@ -1,4 +1,4 @@
-"""Speaks every line of src/lines.json in English and German and writes public/sound/voice/en.json and de.json.
+"""Speaks every line of src/lines.json in English and German and writes assets/sound/voice/en.json and de.json.
 usage: python3 tools/voice/build_voices.py <model folder> [--lang en,de] [--check <whisper folder>] [--keep <folder for wav files>] [--takes <tries for each line>] [line id or character ...]
 needs: pip install sherpa-onnx numpy scipy, and ffmpeg. Model: Supertonic 3 (Supertone, OpenRAIL-M) in the sherpa-onnx form:
 https://huggingface.co/Supertone/supertonic-3, converted by the sherpa-onnx project (its release "tts-models"). The folder has to hold duration_predictor, text_encoder, vector_estimator, vocoder (.onnx), tts.json, unicode_indexer.bin, voice.bin.
@@ -6,7 +6,7 @@ With names only those lines are made again, everything else in the two files sta
 import sys, os, re, json, base64, struct, subprocess, difflib, tempfile, unicodedata, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from scipy.signal import butter, sosfilt, fftconvolve, lfilter, stft, istft, resample_poly
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); SR = 44100; OUT = ROOT + '/public/sound/voice'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); SR = 44100; OUT = ROOT + '/assets/sound/voice'
 F1, F2, F3, F4, F5, M1, M2, M3, M4, M5 = range(10)
 
 # ---------- who speaks: a mix of preset voices (so nobody sounds like a voice from the shelf), speed, and what happens to the voice afterwards ----------

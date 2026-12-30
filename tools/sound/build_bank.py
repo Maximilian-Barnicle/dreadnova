@@ -1,4 +1,4 @@
-"""Builds public/sound/bank.json: every effect is layered from CC0 recordings (sources: CREDITS.md).
+"""Builds assets/sound/bank.json: every effect is layered from CC0 recordings (sources: CREDITS.md).
 usage: python3 tools/sound/build_bank.py <folder with the cloned sample packs> [name ...]"""
 import sys, os, json, base64, subprocess, numpy as np
 from functools import lru_cache
@@ -435,6 +435,6 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(4) as ex:
         for name, i, s, pk, b, u in ex.map(make, jobs): used |= set(u); print(f'{name}{i} {s:.2f}s pk{pk:.2f} ' + '/'.join(f'{v:.0f}' for v in b))
     out = {k: {'l': R[k][5] if R[k][4] == 'loop' else 0, 'd': [base64.b64encode(open(f'/tmp/bank/{k}_{i}.mp3', 'rb').read()).decode() for i in range(R[k][2])]} for k in R if os.path.exists(f'/tmp/bank/{k}_0.mp3')}
-    os.makedirs('public/sound', exist_ok=True); json.dump(out, open('public/sound/bank.json', 'w'), separators=(',', ':'))
+    os.makedirs('assets/sound', exist_ok=True); json.dump(out, open('assets/sound/bank.json', 'w'), separators=(',', ':'))
     if not ONLY: open('/tmp/bank/used.txt', 'w').write('\n'.join(sorted(FILES[u][len(SRC) + 1:] for u in used)))
-    print('bank', os.path.getsize('public/sound/bank.json') // 1024, 'KB')
+    print('bank', os.path.getsize('assets/sound/bank.json') // 1024, 'KB')

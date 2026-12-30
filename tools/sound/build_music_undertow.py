@@ -1,9 +1,9 @@
 """The battle music of Undertow. Nothing in it only runs forwards: strings, harp and drums also play backwards, and her melody is the same from both ends.
 A choir without words is sung by a small voice model (a vocal cord wave through five vowel filters), everything else are recorded instruments.
-usage: BPM=138 python3 tools/sound/build_music_undertow.py <folder with VSCO-2-CE, VCSL and the effect packs> [sections]   ->  public/sound/undertow/*.json"""
+usage: BPM=138 python3 tools/sound/build_music_undertow.py <folder with VSCO-2-CE, VCSL and the effect packs> [sections]   ->  assets/sound/undertow/*.json"""
 import os, sys; os.environ['BPM'] = '138'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import build_music as m; from build_music import *
-m.OUT = 'public/sound/undertow'
+m.OUT = 'assets/sound/undertow'
 VOW = {'ah': [(730, 90, 1), (1090, 110, .5), (2440, 170, .28), (3400, 250, .2), (4500, 300, .1)], 'oo': [(330, 70, 1), (870, 90, .32), (2240, 170, .08), (3200, 250, .04), (4300, 300, .02)], 'oh': [(500, 80, 1), (900, 100, .5), (2400, 170, .15), (3300, 250, .1), (4400, 300, .05)]}
 @lru_cache(None)
 def sing(midi, dur, vow='ah', n=5, seed=1):

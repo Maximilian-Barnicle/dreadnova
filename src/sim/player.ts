@@ -29,7 +29,7 @@ export class Player {
   /** after the stick is let go at speed: 1 braking step, 2 skid; seconds since then */ brake = 0; brakeT = 0;
   /** half turn at speed: seconds since it began (0 = none), 1 = over his left shoulder, and which half he is in */ turnT = 0; turnS = 1; turned = false; private yaw0 = 0;
   /** how far the stick is pushed; whether the pistols are pointed at something */ wish = 0; aiming = false; private facing = false;
-  /** the kick he is in, seconds since the button and what is left of it, how many he made; seconds since both feet came down from a stomp */ kick: KickKind = ''; kickAt = 9; kickT = 0; kicks = 0; stomped = 9; private kicked = true; private wantKick = 0; private after: KickKind = ''; private lunge = v3();
+  /** the kick he is in, seconds since the button and what is left of it, how many he made; seconds since both feet came down from a stomp */ kick: KickKind = ''; kickAt = 9; kickT = 0; kicks = 0; stomped = 9; private kicked = true; private wantKick = 0; private after: KickKind = ''; /** round kicks in a row */ private row = 0; private lunge = v3();
   /** the last hit: where it pushed him, how hard, and a counter */ blow = { x: 0, z: 0, d: 0, n: 0 };
   /** the wall he holds on to: its direction, how far away it is, the edge, and where a climb began */ wallN = v3(); wallD = .35; ledgeTop = v3(); climbFrom = v3(); /** how long the way over the edge takes */ climbT = .42;
   body: RAPIER.RigidBody; col: RAPIER.Collider; kcc: RAPIER.KinematicCharacterController;
@@ -399,7 +399,7 @@ export class Player {
       const s = Math.max(KICK.speed, Math.min(16, this.speed)), t = goal ? Math.max(.06, (goal.d - goal.r - .5) / s) : 0, up = goal ? Math.max(air ? 1 : 3, Math.min(9, (goal.p.y - at.y) / t + M.gravity / 2 * t)) : air ? Math.max(this.v.y, 2.6) : KICK.hop;
       this.dashT = 0; this.v.x = d.x * s; this.v.z = d.z * s; this.launch(up, 'flykick'); if (!this.lead) this.lead = 1; begin('fly'); return;
     }
-    const n = this.after === 'round' && this.kickAt < KICK.chain && this.suit ? 'spin' : 'round'; if (this.stance !== 'stand' && !this.stand('stand')) return;
+    const chain = this.after === 'round' && this.kickAt < KICK.chain, n = chain && this.row > (this.suit ? 0 : 1) ? 'spin' : 'round'; if (this.stance !== 'stand' && !this.stand('stand')) return; this.row = n === 'spin' ? 0 : chain ? this.row + 1 : 1;
     // the step of the standing leg brings him to the target, but never over an edge
     let far = goal ? Math.max(0, Math.min(2.2, goal.d - goal.r - .62)) : w ? .75 : n === 'spin' ? 0 : .3; if (!goal && !this.w.ray(v3(this.p.x + d.x * (far + .35), this.p.y + .5, this.p.z + d.z * (far + .35)), v3(0, -1, 0), 1.3, G_WORLD, this.body)) far = 0;
     this.lunge = v3(d.x * far / KICK.step, 0, d.z * far / KICK.step); begin(n); this.move(n === 'spin' ? 'spinkick' : 'kick');

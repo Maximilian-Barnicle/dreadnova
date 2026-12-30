@@ -15,6 +15,6 @@ export function guess(now: QualityName, full: number, half: number) {
 /** the finest level that leaves some air for the fights; phones never get more than their own level by themselves, because there the memory runs out first */
 export const fits = (ms: Record<QualityName, number>, hz = 60): QualityName => { const room = 1000 / Math.min(60, hz) * .62, l: QualityName[] = phone ? ['lite', 'phone'] : ['low', 'medium', 'high', 'ultra']; return l.filter((x, i) => !i || ms[x] < room).pop()!; };
 export async function gauge(r: THREE.WebGPURenderer, now: QualityName, draw: () => void, /** 1 = as many pixels as the level wants */ size: (share: number) => void) {
-  const time = async (share: number) => { size(share); for (let k = 0; k < 3; k++) { draw(); await done(r); } const t = performance.now(); let n = 0; do { draw(); await done(r); n++; } while (performance.now() - t < 450 && n < 90 || n < 3); return (performance.now() - t) / n; };
+  const time = async (share: number) => { /* the first pictures after a change take longer; a very slow device is not made to wait for more of them than needed */ size(share); const t0 = performance.now(); for (let k = 0; k < 3 && (!k || performance.now() - t0 < 700); k++) { draw(); await done(r); } const t = performance.now(); let n = 0, s = 0; do { draw(); await done(r); n++; s = performance.now() - t; } while (s < 450 && n < 90 || n < 3 && s < 900); return s / n; };
   const full = await time(1), half = await time(.5); return { ms: full, all: guess(now, full, Math.min(full, half)) };
 }

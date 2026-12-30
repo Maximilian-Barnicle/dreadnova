@@ -2,13 +2,13 @@ import './menu.css';
 import { IDS, PAGES, REMARKS, LEVELS, ACTIONS, option, settings, put, undo, changed, mine, setLevel, setKey, resetKeys, isTouch, keysChanged, waiting, heavy, phone, line, paste, on, type Id, type Page, type QualityName, type Slide, type Action } from '../options';
 import { shown } from '../render/grade'; import { t, type Key } from '../i18n';
 import { word, type Word } from './words';
-import { Nav } from './nav';
+import { Nav } from './nav'; import { last } from '../speedtest'; import { remember } from '../melt';
 
 /** What the menu needs from the game. */
 export interface Host {
   panel: HTMLElement; body: HTMLElement; /** the small click */ click(): void; /** waits for the next key or mouse button */ listen(f: (code: string) => void): void;
   /** builds the first page of the menu */ home(): void; /** goes on playing, if there is a game */ resume(): void; restart(): void; /** he wants a level that is too heavy for a phone */ dare(l: QualityName): void;
-  /** finds out how strong this computer is */ measure(): Promise<{ level: QualityName; ms: number } | null>; /** something changed its size */ laid(): void; /** he moves the touch buttons, then the menu comes back */ move(): void; /** tilting was chosen, but the device does not allow it */ tiltless(): boolean;
+  /** starts the speed test */ test(): void; /** finds out how strong this computer is */ measure(): Promise<{ level: QualityName; ms: number } | null>; /** something changed its size */ laid(): void; /** he moves the touch buttons, then the menu comes back */ move(): void; /** tilting was chosen, but the device does not allow it */ tiltless(): boolean;
 }
 type Where = Page | 'overview'; type Kid = Node | string | null | false | undefined;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Kid[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k): k is Node | string => !!k)); return e; };
@@ -46,7 +46,7 @@ export class Menu {
   private fill() {
     const L = this.list, p = this.at!; this.reset = null; L.replaceChildren(); L.scrollTop = 0; if (this.asked) return this.found(this.asked);
     if (p === 'overview') { this.quick(); L.append(el('h3', '', this.w('often')), ...IDS.filter(i => option(i).first).map(i => this.row(i)), this.share()); return; }
-    if (PICTURE.includes(p) && p !== 'picture') L.append(this.which()); L.append(...IDS.filter(i => option(i).page === p).map(i => this.row(i))); if (REMARKS[p]) L.append(el('p', 'say', this.two(REMARKS[p]!))); if (p === 'controls') { if (isTouch) this.list.append(this.button(this.w('move'), () => { this.shut(); this.h.move(); }, 'plain')); this.keys(); }
+    if (PICTURE.includes(p) && p !== 'picture') L.append(this.which()); if (p === 'speed') L.append(this.speed()); L.append(...IDS.filter(i => option(i).page === p).map(i => this.row(i))); if (REMARKS[p]) L.append(el('p', 'say', this.two(REMARKS[p]!))); if (p === 'controls') { if (isTouch) this.list.append(this.button(this.w('move'), () => { this.shut(); this.h.move(); }, 'plain')); this.keys(); }
     this.reset = this.button(this.w('resetPage'), () => { undo(...IDS.filter(i => option(i).page === p)); if (p === 'controls') resetKeys(); this.again(); }, 'plain'); L.append(this.reset); this.touched();
   }
   private reset: HTMLElement | null = null; /** the button that puts the page back is only there when there is something to put back */ private touched() { if (this.reset) this.reset.hidden = !(IDS.some(i => option(i).page === this.at && changed(i)) || this.at === 'controls' && keysChanged()); }
@@ -57,12 +57,13 @@ export class Menu {
   /** level or own mix */ private which() { const l = settings.quality, p = el('p', 'which', mine() ? this.w('own', this.level(l)) : this.w('graphics') + ': ' + this.level(l)); if (mine()) p.append(' ', this.button(this.w('ownBack', this.level(l)), () => { setLevel(l); this.again(); }, 'link')); return p; }
   private quick() {
     const now = settings.quality, own = mine(), tile = (id: string, name: string, say: Word, f: () => void) => { const b = this.button('', f, 'level'); b.append(el('b', '', name), el('small', '', this.w(say))); b.dataset.level = id; if (id === now) { b.setAttribute('aria-current', 'true'); if (own) b.classList.add('mixed'); } return b; };
-    const choose = (l: QualityName) => { if (phone && heavy(l) && l !== now) return this.warn(l); this.news = ''; setLevel(l); this.again(); };
+    const choose = (l: QualityName) => { if ((phone && heavy(l) || l === 'melt') && l !== now) return this.warn(l); this.news = ''; setLevel(l); this.again(); };
     this.list.append(el('h3', '', this.w('graphics')), el('div', 'levels', tile('auto', this.w('auto'), 'is_auto', () => void this.measure()), ...LEVELS.filter(l => l !== 'lite' || now === l).map(l => tile(l, this.level(l), l === 'lite' ? 'is_low' : `is_${l}`, () => choose(l)))));
-    if (this.news) { const n = el('p', 'say news', this.news); n.setAttribute('role', 'status'); this.list.append(n); } if (own) this.list.append(this.which());
+    if (this.news) { const n = el('p', 'say news', this.news); n.setAttribute('role', 'status'); this.list.append(n); } if (own) this.list.append(this.which()); this.list.append(this.speed());
   }
+  /** the camera flight of one minute */ private speed() { const l = last(), r = el('div', 'opt', el('div', 'text', el('b', '', this.w('tTest')), el('small', 'say', this.w('tSay') + (l ? ' ' + this.w('tLast', l.avg, String(l.low)) : ''))), this.button(this.w('tGo'), () => this.h.test(), 'key')); r.dataset.id = 'speedtest'; return r; }
   /** these levels can bring a phone to its knees: ask first */
-  private warn(l: QualityName) { this.list.replaceChildren(el('p', 'say note', this.w('heavy')), this.button(this.w('back'), () => { this.fill(); }, 'plain main'), this.button(this.w('heavyGo'), () => { this.h.dare(l); setLevel(l); this.h.restart(); }, 'plain')); this.nav.focus(this.list.querySelector<HTMLElement>('.main')); }
+  private warn(l: QualityName) { this.list.replaceChildren(el('h3', '', this.level(l)), el('p', 'say note', this.w(l === 'melt' ? 'melt' : 'heavy')), this.button(this.w('back'), () => { this.fill(); }, 'plain main'), this.button(this.w(l === 'melt' ? 'meltGo' : 'heavyGo'), () => { if (l === 'melt') remember(settings.quality); if (phone) this.h.dare(l); setLevel(l); this.h.restart(); }, 'plain')); this.nav.focus(this.list.querySelector<HTMLElement>('.main')); }
   private async measure() {
     this.news = this.w('measuring'); this.again(); await new Promise(r => setTimeout(r, 60)); const m = await this.h.measure().catch(() => null); if (this.at === null) return;
     if (m) setLevel(m.level); this.news = m ? this.w('measured', m.ms < 10 ? m.ms.toFixed(1) : Math.round(m.ms), this.level(m.level)) : this.w('measureBad'); if (this.at === 'overview') this.again();

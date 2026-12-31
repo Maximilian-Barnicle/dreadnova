@@ -49,7 +49,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/score.ts` | The music between the fights: which piece belongs to which place, and when nature has the word. `tools/sound/build_music_islands.py` plays the pieces |
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
-| `src/map` | The map of the islands (`M`, View button, small button on phones) and the compass. Names of regions go into `names.ts` |
+| `src/map` | The small round map in the corner (`mini.ts`; click or tap it, `M`, View button) and the large one behind it (`map.ts`): teleport to checkpoints, own marks (`pins.ts`), a way to follow (`way.ts`), and the compass. Names of regions and checkpoints go into `names.ts`: a new checkpoint needs a line there. Test: `node tests/minimap.mjs` |
 | `tools/blender` | Scripts that build the 3D models |
 | `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
 | `desktop/` | The Windows program (Electron): one file, no internet. `.github/workflows/windows.yml` builds it, starts it on Windows and keeps it as a download |

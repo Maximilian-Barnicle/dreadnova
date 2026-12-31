@@ -11,6 +11,7 @@ npm install
 npm run dev        # play while developing
 npm run build      # finished game in dist/
 npm test           # automatic tests of movement and boss fights
+                   # Windows program: npm run build, then in desktop/: npm install, npm start (try it) or npm run exe (one file)
 ```
 
 To change a voice line, edit `src/lines.json` and run `tools/voice/build_voices.py` with the name of the line. How to get the voice model stands at the top of that file. `node tests/voice.mjs` checks the voices in the running game.
@@ -51,6 +52,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/map` | The map of the islands (`M`, View button, small button on phones) and the compass. Names of regions go into `names.ts` |
 | `tools/blender` | Scripts that build the 3D models |
 | `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
+| `desktop/` | The Windows program (Electron): one file, no internet. `.github/workflows/windows.yml` builds it, starts it on Windows and keeps it as a download |
 | `tools/icon` | Draws the icons from a formula |
 | `tests` | Automatic tests and screenshot tools |
 

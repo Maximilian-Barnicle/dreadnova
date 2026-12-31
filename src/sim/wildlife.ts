@@ -1,5 +1,5 @@
 import { World, V3, v3, DT, G_WORLD, type Ev } from './world';
-import { surface, waterAt, landAt, steep, height, ARENA, YARD, SEA } from './terrain';
+import { surface, waterAt, landAt, grassAt, steep, height, ARENA, YARD, SEA } from './terrain';
 import { checkpoints, TEMPLE } from './level'; import { inCity } from './city';
 import { floorAt } from './foes';
 import type { Player } from './player';
@@ -59,7 +59,7 @@ export class Bird { p = v3(); v = v3(); yaw = 0; pitch = 0; roll = 0; /** place 
 export class Flock {
   birds: Bird[] = []; mode: 'ground' | 'fly' | 'land' = 'ground'; t = 0; private stay = 14 + R() * 20; private a = R() * 6.28; private lead = v3(); private wide = 34 + R() * 26; here = 0; private side = R() < .5 ? -1 : 1;
   constructor(public w: World, public at: V3, n: number, up: boolean) { for (let i = 0; i < n; i++) { const b = new Bird(); this.birds.push(b); if (up) { b.p = v3(at.x + (R() - .5) * 26, surface(at.x, at.z) + 24 + R() * 10, at.z + (R() - .5) * 26); b.v = v3(Math.cos(this.a) * 9, 0, Math.sin(this.a) * 9); } else { this.place(b); b.p = { ...b.spot }; b.sit = 1; b.yaw = R() * 6.28; } } if (up) { this.mode = 'fly'; this.stay = 20 + R() * 30; } }
-  private place(b: Bird) { for (let k = 0; k < 16; k++) { const a = R() * 6.28, d = Math.sqrt(R()) * 8.5, x = this.at.x + Math.cos(a) * d, z = this.at.z + Math.sin(a) * d, g = surface(x, z); if (g - waterAt(x, z) < .08 || holy(x, z)) continue; b.spot = v3(x, floorAt(this.w, x, g, z), z); if (!this.birds.some(o => o !== b && L2(o.spot.x - x, o.spot.z - z) < .55)) return; } }
+  private place(b: Bird) { for (let k = 0; k < 16; k++) { const a = R() * 6.28, d = Math.sqrt(R()) * 8.5, x = this.at.x + Math.cos(a) * d, z = this.at.z + Math.sin(a) * d, g = surface(x, z); if (g - waterAt(x, z) < .08 || holy(x, z) || k < 12 && grassAt(x, z) > .3) continue; /* where the grass is short: one should see them */ b.spot = v3(x, floorAt(this.w, x, g, z), z); if (!this.birds.some(o => o !== b && L2(o.spot.x - x, o.spot.z - z) < .55)) return; } }
   scare() { if (this.mode === 'fly') return; const was = this.mode; this.mode = 'fly'; this.t = 0; this.stay = 16 + R() * 26; if (was === 'ground') this.birds.forEach(b => { b.wait = R() * .35; }); }
   step(me: Player, spot: (x: number, z: number) => V3 | null) {
     this.t += DT; this.here = Math.min(1, this.here + DT); const M = v3(); for (const b of this.birds) { M.x += b.p.x / this.birds.length; M.y += b.p.y / this.birds.length; M.z += b.p.z / this.birds.length; }
@@ -111,11 +111,11 @@ export class Wildlife {
   /** may = false: a scene, a fight: nobody new comes. dark = 0 by day, 1 by night */
   step(may: boolean, dark: number) {
     const me = this.me, far = (p: V3) => L2(p.x - me.p.x, p.z - me.p.z); if ((this.loudT -= DT) < 0) this.loud = null;
-    for (const h of this.herds) h.step(me); for (const f of this.flocks) f.step(me, (x, z) => { for (let k = 0; k < 6; k++) { const a = R() * 6.28, d = R() * 45, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.open(X, Z) && far(v3(X, 0, Z)) > 24) return v3(X, surface(X, Z), Z); } return null; }); for (const f of this.flies) f.step(me); for (const s of this.sea) s.step(me, this.loud); this.whale?.step(); if (this.whale?.done) this.whale = null;
+    for (const h of this.herds) h.step(me); for (const f of this.flocks) f.step(me, (x, z) => { for (let k = 0; k < 14; k++) { const a = R() * 6.28, d = R() * 45, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (this.open(X, Z) && far(v3(X, 0, Z)) > 24 && (k > 9 || grassAt(X, Z) < .25)) return v3(X, surface(X, Z), Z); } return null; }); for (const f of this.flies) f.step(me); for (const s of this.sea) s.step(me, this.loud); this.whale?.step(); if (this.whale?.done) this.whale = null;
     if ((this.wait -= DT) > 0) return; this.wait = .25; const m = this.many;
     this.herds = this.herds.filter(h => h.deer.length && h.deer.some(d => far(d.p) < 230)); this.flocks = this.flocks.filter(f => f.birds.some(b => far(b.p) < 260)); this.flies = this.flies.filter(f => far(f.p) < 60 && dark < .6); this.sea = this.sea.filter(s => far(s.p) < 130); if (dark < .25) this.glows.length = 0; else this.glows = this.glows.filter(g => far(g) < 46); if (!may) return;
     if (this.herds.length < (m > .8 ? 2 : 1)) { const p = this.look(75, 165, this.meadow); if (p && this.herds.every(h => L2(h.at.x - p.x, h.at.z - p.z) > 70)) this.herds.push(new Herd(this.w, p.x, p.z, 3 + Math.floor(R() * 3 * m + .3))); }
-    if (this.flocks.length < 2 && dark < .5) { const up = R() < .45, p = up ? this.look(110, 190, (x, z) => !holy(x, z, 40)) : this.look(45, 130, this.open); if (p) this.flocks.push(new Flock(this.w, p, Math.round((9 + R() * 6) * m), up)); }
+    if (this.flocks.length < 2 && dark < .5) { const up = R() < .45, p = up ? this.look(110, 190, (x, z) => !holy(x, z, 40)) : this.look(45, 130, (x, z) => this.open(x, z) && grassAt(x, z) < .25) ?? this.look(45, 130, this.open); if (p) this.flocks.push(new Flock(this.w, p, Math.round((9 + R() * 6) * m), up)); }
     if (this.flies.length < 9 * m && dark < .3) { const p = this.look(6, 44, (x, z) => { const q = depth(x, z); return q > -.7 && q < .9 && waterAt(x, z) > SEA + 5 && !holy(x, z); }); if (p) this.flies.push(new Fly(v3(p.x, Math.max(p.y, waterAt(p.x, p.z)) + .8, p.z))); }
     if (this.sea.length < Math.round(6 * m)) { const p = this.look(28, 105, (x, z) => { const q = depth(x, z); return q > 4 && q < 30 && !holy(x, z, 15) && !this.w.ray(v3(x, waterAt(x, z) + 60, z), v3(0, -1, 0), 60 + q * .8, G_WORLD); }); if (p) this.sea.push(new Swimmer(this.w, this.sea.filter(s => s.kind === 'ray').length < this.sea.length / 2 ? 'ray' : 'turtle', p.x, p.z)); }
     if (dark > .5) for (let k = 0; k < 6 && this.glows.length < 64 * m; k++) { const p = this.look(3, 40, (x, z) => { const l = landAt(x, z), h = surface(x, z); return h - waterAt(x, z) > .1 && l.meadow + l.forest > .5 && l.snow < .1 && !holy(x, z); }); if (p) this.glows.push(p); }

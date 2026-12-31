@@ -50,6 +50,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
 | `src/map` | The small round map in the corner (`mini.ts`; click or tap it, `M`, View button) and the large one behind it (`map.ts`): teleport to checkpoints, own marks (`pins.ts`), a way to follow (`way.ts`), and the compass. Names of regions and checkpoints go into `names.ts`: a new checkpoint needs a line there. Test: `node tests/minimap.mjs` |
+| `src/sim/wildlife.ts`, `src/render/wildlife.ts` | The peaceful animals: how they live and get scared, and how they look. `tools/blender/build_wildlife.py` sculpts them |
 | `tools/blender` | Scripts that build the 3D models |
 | `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
 | `desktop/` | The Windows program (Electron): one file, no internet. `.github/workflows/windows.yml` builds it, starts it on Windows and keeps it as a download |

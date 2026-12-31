@@ -47,6 +47,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/music.ts`, `src/audio.ts` | Music and sounds, made in the browser |
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
+| `src/map` | The map of the islands (`M`, View button, small button on phones) and the compass. Names of regions go into `names.ts` |
 | `tools/blender` | Scripts that build the 3D models |
 | `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
 | `tools/icon` | Draws the icons from a formula |

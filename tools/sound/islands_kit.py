@@ -9,15 +9,18 @@ def flt(x, lp=None, hp=None, o=2):
     if lp: x = sosfilt(butter(o, lp, 'low', fs=SR, output='sos'), x, axis=0)
     if hp: x = sosfilt(butter(o, hp, 'high', fs=SR, output='sos'), x, axis=0)
     return x
+def raw(kit, path, sec=11):
+    """a recording, not kept a second time in the memory"""
+    return kit.wav.__wrapped__(kit, path)[:int(sec * SR)]
 class Ins:
     def __init__(s, kit, folder, layer='.', octave=12, top=127): s.kit, s.folder, s.layer, s.oct, s.top = kit, folder, layer, octave, top
     @lru_cache(None)
     def one(s, k, i):
-        x = s.kit.wav(s.kit.notes(s.folder, s.layer, 0)[k][i]); y = x[int(.12 * SR):int(1.1 * SR)].mean(1); X = np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 18)); f = np.fft.rfftfreq(1 << 18, 1 / SR); w = 440 * 2 ** ((k + s.oct - 69) / 12)
+        x = raw(s.kit, s.kit.notes(s.folder, s.layer, 0)[k][i]); y = x[int(.12 * SR):int(1.1 * SR)].mean(1); X = np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 18)); f = np.fft.rfftfreq(1 << 18, 1 / SR); w = 440 * 2 ** ((k + s.oct - 69) / 12)
         off = []
         for h in (1, 2, 3):
             m = (f > w * h * .965) & (f < w * h * 1.035); j = np.argmax(X * m); off.append((X[j], 12 * np.log2(f[j] / (w * h))))
-        c = max(off)[1]; return x / (np.sqrt((x[:int(1.5 * SR)] ** 2).mean()) * 8 + 1e-9), c if abs(c) < .5 else 0
+        c = max(off)[1]; return (x / (np.sqrt((x[:int(1.5 * SR)] ** 2).mean()) * 8 + 1e-9)).astype(np.float32), c if abs(c) < .5 else 0
     def n(s, midi, dur, atk=0, rel=.4, rr=0, swell=0, cents=0):
         """one note; `swell` 0..1 = how much it grows and fades instead of standing still"""
         while midi > s.top: midi -= 12

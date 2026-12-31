@@ -34,7 +34,7 @@ def deep():
     return P, (8, .85, 3000)
 PIECES = {'lakes': lakes, 'night': night, 'peaks': peaks, 'coast': coast, 'deep': deep, 'danger': danger}
 # ---------- mixing and files: slices of ten seconds that overlap a little, so that a phone never has to unpack a whole piece
-SLICE, OVER, RATE = 10, .2, {'ground': '6', 'song': '5', 'air': '7', 'power': '5'}; LOUD = .050; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -1, 'coast': -2, 'danger': 0}
+SLICE, OVER, RATE = 10, .2, {'ground': '6', 'song': '5', 'air': '7', 'power': '5'}; LOUD = .050; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -2.5, 'coast': -3, 'danger': -1}
 def mp3(x): return subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-ar', '32000', '-c:a', 'libmp3lame', '-q:a', x[1], '-f', 'mp3', '-'], input=x[0].astype(np.float32).tobytes(), capture_output=True, check=True).stdout
 def heard(x):
     """how loud something is where the ear listens for tunes, in pieces of a third of a second"""
@@ -62,5 +62,5 @@ def make(k):
         out[l] = {'d': d, 'l': round(P.len, 4), 'slice': SLICE, 'over': OVER}
     json.dump(out, open(f'{OUT}/{k}.json', 'w')); return f'{k:7s} {P.len:6.1f} s  peak {peak:.2f}  ' + '  '.join(f'{l} {20 * np.log10(np.sqrt((y[:n] ** 2).mean()) * g + 1e-9):.0f} dB' for l, y in P.L.items()) + f'  {size / 1e6:.1f} MB'
 if __name__ == '__main__':
-    with ProcessPoolExecutor(3) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("JOBS", 3))) as ex:
         for r in ex.map(make, sys.argv[2:] or list(PIECES)): print(r, flush=True)

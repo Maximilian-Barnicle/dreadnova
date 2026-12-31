@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, texture, mix, smoothstep, max, pow, dot, time, reflect, uv, sin, fract, attribute, varying, abs, clamp, exp, uniformArray, Loop, length } from './tsl';
+import { normalize, Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, texture, mix, smoothstep, max, pow, dot, time, reflect, uv, sin, fract, attribute, varying, abs, clamp, exp, uniformArray, Loop, length } from './tsl';
 import { surface, FALL, MIRROR, RIVER } from '../sim/terrain';
 import { skyColor } from './sky'; import { sunDir, shine, bright } from './sun';
 import { murk, wet, level } from './deep';
-import * as TS from 'three/tsl'; const { If, Discard } = TS as any;
-import type { Tex } from './ground';
+import * as TS from 'three/tsl'; const { If, Discard, Break, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, viewportDepthTexture, viewportSharedTexture, perspectiveDepthToViewZ, interleavedGradientNoise, screenCoordinate, screenUV, select } = TS as any;
+import type { Tex } from './ground'; import { settings, on } from '../options';
+/** how rough it looks and how much foam there is, 1 = as always */ const rough = TS.uniform(settings.waves) as any, white = TS.uniform(settings.foam) as any; on('waves', () => { rough.value = settings.waves; }); on('foam', () => { white.value = settings.foam; });
 
 /** rings on the water: x, z, start time, strength */
 export const rings = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)));
@@ -13,26 +14,35 @@ export const now = { value: 0 };
 /** the middle of the hero: the water between him and the camera is clear, so that he can be read just below the surface */ export const swimmer = TS.uniform(new THREE.Vector3(0, -999, 0)) as any;
 
 /** how much higher the water stands for a moment: the first scene sends bigger waves */ export const lap = TS.uniform(0) as any;
-/** Small waves: every surface rises and sinks by a few centimetres, so that its edge runs up the beach and back. Close to the camera's own height it lies still, so nobody looks through it from the side. p = place, t = time, y = height of the calm water */
-export const swell = (p: any, t: any, y: any) => sin(t.mul(1.25).add(p.x.mul(.021)).add(p.y.mul(.013))).mul(.030).add(sin(t.mul(.71).sub(p.x.mul(.012)).add(p.y.mul(.025))).mul(.018)).add(lap).mul(smoothstep(.05, .22, abs(cameraPosition.y.sub(y))));
+/** Small waves: every surface rises and sinks by a few centimetres, so that its edge runs up the beach and back. Close to the camera's own height it lies still, so nobody looks through it from the side. p = place, t = time, y = height of the calm water. The option for the waves counts here, too */
+export const swell = (p: any, t: any, y: any) => sin(t.mul(1.25).add(p.x.mul(.021)).add(p.y.mul(.013))).mul(.030).add(sin(t.mul(.71).sub(p.x.mul(.012)).add(p.y.mul(.025))).mul(.018)).mul(rough).add(lap).mul(smoothstep(.05, .22, abs(cameraPosition.y.sub(y))));
 
 /** every lake and the sea */
 /** deep: how deep the water is at this point, in metres */
-export function waterMaterial(t: Tex, clock: any, bed: any) {
+/** What stands around the water, seen in it: follows the mirrored line of sight through the picture that is already drawn. rgb and how sure it is */
+const around = (from: any, ray: any) => Fn(() => {
+  const P = cameraViewMatrix.mul(vec4(from, 1)).xyz, R = cameraViewMatrix.mul(vec4(ray, 0)).xyz.normalize(), at = (l: any) => { const q = cameraProjectionMatrix.mul(vec4(P.add(R.mul(l)), 1)); return q.xy.div(q.w).mul(vec2(.5, -.5)).add(.5); }, zAt = (uv: any) => perspectiveDepthToViewZ(viewportDepthTexture(uv).r, cameraNear, cameraFar);
+  const l = float(.35).toVar(), was = float(0).toVar(), found = float(0).toVar(), l0 = l.mul(interleavedGradientNoise(screenCoordinate.xy).mul(.22).add(.9)); l.assign(l0);
+  Loop(34, () => { const uv = at(l), gap = zAt(uv).sub(P.z.add(R.z.mul(l))); If(uv.x.lessThan(0).or(uv.x.greaterThan(1)).or(uv.y.lessThan(0)).or(uv.y.greaterThan(1)), () => { Break(); }); If(gap.greaterThan(0).and(gap.lessThan(l.mul(.55).add(.5))), () => { found.assign(1); Break(); }); was.assign(l); l.mulAssign(1.3); });
+  If(found.greaterThan(.5), () => { const a = was.toVar(), b = l.toVar(); Loop(6, () => { const m = a.add(b).mul(.5).toVar(), gap = zAt(at(m)).sub(P.z.add(R.z.mul(m))); If(gap.greaterThan(0), () => { b.assign(m); }).Else(() => { a.assign(m); }); }); l.assign(b); });
+  const uv = at(l).toVar(), side = smoothstep(0, .07, uv.x).mul(smoothstep(1, .93, uv.x)).mul(smoothstep(0, .07, uv.y)).mul(smoothstep(1, .93, uv.y)); return vec4(viewportSharedTexture(uv).rgb, found.mul(side));
+})();
+export function waterMaterial(t: Tex, clock: any, bed: any, more = { reflect: false, refract: false }) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true } as any);
   m.colorNode = Fn(() => {
     const under = bed.toVar(); Discard(under.lessThanEqual(0)); const p = positionWorld.xz, W = (s: number, vx: number, vz: number) => texture(t.pebble_n, p.mul(s).add(vec2(time.mul(vx), time.mul(vz)))).xy.sub(.5);
-    const away = length(positionWorld.sub(cameraPosition)), calm = smoothstep(900, 60, away).mul(.85).add(.15); const w = W(.031, .009, .006).add(W(.083, -.012, .011)).add(W(.21, .018, -.02).mul(.7)).mul(calm).toVar();
+    const away = length(positionWorld.sub(cameraPosition)), calm = smoothstep(900, 60, away).mul(.85).add(.15); const w = W(.031, .009, .006).add(W(.083, -.012, .011)).add(W(.21, .018, -.02).mul(.7)).mul(calm).mul(rough).toVar();
     const falls = smoothstep(34, 4, length(p.sub(vec2(FALL.x, FALL.z + 22))));
     Loop(6, ({ i }: any) => { const r = rings.element(i), age = clock.sub(r.z), q = p.sub(r.xy), l = max(length(q), .01), k = l.sub(age.mul(2.6)), a = exp(k.mul(k).mul(-5)).mul(exp(age.mul(-1.1))).mul(r.w).mul(smoothstep(0, .05, age)); w.addAssign(q.div(l).mul(sin(k.mul(9))).mul(a)); });
     const v = cameraPosition.sub(positionWorld).normalize(), depth = max(under, 0).toVar();
     const nn = vec3(w.x.mul(.19), 1, w.y.mul(.19)).normalize(), r = reflect(v.negate(), nn), f = pow(float(1).sub(max(dot(v, nn), 0)), 4).mul(.9).add(.04);
-    const deep = mix(vec3(.16, .52, .50), vec3(.012, .115, .20), smoothstep(.2, 6.5, depth)).mul(bright), sky = skyColor(vec3(r.x, max(r.y, .02), r.z).normalize());
+    const deep = mix(vec3(.16, .52, .50), vec3(.012, .115, .20), smoothstep(.2, 6.5, depth)).mul(bright), up = vec3(r.x, max(r.y, .02), r.z).normalize(), sky = skyColor(up).toVar(); if (more.reflect) { /* far away the waves are finer than the picture, so they are calmed there */ const m = around(positionWorld, normalize(mix(up, reflect(v.negate(), vec3(0, 1, 0)), .55))); If(wet.lessThan(.5), () => { sky.assign(mix(sky, m.rgb, m.a)); }); }
     const spark = pow(max(dot(r, sunDir), 0), 420).mul(14);
-    const foamN = texture(t.rock_c, p.mul(.16).add(w.mul(.12)).add(time.mul(.006))).g, foam = smoothstep(.42, .62, foamN.add(smoothstep(.55, .0, depth).mul(.42)).add(falls.mul(.36)).sub(.04)).mul(max(smoothstep(.75, .1, depth), falls));
+    const foamN = texture(t.rock_c, p.mul(.16).add(w.mul(.12)).add(time.mul(.006))).g, foam = smoothstep(.42, .62, foamN.add(smoothstep(.55, .0, depth).mul(.42)).add(falls.mul(.36)).sub(.04)).mul(max(smoothstep(.75, .1, depth), falls)).mul(white).min(1);
     const c = mix(deep, sky, f).add(vec3(1, .9, .7).mul(shine).mul(spark)).toVar(); c.assign(mix(c, vec3(.88, .94, .96).mul(bright), foam.mul(.85)));
     const H = swimmer.sub(positionWorld), way = max(dot(H, v.negate()), 0), near = smoothstep(1.7, .55, length(H.add(v.mul(way)))), veil = smoothstep(.0, .9, depth).mul(.55).add(smoothstep(1, 5, depth).mul(.42));
     const o = vec4(c, max(max(mix(veil, veil.min(way.mul(.16).add(.10)), near), f.mul(near.mul(.55).oneMinus())), foam.mul(.9)).mul(smoothstep(0, .06, depth))).toVar();
+    if (more.refract) If(wet.lessThan(.5), () => { /* the bed wobbles with the waves; what stands out of the water stays where it is */ const S = (s: number, vx: number, vz: number) => texture(t.pebble_n, p.mul(s).add(vec2(time.mul(vx), time.mul(vz)))).level(3.2).xy.sub(.5), soft = S(.017, .007, .005).add(S(.043, -.010, .009)).mul(rough), bent = screenUV.add(soft.mul(vec2(1, .6)).mul(.13).mul(smoothstep(0, 1.6, depth)).mul(smoothstep(.2, 3, away)).div(max(away.mul(.12), 1))), behind = perspectiveDepthToViewZ(viewportDepthTexture(bent).r, cameraNear, cameraFar).negate().greaterThan(dot(positionWorld.sub(cameraPosition), vec3(cameraViewMatrix.element(0).z, cameraViewMatrix.element(1).z, cameraViewMatrix.element(2).z).negate()).sub(.05)), uv2 = select(behind, bent, screenUV); o.assign(vec4(mix(viewportSharedTexture(uv2).rgb, o.rgb, o.a), smoothstep(0, .06, depth))); });
     // seen from below: a round window to the sky, around it the water mirrors its own depth
     If(wet.greaterThan(.5), () => { const d = v.negate(), n2 = vec3(w.x.mul(.34), 1, w.y.mul(.34)).normalize(), ci = max(dot(d, n2), .001), s2 = float(1).sub(ci.mul(ci)).mul(1.769), win = smoothstep(1.0, .90, s2), t2 = d.mul(1.33).sub(n2.mul(ci.mul(1.33).sub(pow(max(float(1).sub(s2), .0001), .5)))).normalize(), sun2 = pow(max(dot(t2, sunDir), 0), 90).mul(5), cd = max(level.sub(cameraPosition.y), 0), back = murk(vec3(d.x, d.y.mul(-.6), d.z).normalize(), cd).mul(1.5).add(vec3(.02, .10, .11).mul(w.x.add(w.y).add(.5)));
       o.assign(vec4(mix(back, skyColor(vec3(t2.x, max(t2.y, .03), t2.z)).mul(vec3(.80, 1.02, 1.0)).mul(1.15).add(vec3(1, .95, .8).mul(shine).mul(sun2)), win), 1)); });

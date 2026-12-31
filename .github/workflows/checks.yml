@@ -1,0 +1,63 @@
+name: Checks
+# Tests every pull request and everything that arrives on main. It can only read the repository: no secrets, no rights to change anything.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Types and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npm run build
+  fights:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['moves', 'boss:attacks', 'boss:duel', 'tow:attacks', 'tow:duel']
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # the players in these tests are random: what fails is played once more, and both results are shown
+      - run: node tests/twice.mjs node tests/run.mjs ${{ matrix.part }}
+  touch:
+    name: Fingers, controller and keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: google-chrome --version
+      - run: npx vite --port 5199 --strictPort > vite.log 2>&1 &
+      - run: node tests/twice.mjs node tests/touch.mjs
+        env: { PICTURES: pictures }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pictures of the failed test
+          path: |
+            pictures
+            vite.log
+          retention-days: 3
+          if-no-files-found: ignore

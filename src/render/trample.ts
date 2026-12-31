@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl'; import { settings, on } from '../options';
 /** A square of ground around the player that remembers where feet, slides and barrels pressed it. It wraps around, so it can follow the player without copying. */
 export const RANGE = 64, N = 384;
+/** how strongly tracks show, 1 = as always */ export const tracks = uniform(settings.trails) as any; on('trails', () => { tracks.value = settings.trails; });
 export class Trample {
   data = new Uint8Array(N * N * 4); tex: THREE.DataTexture; private cx = 1e9; private cz = 1e9; private dirty = false; private wait = 0;
   constructor() { const t = this.tex = new THREE.DataTexture(this.data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }

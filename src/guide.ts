@@ -1,5 +1,5 @@
 import { t, Key } from './i18n';
-import { settings, Action } from './settings';
+import { settings, type Action } from './settings';
 import type { Device } from './input';
 import type { Player } from './sim/player';
 import type { Ev, World } from './sim/world';

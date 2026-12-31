@@ -1,0 +1,26 @@
+/* What the settings change about the display. Nothing in here counts while everything stands on its usual value. */
+#boss,#hp,#guard,#air,#guide,#fps,#goal i{zoom:var(--hud,1)}#guide p{zoom:var(--text,1)}#hint,#trick,#goal b{zoom:calc(var(--hud,1)*var(--text,1))}
+#say{zoom:calc(var(--sub,1)*var(--text,1));background:rgb(20 37 43/var(--box,.75));max-width:min(560px,calc(30vw*max(1,var(--sub,1))))}#nuvok p,#nuvok small{zoom:var(--sub,1)}
+#boss,#hp,#guard,#air,#hint,#trick,#guide,#goal,#cross,#heat,#name,#heard{filter:opacity(var(--see,1))}
+.nameless #say b,.no-pGoal #goal,.no-pLife :is(#hp,#guard,#air),.no-pBoss #boss,.no-pCross :is(#cross,#heat),.no-pTips :is(#hint,#trick){display:none!important}
+/* the numbers */
+#fps canvas{position:static;display:block;margin:0 0 4px;width:180px;height:44px}
+/* where a sound came from */
+#heard{position:absolute;left:50%;top:50%;width:0;height:0;zoom:var(--hud,1)}#heard i{position:absolute;left:0;top:0;opacity:0}#heard b{position:absolute;left:-13px;top:calc(-1*min(30vh,190px));width:26px;height:26px;display:block;filter:drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px #000c)}#heard b::before{content:"";position:absolute;inset:0;background:var(--ink)}
+#heard .boss b::before{background:#ff7a3a;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}#heard .world b::before{clip-path:none;border-radius:50%;background:none;border:5px solid var(--ink)}#heard .weapon b::before{inset:9px 0;background:#ffcf8a}
+/* the same places for left hands */
+.mirror #finger{left:85%}.mirror.touch #finger.look{left:44%}.mirror #hint{left:auto;right:calc(22px + env(safe-area-inset-right))}
+/* he moves the touch buttons */
+.moving #screen{display:none!important}.moving #hud{display:block!important}.moving #hud>:not(#touch,#mover){display:none!important}.moving #touch{display:block!important;visibility:visible}.moving #touch button{outline:2px dashed #ffb067;outline-offset:4px;visibility:visible!important;display:block!important}.moving::before{content:"";position:fixed;inset:0;background:#14252bb8}
+#mover{position:absolute;left:50%;top:calc(12px + var(--st));transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--deep);border-top:3px solid var(--rust);padding:8px 10px 8px 16px;pointer-events:auto;max-width:94vw}#mover p{margin:0;font-weight:600;font-size:15px;line-height:1.25}#mover button{background:var(--teal);min-height:44px;padding:0 15px;font:800 20px/1 "Big Shoulders",Impact,sans-serif;flex:none}#mover .main{background:var(--rust)}
+/* big text in the menu */
+#panel #body>*{zoom:var(--text,1)}#panel.set #body>.list{zoom:1}#panel.set .list>*{zoom:var(--text,1)}
+/* white on black with clear edges */
+.contrast{--ink:#fff;--deep:#000;--teal:#1b1b1b}.contrast #panel{background:#000}.contrast #body>button,.contrast .level,.contrast .set .plain,.contrast .key,.contrast .pick button{outline:2px solid #fff;outline-offset:-2px}.contrast :is(.main,[aria-current],[aria-checked=true]):is(button){background:#fff!important;color:#000!important}.contrast .level[aria-current] small{color:#000}.contrast .set .back{background:#fff!important}.contrast .set .back::before{border-color:#000}.contrast :is(.say,.which,.cost,small,.note){color:#fff!important}.contrast .switch::before{outline:0;background:#777}.contrast .switch[aria-checked=true]{background:none!important;color:#fff!important}.contrast .switch[aria-checked=true]::before{background:#fff}.contrast .switch[aria-checked=true]::after{background:#000;top:12px;height:20px;right:4px}.contrast .switch::after{background:#fff}
+.contrast :is(#say,#guide,#hint,#trick){background:#000;outline:2px solid #fff;text-shadow:none}.contrast #hint:empty,.contrast #trick:not(.on){outline:0}.contrast :is(#hint,#trick){padding:6px 10px;width:max-content;max-width:min(340px,40vw)}.contrast :is(#hp,#guard,#boss i,#boss p){background:#000;outline:2px solid #fff}.contrast #say b{color:#ffe14d!important}.contrast #touch button{background:#000c;border-color:#fff;border-width:3px}.contrast #cross :is(i,b){box-shadow:0 0 0 1.5px #000}
+/* a sign of its own for everything that only a colour says */
+.shapes :is(#hp,#guard,#air).low::after{content:"!";position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);width:20px;height:20px;background:var(--ink);color:#000;font:900 17px/20px "Big Shoulders",Impact,sans-serif;text-align:center;clip-path:polygon(50% 0,100% 100%,0 100%)}.shapes :is(#hp,#guard).low i{background-image:repeating-linear-gradient(115deg,#0000 0 6px,#000a 6px 10px)}
+.shapes #boss.open div{outline:3px dashed var(--ink);outline-offset:3px}.shapes #heat.over #heatv{stroke-width:9}.shapes #cross.hit{transform:rotate(45deg) scale(1.35)}
+#aloud{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* the numbers stay above the black bars of a scene */
+#fps{z-index:3}

@@ -9,9 +9,9 @@ const reveal = (o: THREE.Object3D) => { const was: [THREE.Object3D, boolean, boo
 
 export class Eyes {
   /** pass = the picture that is drawn before the glow is added, if there is one */
-  constructor(private r: THREE.WebGPURenderer, private scene: THREE.Scene, private cam: THREE.Camera, private pass: unknown) {}
+  constructor(private r: THREE.WebGPURenderer, private scene: THREE.Scene, private cam: THREE.Camera, private pass: () => unknown) {}
   /** Builds the programs of a thing without drawing it, a few in every picture, so the game goes on meanwhile. all = also of the parts that are hidden or behind the camera */
-  ready(o: THREE.Object3D, all: boolean): Promise<void> { const hide = all ? reveal(o) : null, back = this.pass ? aim(this.r, this.pass) : null; try { return (this.r as any).compileAsync(o, this.cam, this.scene); } finally { back?.(); hide?.(); } }
+  ready(o: THREE.Object3D, all: boolean): Promise<void> { const hide = all ? reveal(o) : null, pass = this.pass(), back = pass ? aim(this.r, pass) : null; try { return (this.r as any).compileAsync(o, this.cam, this.scene); } finally { back?.(); hide?.(); } }
   /** adds it and draws it once, far outside of the picture or not: its numbers and pictures and its shadow go to the graphics chip now and not in the middle of a fight */
   async add(o: THREE.Object3D) { const hide = reveal(o); this.scene.add(o); await frame(); hide(); }
 }

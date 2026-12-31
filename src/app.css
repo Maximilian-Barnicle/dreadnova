@@ -1,0 +1,4 @@
+/* the two notes of ./app.ts in the menu */
+.app{border-left:4px solid var(--rust);background:#0b181dcc;padding:12px 14px;display:grid;gap:4px;margin-top:6px}.app b{font:800 21px/1.05 "Big Shoulders",Impact,sans-serif}.app p{margin:0;font-size:15px;line-height:1.4;color:#d9dfd8}.app i{display:inline-block;vertical-align:-3px;color:#8fd0ff}.app button{justify-self:start;min-height:44px;margin-top:6px;padding:0 18px;background:var(--teal);font:800 20px/1 "Big Shoulders",Impact,sans-serif}
+/* the news stands right under the first button, so nobody has to look for it */
+#body:has(.app.top)>.main{order:-2}.app.top{order:-1;margin-top:0}

@@ -245,7 +245,7 @@ async function boot() {
       if (outer.busy) pace.rest(.5); pace.on('rules'); acc += W.tick(raw); let k = 0; while (acc >= DT && k < 6) { simStep(k === 0); acc -= DT; k++; } if (k === 6) acc = 0; clock.value += raw;
       if (!test && pace.tune()) size();
     } else { clock.value += raw; menuT += raw; const a = held ?? [START.yaw + .55, -.03]; yaw = a[0] + Math.sin(menuT * .08) * .25; pitch = a[1]; }
-    pace.on('pose'); view(raw); pace.on('signs'); hud(raw); if (playing) map.walk(raw); snd.score?.update(raw, { x: me.p.x, y: me.p.y, z: me.p.z, under: snd.sink > 0, drive: Math.hypot(me.v.x, me.v.y, me.v.z) / 24, night: 0, foe: prog.rank && prog.tow ? 1e9 : Math.min(prog.rank ? 1e9 : Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z), prog.tow || !prog.rank ? 1e9 : Math.hypot(me.p.x - tow.arena.x, me.p.z - tow.arena.z)) }, !!filmed || mood() !== 'off' || !prog.suit); pace.on('draw'); draw(); pace.on('');
+    pace.on('pose'); view(raw); pace.on('signs'); hud(raw); if (playing) map.walk(raw); snd.score?.update(raw, { x: me.p.x, y: me.p.y, z: me.p.z, under: snd.sink > 0, drive: Math.hypot(me.v.x, me.v.y, me.v.z) / 24, night: day.dark, foe: prog.rank && prog.tow ? 1e9 : Math.min(prog.rank ? 1e9 : Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z), prog.tow || !prog.rank ? 1e9 : Math.hypot(me.p.x - tow.arena.x, me.p.z - tow.arena.z)) }, !!filmed || mood() !== 'off' || !prog.suit); pace.on('draw'); draw(); pace.on('');
   }
 
   // ---- menus

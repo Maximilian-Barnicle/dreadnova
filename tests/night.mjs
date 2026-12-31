@@ -11,7 +11,7 @@ async function open(q, w = 480, h = 270, rank = 0) {
     window.mean = (o, from = 0, to = 180) => { let s = 0; for (let k = from * 320; k < to * 320; k++) s += o[k]; return s / (to - from) / 320; }; window.to = (h, neb = false) => { G.day.hour = h; G.day.always = neb; G.day.rare = neb; G.day.set(); G.run(.05); };
     window.go = (px, pz, yaw, pitch, up = 0) => { G.me.teleport(px, Math.max(G.surface(px, pz), G.water(px, pz)) + .1 + up, pz); G.cam(yaw, pitch); G.run(.4); G.cam(yaw, pitch); G.settle(); }; }); return p;
 }
-const PLACES = { meadow: [180, 22, 2.4, .02], lake: [98, -47, 2.2, .04], coast: [-1010, 1500, 1.2, .04], mountains: [250, -2700, 0, .20], forest: [-226, 340, .7, .05], deep: [0, -200, .8, .1, -14] }, HOURS = [6, 12, 17, 21.4, 23.5, 1.5];
+const PLACES = { meadow: [180, 22, 2.4, .02], lake: [98, -47, 2.2, .04], coast: [-1010, 1500, 1.2, .04], mountains: [-1000, -3000, -1.08, .22], forest: [-226, 340, .7, .05], deep: [-2620, 800, .8, -.05, -700] }, HOURS = [6, 12, 17, 21.4, 23.5, 1.5];
 const parts = {
   /** one day has 24 minutes, seven of them night; it stands still while a guardian fights; ?hour and ?nebula */
   async clock() {
@@ -33,7 +33,7 @@ const parts = {
   },
   /** six places at six hours; the deep sea stays almost black; what it costs */
   async places() {
-    const p = await open('&hour=17', +(process.env.W ?? 480), +(process.env.H ?? 270)); for (const n of (process.env.PLACES ?? Object.keys(PLACES).join()).split(',')) { const row = []; for (const h of (process.env.HOURS?.split(',').map(Number) ?? HOURS)) { const r = await p.evaluate(async ([P, h]) => { go(...P); to(h); await see(); const v = await see(); return { v: +mean(v).toFixed(0), ...G.info() }; }, [PLACES[n], h]); row.push(`${h}h ${r.v}`); if (pics) { fs.mkdirSync(pics, { recursive: true }); if (way === 'webgpu') fs.writeFileSync(`${pics}/${n}-${h}.png`, Buffer.from((await p.evaluate(() => window.grab())).split(',')[1], 'base64')); else await p.screenshot({ path: `${pics}/${n}-${h}.png`, timeout: 60000 }); } if (n === 'deep') ok(`under water at ${h}`, r.v < 90, r.v); } console.log('    ', n.padEnd(10), row.join('  ')); }
+    const p = await open('&hour=17', +(process.env.W ?? 480), +(process.env.H ?? 270)); for (const n of (process.env.PLACES ?? Object.keys(PLACES).join()).split(',')) { const row = []; for (const h of (process.env.HOURS?.split(',').map(Number) ?? HOURS)) { const r = await p.evaluate(async ([P, h]) => { go(...P); to(h); await see(); const v = await see(); return { v: +mean(v).toFixed(0), ...G.info() }; }, [PLACES[n], h]); row.push(`${h}h ${r.v}`); if (pics) { fs.mkdirSync(pics, { recursive: true }); if (way === 'webgpu') fs.writeFileSync(`${pics}/${n}-${h}.png`, Buffer.from((await p.evaluate(() => window.grab())).split(',')[1], 'base64')); else await p.screenshot({ path: `${pics}/${n}-${h}.png`, timeout: 60000 }); } if (n === 'deep') ok(`the deep sea at ${h} is almost black`, r.v < 40, r.v); } console.log('    ', n.padEnd(10), row.join('  ')); }
     ok('no errors', !p.errors.length, p.errors); await p.close();
   },
 };

@@ -4,7 +4,7 @@ import * as TT from 'three/tsl';
 const mx_noise_float = (TT as any).mx_noise_float;
 import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
 import { blocks, patch, patchKey, PATCH, Tree, Rock } from '../sim/level';
-import { RANGE, Trample } from './trample';
+import { RANGE, Trample, tracks } from './trample'; import { settings, on } from '../options';
 import type { Tex } from './ground';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../config';
@@ -43,7 +43,9 @@ export class Field {
     let n = 0; while (this.cx !== i && n < 3) { const s = Math.sign(i - this.cx), a = s > 0 ? this.cx + h : this.cx - h - 1; this.cx += s; for (let b = -h; b < h; b++) this.put(a, this.cz + b); n++; } while (this.cz !== j && n < 6) { const s = Math.sign(j - this.cz), b = s > 0 ? this.cz + h : this.cz - h - 1; this.cz += s; for (let a = -h; a < h; a++) this.put(this.cx + a, b); n++; } if (n) this.tex.needsUpdate = true;
   }
 }
+/** how far the grass bends, 1 = as always */ const sway = uniform(settings.bend); on('bend', () => { sway.value = settings.bend; });
 export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Trample, field: Field) {
+  if (!q.grass) return (_: THREE.Camera) => {};
   // one tuft of curved blades; further away it has fewer and wider ones
   const tuft = (blades: number, S: number, wide: number) => {
     const P: number[] = [], C: number[] = [], I: number[] = [];
@@ -73,10 +75,10 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
     const f0 = texture(field.tex, vec2(wx.sub(X0), wz.sub(Z0)).div(CELL).add(.5).div(FN)).level(0), f = vec2(f0.r.add(f0.g), f0.b), press = texture(trample.tex, vec2(wx, wz).div(RANGE)).level(0).r;
     const dist = length(vec2(wx.sub(center.x), wz.sub(center.z))), edge = smoothstep(side * .5, side * .36, dist), pet = varying(attribute('pet', 'float'), 'vPet') as any, field2 = mx_noise_float(vec2(wx, wz).mul(.031)).add(mx_noise_float(vec2(wx, wz).mul(.17)).mul(.4)), on = step(hsh(3).mul(.85).add(.08), f.g).mul(edge).mul(mix(float(1), smoothstep(FL[0], FL[1], field2.add(hsh(11).mul(.25))), step(.1, pet)).mul(smoothstep(.9, 2.4, length(vec2(wx, wz).sub(cameraPosition.xz)))));
     const s = on.mul(hsh(4).mul(.75).add(.65)).mul(f.g.mul(.5).add(.5)), a = hsh(5).mul(6.283), c = cos(a), sn = sin(a), L = positionLocal, top = attribute('blade', 'vec2') as any;
-    const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
-    const gust = sin(wx.mul(.11).add(wz.mul(.07)).sub(time.mul(1.5))).mul(.5).add(.5), w = gust.mul(gust).mul(.24).add(sin(time.mul(4.3).add(hsh(6).mul(6.3)).add(wx)).mul(.035));
+    const q0 = vec3(L.x.mul(c).sub(L.z.mul(sn)), L.y.mul(press.mul(-.72).mul(tracks.min(1)).add(1)), L.x.mul(sn).add(L.z.mul(c))).mul(s).toVar(), k = top.x.mul(top.x);
+    const gust = sin(wx.mul(.11).add(wz.mul(.07)).sub(time.mul(1.5))).mul(.5).add(.5), w = gust.mul(gust).mul(.24).add(sin(time.mul(4.3).add(hsh(6).mul(6.3)).add(wx)).mul(.035)).mul(sway);
     q0.x.addAssign(w.mul(k).mul(s)); q0.z.addAssign(w.mul(.45).mul(k).mul(s)); q0.y.subAssign(w.mul(k).mul(.2).mul(s));
-    Loop(4, ({ i }: any) => { const u = pushers.element(i), d = vec2(wx, wz).sub((u as any).xz), l = max(length(d), .05), near = smoothstep((u as any).w, float((u as any).w).mul(.25), l).mul(smoothstep(1.6, .4, f.r.sub((u as any).y).abs())); q0.x.addAssign(d.x.div(l).mul(near).mul(k).mul(.42)); q0.z.addAssign(d.y.div(l).mul(near).mul(k).mul(.42)); q0.y.mulAssign(near.mul(-.55).add(1)); });
+    Loop(4, ({ i }: any) => { const u = pushers.element(i), d = vec2(wx, wz).sub((u as any).xz), l = max(length(d), .05), near = smoothstep((u as any).w, float((u as any).w).mul(.25), l).mul(smoothstep(1.6, .4, f.r.sub((u as any).y).abs())); q0.x.addAssign(d.x.div(l).mul(near).mul(k).mul(.42).mul(sway.min(1.6))); q0.z.addAssign(d.y.div(l).mul(near).mul(k).mul(.42).mul(sway.min(1.6))); q0.y.mulAssign(near.mul(-.55).mul(sway.min(1)).add(1)); });
     tint.assign(vec4(top.x, hsh(7), gust, press));
     return vec3(wx, f.r.sub(.03), wz).add(q0);
   })();
@@ -144,13 +146,14 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
   }
   const set = (im: THREE.InstancedMesh, i: number, x: Tree, k: number) => im.setMatrixAt(i, M.compose(P.set(x.x, x.y, x.z), Q.setFromAxisAngle(U, x.r), S.set(x.s * k, x.s * (1 + .12 * Math.sin(x.r * 9)), x.s * k)));
   let lx = 1e9, lz = 1e9, far2: Tree[] = [], fk: number[] = [], fx = 1e9, fz = 1e9, left: [number, number][] = [];
+  /** the squares around him, the nearest first: when there are more trees than `most`, the farthest are left out */ const R = Math.ceil(reach / PATCH), around: [number, number][] = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R) around.push([a, b]); around.sort((p, q) => p[0] ** 2 + p[1] ** 2 - q[0] ** 2 - q[1] ** 2);
   /** near trees change every few steps; the far forest is thinned out with distance and refreshed now and then */
   return (x: number, z: number, all = false) => {
     if (Math.hypot(x - fx, z - fz) > 14 || all) {
-      const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH); if (!left.length) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256 && !known.has(patchKey(ci + a, cj + b))) left.push([ci + a, cj + b]);
+      const ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH); if (!left.length) for (let k = around.length; k--;) { const a = ci + around[k][0], b = cj + around[k][1]; if (a >= 0 && b >= 0 && a < 256 && b < 256 && !known.has(patchKey(a, b))) left.push([a, b]); }
       const end = performance.now() + (all ? 1e9 : 1.5); while (left.length && performance.now() < end) { const [a, b] = left.pop()!; known.add(patchKey(a, b)); patch(a, b); }
       if (!left.length) {
-        fx = x; fz = z; far2 = []; fk = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R && ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) { const p = patch(ci + a, cj + b).trees; for (let i = 0; i < p.length; i++) { const t = p[i], d = Math.hypot(t.x - x, t.z - z), keep = d < 130 ? 1 : Math.max(.12, Math.pow(130 / d, 1.15)) * share; if ((t.r * 7.77) % 1 < keep && far2.length < most) { far2.push(t); fk.push(1 + (1 / Math.sqrt(keep) - 1) * .45); } } } lx = 1e9;
+        fx = x; fz = z; far2 = []; fk = []; for (const [a, b] of around) { if (far2.length >= most) break; if (ci + a < 0 || cj + b < 0 || ci + a > 255 || cj + b > 255) continue; const p = patch(ci + a, cj + b).trees; for (let i = 0; i < p.length; i++) { const t = p[i], d = Math.hypot(t.x - x, t.z - z), keep = d < 130 ? 1 : Math.max(.12, Math.pow(130 / d, 1.15)) * share; if ((t.r * 7.77) % 1 < keep && far2.length < most) { far2.push(t); fk.push(1 + (1 / Math.sqrt(keep) - 1) * .45); } } } lx = 1e9;
       }
     }
     if (Math.hypot(x - lx, z - lz) < 3) return; lx = x; lz = z; for (const K of kinds) K.a = K.b = 0; for (let i = 0; i < far2.length; i++) { const k = far2[i]; const K = kinds[k.k]; if (K.a < 90 && Math.abs(k.x - x) < NEAR && Math.hypot(k.x - x, k.z - z) < NEAR) set(K.near, K.a++, k, 1); else if (K.b < K.rest.instanceMatrix.count) set(K.rest, K.b++, k, fk[i]); } for (const K of kinds) { K.near.count = K.a; K.rest.count = K.b; K.near.visible = K.a > 0; K.rest.visible = K.b > 0; K.near.instanceMatrix.needsUpdate = K.rest.instanceMatrix.needsUpdate = true; }
@@ -158,17 +161,26 @@ export function buildTrees(scene: THREE.Scene, t: Tex, share: number, reach: num
 }
 const known = new Set<number>();
 
+/** the same shape with far fewer triangles, for rocks so far away that nobody can tell: points that lie close together become one */
+function lighter(g: THREE.BufferGeometry, cells: number) {
+  g.computeBoundingBox(); const b = g.boundingBox!, size = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / cells, p = g.attributes.position, t = g.attributes.uv, name = new Map<string, number>(), to = new Uint32Array(p.count), sum: number[][] = [];
+  for (let i = 0; i < p.count; i++) { const k = [p.getX(i) - b.min.x, p.getY(i) - b.min.y, p.getZ(i) - b.min.z].map(v => Math.floor(v / size)).join(); let j = name.get(k); if (j === undefined) { name.set(k, j = sum.length); sum.push([0, 0, 0, 0, t.getX(i), t.getY(i)]); } const s = sum[j]; s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3]++; to[i] = j; }
+  const I: number[] = [], at = (i: number) => to[g.index ? g.index.getX(i) : i], n = g.index ? g.index.count : p.count; for (let i = 0; i < n; i += 3) { const A = at(i), B = at(i + 1), C = at(i + 2); if (A !== B && B !== C && C !== A) I.push(A, B, C); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(sum.flatMap(s => [s[0] / s[3], s[1] / s[3], s[2] / s[3]]), 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(sum.flatMap(s => [s[4], s[5]]), 2)); out.setIndex(I); out.computeVertexNormals(); return out;
+}
+
 export function buildRocks(scene: THREE.Scene, models: Record<string, THREE.Group>, reach: number) {
-  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), CAP = 260;
+  const M = new THREE.Matrix4(), E = new THREE.Euler(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), /* up to here every rock is drawn in full */ FULL = 210, CAP = Math.max(260, Math.round(260 * (reach / 210) ** 1.6));
   const ims = ['boulder_01', 'coast_rocks_05'].map(name => {
     let src!: THREE.Mesh; models[name].traverse(o => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh; }); src.updateWorldMatrix(true, false); const g = src.geometry.clone().applyMatrix4(src.matrixWorld), old = src.material as THREE.MeshStandardMaterial;
     const m = new THREE.MeshStandardNodeMaterial({ map: old.map, normalMap: old.normalMap, roughness: .9, metalness: 0 });
     m.colorNode = Fn(() => { const c = texture(old.map!, uv()).rgb, l = c.r.add(c.g).add(c.b).div(3), sn = smoothstep(560, 640, positionWorld.y).mul(smoothstep(.3, .7, normalLocal.y)); return mix(mix(vec3(l), c, .35).mul(vec3(1.25, 1.27, 1.3)), vec3(.8, .86, .95), sn); })();   // same grey stone as the cliffs
-    const im = new THREE.InstancedMesh(g, m, CAP); im.count = 0; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im;
-  });
+    const im = new THREE.InstancedMesh(g, m, CAP); im.count = 0; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    if (reach <= FULL) return [im]; const far = new THREE.InstancedMesh(lighter(g, 7), m, CAP); far.count = 0; far.receiveShadow = true; far.frustumCulled = false; scene.add(far); return [im, far];
+  }), all = ims.flat();
   let lx = 1e9, lz = 1e9; return (x: number, z: number) => {
     if (Math.hypot(x - lx, z - lz) < 10) return; lx = x; lz = z; const R = Math.ceil(reach / PATCH), ci = Math.floor((x - X0) / PATCH), cj = Math.floor((z - Z0) / PATCH), l: [number, Rock][] = []; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (ci + a >= 0 && cj + b >= 0 && ci + a < 256 && cj + b < 256) for (const r of patch(ci + a, cj + b).rocks) { const d = Math.hypot(r.x - x, r.z - z) / (r.type ? 1.6 : 1); if (d < reach) l.push([d, r]); } l.sort((a, b) => a[0] - b[0]);
-    ims.forEach(i => { i.count = 0; }); for (const [, r] of l) { const im = ims[r.type === 1 ? 1 : 0]; if (im.count < CAP) im.setMatrixAt(im.count++, M.compose(P.set(r.x, r.y, r.z), Q.setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), S.setScalar(r.s))); } ims.forEach(i => { i.instanceMatrix.needsUpdate = true; });
+    all.forEach(i => { i.count = 0; }); for (const [d, r] of l) { const im = ims[r.type === 1 ? 1 : 0][d > FULL ? 1 : 0]; if (im.count < CAP) im.setMatrixAt(im.count++, M.compose(P.set(r.x, r.y, r.z), Q.setFromEuler(E.set(r.tilt, r.r, r.tilt * .7)), S.setScalar(r.s))); } all.forEach(i => { i.instanceMatrix.needsUpdate = true; });
   };
 }
 void positionWorld; void cameraPosition; void vec4; void hasTile; void TILE;

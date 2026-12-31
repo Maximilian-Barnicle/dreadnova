@@ -45,6 +45,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/speedtest.ts`, `src/melt.ts` | The speed test (a camera flight of one minute), and the way back from "Melt my PC" |
 | `src/extras` | Arrows for sounds, vibration, tilting, the numbers in the corner, moving the touch buttons |
 | `src/music.ts`, `src/audio.ts` | Music and sounds, made in the browser |
+| `src/score.ts` | The music between the fights: which piece belongs to which place, and when nature has the word. `tools/sound/build_music_islands.py` plays the pieces |
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
 | `src/map` | The map of the islands (`M`, View button, small button on phones) and the compass. Names of regions go into `names.ts` |

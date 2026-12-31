@@ -27,7 +27,17 @@ export function placeCamp({ kind, x, z, turn }: CampAt) {
   const r = campReach(kind); blocks.push(...campBlocks(kind, x, z, turn)); trodden.push({ x, z, r }); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const p = patchAt(x + i * PATCH, z + j * PATCH); p.trees = p.trees.filter(t => Math.hypot(t.x - x, t.z - z) > r + 2.5); p.rocks = p.rocks.filter(o => Math.hypot(o.x - x, o.z - z) > r + 1.5); }
 }
 const patchAt = (x: number, z: number) => patch(Math.floor((x - X0) / PATCH), Math.floor((z - Z0) / PATCH));
+/** The camps of the world. Each lies on flat, dry ground beside a checkpoint, so one meets it on the way, can travel back to it, and sees its smoke from afar. Its open side looks to where people come from */
+export const CAMPS: CampAt[] = [
+  /* the first people one finds, just behind the crash: a dry place above the lake */ { kind: 1, x: -172, z: -24, turn: -.15 },
+  /* the village in the flower meadow, halfway along the lake path, where the deer graze */ { kind: 3, x: 158, z: 45, turn: -.76 },
+  /* the last fire before the factory: the arena is in sight, but out of reach */ { kind: 2, x: 370, z: 27, turn: .88 },
+  /* on the shore of the northern lake, before the drowned temple */ { kind: 1, x: -35, z: -532, turn: -3.02 },
+  /* on the plateau at the top of the climb, with a view over everything */ { kind: 2, x: 209, z: -919, turn: -3.08 },
+  /* above the coast, the last dry night before the sea */ { kind: 1, x: -416.6, z: 523.2, turn: -1.62 },
+];
 /** for looking at them: ?camp=1..3 puts one next to the start of the game */
 export const campShown = ((): CampAt | null => { const k = typeof location === 'undefined' ? 0 : +(new URLSearchParams(location.search).get('camp') ?? 0); return k === 1 || k === 2 || k === 3 ? { kind: k, ...SHOW } : null; })();
+/** what stands in the world now */ export const camps = campShown ? [campShown] : CAMPS;
 /** for tests: its boxes, and the places somebody wants to get to */
 export const campFacts = (c: CampAt) => ({ ...c, reach: campReach(c.kind), boxes: campBlocks(c.kind, c.x, c.z, c.turn), use: LAYOUT[c.kind].filter(s => /bed|bench|hearth|strongbox|seat|board/.test(s[0])).map(s => { const P = campPlace(s, c.x, c.z, c.turn); return { name: s[0], x: P.x, z: P.z }; }) });

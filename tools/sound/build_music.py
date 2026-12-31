@@ -200,7 +200,7 @@ def sec_b():
     ost(O, range(24, 32), prog, [0, 0, 12, 0, 13, 0, 12, 7], .42, True)
     for b in range(32, 40): trem(O, b * BAR, [prog[b] + 24, prog[b] + 27 + (prog[b] in (41, 39))], BAR, .5); b % 2 == 0 and stab(O, b * BAR, [prog[b] - 0, prog[b] + 7, prog[b] + 12], 2 * BAR * .9, .75)
     for i, (k, c) in enumerate(climb): lead(O, c, (40 + 2 * i) * BAR, .8 + .07 * i, trb=i > 0, tpt=i > 1); lead(O, [(s + 8, n - 12, l) for s, n, l in c if s < 24], (40 + 2 * i) * BAR, .5, horn=False, trb=True); trem(O, (40 + 2 * i) * BAR, [prog[40 + 2 * i] + 24 + 12 * (i > 1), prog[40 + 2 * i] + 31 + 12 * (i > 1)], 2 * BAR, .2 + .1 * i)
-    ost(O, range(40, 48), prog, OST, .5, True); ost(O, range(48, 56), prog, OST, .45, True); O.add(48 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .175, n, True)
+    ost(O, range(40, 48), prog, OST, .5, True); ost(O, range(48, 56), prog, OST, .45, True); O.add(48 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .169, n, True)
 def sec_c():
     # 8 theme, 8 motif, 8 theme, 8 stop and wind up, 8 the theme a third higher (new), 8 blows with holes of silence, then the climb back to the start (new), 8 theme
     up3 = turn(THEME, 2); U = under(up3, 8, ROOTS, MINOR, C); n = 56; stop = [D1, D1, Eb, Eb, Bb, Bb, C, C]; prog = CH + V2 + CH + BR + U + stop + CH; rf = ['g'] * 8 + ['b'] * 8 + ['c'] * 8 + ['-'] * 4 + ['h'] * 4 + ['c'] * 8 + ['h'] * 4 + ['g'] * 4 + ['g'] * 8; st = 'dddddddd' + 'gggggggg' + 'dddddddd' + '    iiii' + 'gggggggg' + '    rrRR' + 'dddddddd'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39, 47, 55), (0, 8, 16, 24, 32, 40, 48), .2)

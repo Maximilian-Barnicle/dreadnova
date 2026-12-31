@@ -17,7 +17,8 @@ def bands(x,n=9600):
         s=(np.abs(np.fft.rfft(x[i:i+n]*np.hanning(n)[:,None],axis=0))**2).sum(1)/n**2*5.3; f=np.fft.rfftfreq(n,1/48000); o.append([s[(f>=a)&(f<b)].sum() for a,b in zip(ED,ED[1:])])
     return 10*np.log10(np.array(o)+1e-12)
 for who,cues in SETS.items():
-    m=10**(bands(render([[0,'music',['p2',who],True,who=='colossus']],98,who+'m')[48000*6:])/10); w=280; mus=10*np.log10(np.max([m[i:i+w].mean(0) for i in range(0,len(m)-w,40)],0)) # the loudest 28 seconds of the whole part, for each band  L=[]; t=1
+    # the music counts with its loudest 28 seconds of the whole part, for each band
+    m=10**(bands(render([[0,'music',['p2',who],True,who=='colossus']],98,who+'m')[48000*6:])/10); w=280; mus=10*np.log10(np.max([m[i:i+w].mean(0) for i in range(0,len(m)-w,40)],0)); L=[]; t=1
     for id_,s in cues: L.append([t,'cue',[id_,s,P],True,who=='colossus']); t+=5
     x=render(L,t+1,who+'c'); print(f'\n{who}: warning | band | over the music | on a phone (over 480 Hz)'); t=1
     for id_,s in cues:

@@ -43,7 +43,7 @@ The lines stand in `src/lines.json`. `tools/voice/build_voices.py` speaks them a
 
 ## Sounds and music
 
-Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussion: Versilian Studios (VSCO 2 Community Edition, VCSL). Effects: packs published as CC0 on opengameart.org and by Kenney (kenney.nl).
+Mixed for this game from CC0 recordings with tools/sound. Orchestra and percussion: Versilian Studios (VSCO 2 Community Edition, VCSL). The music of the islands (tools/sound/build_music_islands.py) uses only these two libraries. Effects: packs published as CC0 on opengameart.org and by Kenney (kenney.nl).
 
 | Source folder (github.com/zuujis-cc0 or github.com/sgossner) | Files used |
 |---|---|

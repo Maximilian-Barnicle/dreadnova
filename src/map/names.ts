@@ -1,6 +1,8 @@
 /** Names on the map: where they stand (x, z), from how far away they can be read (metres from the upper to the lower edge of the map), English and German.
- *  Only one region has a name so far. The next ones get a line of their own here, for example [1500, 1900, 9000, 'English', 'Deutsch']. */
+ *  A name that is read from more than 3000 metres is a region and fades when one is close, all others are places. The next ones get a line of their own here, for example [1500, 1900, 9000, 'English', 'Deutsch']. */
 export const NAMES: readonly (readonly [x: number, z: number, far: number, en: string, de: string])[] = [
+  [-172, -24, 1500, 'First camp', 'Erstes Lager'], [158, 45, 1700, 'Meadow camp', 'Wiesenlager'], [370, 27, 1500, 'Last camp', 'Letztes Lager'],
+  [-35, -532, 1500, 'Lake camp', 'Seelager'], [209, -919, 1500, 'Summit camp', 'Gipfellager'], [-416.6, 523.2, 1500, 'Coast camp', 'Küstenlager'],
   [-60, -700, 5200, 'Mirror Lakes', 'Spiegelseen'],
 ];
 /** What the checkpoints are called, in the order of `checkpoints` in src/sim/level.ts, English and German. A new one without a name here is simply called checkpoint. */

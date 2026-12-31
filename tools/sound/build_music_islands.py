@@ -34,7 +34,7 @@ def deep():
     return P, (8, .85, 3000)
 PIECES = {'lakes': lakes, 'night': night, 'peaks': peaks, 'coast': coast, 'deep': deep, 'danger': danger}
 # ---------- mixing and files: slices of ten seconds that overlap a little, so that a phone never has to unpack a whole piece
-SLICE, OVER, RATE = 10, .2, {'ground': '6', 'song': '5', 'air': '7', 'power': '5'}; LOUD = .050; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -2.5, 'coast': -3, 'danger': -1}
+SLICE, OVER, RATE = 10, .2, {'ground': '7', 'song': '6', 'air': '8', 'power': '6'}; LOUD = .050; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -2.5, 'coast': -3, 'danger': -1}
 def mp3(x): return subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-ar', '32000', '-c:a', 'libmp3lame', '-q:a', x[1], '-f', 'mp3', '-'], input=x[0].astype(np.float32).tobytes(), capture_output=True, check=True).stdout
 def heard(x):
     """how loud something is where the ear listens for tunes, in pieces of a third of a second"""
@@ -48,7 +48,7 @@ def tame(x, top):
     """how much everything has to step back for a moment so that no drum is louder than `top`"""
     e = np.abs(x).max(1); w = int(.004 * SR); e = maximum_filter1d(e, 2 * w + 1); g = np.minimum(1, top / (e + 1e-9)); g = minimum_filter1d(g, int(.05 * SR)); return np.convolve(np.pad(g, w * 6, 'edge'), np.hanning(w * 12 + 1) / np.hanning(w * 12 + 1).sum(), 'valid')[:len(x), None]
 def longest(x, sec=3): h = int(.25 * SR); p = (x[:len(x) // h * h] ** 2).mean(1).reshape(-1, h).mean(1); n = int(sec / .25); return np.sqrt(np.convolve(p, np.ones(n) / n, 'valid').max())
-"""the stirring pieces are not measured by their middle but by their loudest three seconds""" ; FULL = {'peaks': .135, 'coast': .135, 'danger': .135}
+"""the stirring pieces are not measured by their middle but by their loudest three seconds""" ; FULL = {'peaks': .108, 'coast': .108, 'danger': .108}
 def make(k):
     P, room = PIECES[k](); os.makedirs('/tmp/islands', exist_ok=True); os.makedirs(OUT, exist_ok=True); out = {}; big = k in FULL
     for l in P.L: w = {'air': 1.25, 'power': .7}.get(l, 1); P.soft(l, room[0] * (.6 if l == 'power' else 1), room[1] * w, room[2] * (1.4 if l == 'air' else 1)); P.L[l] = flt(P.L[l], None, 34)

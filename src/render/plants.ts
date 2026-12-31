@@ -5,7 +5,7 @@ const mx_noise_float = (TT as any).mx_noise_float;
 import { surface, grassAt, X0, Z0, CELL, hasTile, TILE } from '../sim/terrain';
 import { blocks, patch, patchKey, PATCH, Tree, Rock } from '../sim/level';
 import { RANGE, Trample, tracks } from './trample'; import { settings, on } from '../options';
-import type { Tex } from './ground';
+import type { Tex } from './ground'; import { sky } from './sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../config';
 
@@ -65,7 +65,7 @@ export function buildGrass(scene: THREE.Scene, t: Tex, q: Quality, trample: Tram
     }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('blade', new THREE.Float32BufferAttribute(C, 2)); g.setAttribute('pet', new THREE.Float32BufferAttribute(K, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I); return g;
   };
-  const side = q.grassRange * 2, K = 10, per = Math.ceil(Math.sqrt(q.grass) / K), cells = per * K, cell = side / cells, m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .78, metalness: 0 });
+  const side = q.grassRange * 2, K = 10, per = Math.ceil(Math.sqrt(q.grass) / K), cells = per * K, cell = side / cells, m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: .78, metalness: 0 }); /* a low sun would make a mirror of the meadow */ m.roughnessNode = float(.78).add(sky.gold.mul(.22));
   const tint = varying(vec4(0), 'vTint') as any;
   m.positionNode = Fn(() => {
     const id = attribute('slot', 'float') as any, ix = id.mod(cells), iz = floor(id.div(cells)), hsh = (k: number) => fract(sin(ix.mul(12.9898).add(iz.mul(78.233)).add(k)).mul(43758.5453));

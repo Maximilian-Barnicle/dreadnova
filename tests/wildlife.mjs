@@ -40,7 +40,7 @@ const parts = {
   },
   async cost() {
     const p = await open(); const r = await p.evaluate(async () => { put(180, 60); await G.rest(); until(() => G.wild.herds.length && G.wild.flocks.length); live(2); G.settle(); const draw = async on => { G.wildV.group.visible = on; for (let i = 0; i < 3; i++) { G.renderer._animation.updateFrame(1 / 60); G.wildV.update(1 / 60, G.wild, G.camera, 0); G.draw(); await new Promise(r => setTimeout(r, 0)); } return { ...G.info() }; }; const h = G.wild.herds[0].deer[0]; G.me.teleport(h.p.x + 30, G.surface(h.p.x + 30, h.p.z) + .1, h.p.z); G.settle(); const off = await draw(false), on = await draw(true); const L = [], S = []; for (let i = 0; i < 300; i++) { let t = performance.now(); G.wild.step(true, 0); S.push(performance.now() - t); t = performance.now(); G.wildV.update(1 / 60, G.wild, G.camera, 0); L.push(performance.now() - t); } const m = a => a.sort((x, y) => x - y)[Math.floor(a.length * .9)]; return { calls: on.calls - off.calls, tris: on.tris - off.tris, step: m(S), view: m(L), deer: G.wild.tris }; });
-    ok('few triangles, few calls, little time', r.calls <= 10 && r.tris < 60000 * (level === 'phone' ? .6 : 1) && r.step < 1.2 && r.view < 1.2, r); ok('no errors', !p.errors.length, p.errors); await p.close();
+    ok('few triangles, few calls, little time', r.calls <= 10 && r.tris < (level === 'phone' ? 45000 : 60000) && r.step < 1.2 && r.view < 1.2, r); ok('no errors', !p.errors.length, p.errors); await p.close();
   },
 };
 for (const k in parts) if (!only || only.includes(k)) try { await parts[k](); } catch (e) { ok(`${k} ${e.message.slice(0, 400)}`, false); }

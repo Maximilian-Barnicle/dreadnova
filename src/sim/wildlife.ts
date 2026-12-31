@@ -1,5 +1,5 @@
 import { World, V3, v3, DT, G_WORLD, type Ev } from './world';
-import { surface, waterAt, landAt, grassAt, steep, height, ARENA, YARD, SEA } from './terrain';
+import { surface, waterAt, landAt, grassAt, trodden, steep, height, ARENA, YARD, SEA } from './terrain';
 import { checkpoints, TEMPLE } from './level'; import { inCity } from './city';
 import { floorAt } from './foes';
 import type { Player } from './player';
@@ -8,7 +8,7 @@ import type { Player } from './player';
  *  They notice the hero, look, flee and calm down again. Nobody can hurt them: whatever flies or bangs near them only makes them run. Only the rules are here, the looks are in src/render/wildlife.ts.
  *  Everything moves in steps of 1/60 s, so it is as fast at 30 pictures a second as at 60. They live around the hero: far behind him they are gone, ahead of him, out of his sight, new ones come. */
 const R = Math.random, L2 = Math.hypot, cl = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), near = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k * DT));
-/** the arenas of the guardians belong to the guardians */ const ARENAS = [{ x: ARENA.x, z: ARENA.z, r: YARD + 26 }, { x: TEMPLE.x, z: TEMPLE.z, r: 105 }]; export const holy = (x: number, z: number, more = 0) => ARENAS.some(a => L2(x - a.x, z - a.z) < a.r + more);
+/** the arenas of the guardians belong to the guardians */ const ARENAS = [{ x: ARENA.x, z: ARENA.z, r: YARD + 26 }, { x: TEMPLE.x, z: TEMPLE.z, r: 105 }]; export const holy = (x: number, z: number, more = 0) => ARENAS.some(a => L2(x - a.x, z - a.z) < a.r + more) /* people live there: they keep away from the fire */ || trodden.some(a => L2(x - a.x, z - a.z) < a.r + 5 + more);
 const depth = (x: number, z: number) => waterAt(x, z) - surface(x, z);
 /** land that a deer walks on: dry, not too steep, no arena */ const good = (x: number, z: number, y: number) => { const h = surface(x, z); return h - waterAt(x, z) > .25 && Math.abs(h - y) < 2.6 && !holy(x, z); };
 

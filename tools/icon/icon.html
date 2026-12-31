@@ -1,0 +1,48 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Icon of Dreadnova</title><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<!-- draws the icon of the game: a star of blue liquid metal in a ring of dark forged steel. No pictures from outside, everything is a formula. Used by tools/icon/make.mjs -->
+<script>
+const Q = new URLSearchParams(location.search), N = +(Q.get('n') ?? 1024), c = document.getElementById('c'); c.width = c.height = N; const g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+const F = `#version 300 es
+precision highp float; out vec4 o; uniform float n, zoom, simple; uniform vec2 at;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+float smin(float a, float b, float k){ float x = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, x) - k * x * (1. - x); }
+mat2 rot(float a){ float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+/* a drop that ends in a point */
+float spike(vec3 p, float len, float r){ float u = clamp(p.y / len, 0., 1.); float w = r * pow(1. - u, 1.25) + .004; vec3 q = p - vec3(0, u * len, 0); q.z *= 1.15; return (length(q) - w) * .55; }
+float star(vec3 p){
+  p.xy *= rot(.13); float d = 1e9; for (int i = 0; i < 4; i++) { float L = i % 2 == 0 ? .93 : .76; d = smin(d, spike(p, L, .29), .10); p.xy = vec2(p.y, -p.x); }
+  vec3 q = p; q.xy *= rot(.785); for (int i = 0; i < 4; i++) { d = smin(d, spike(q, .44, .17), .09); q.xy = vec2(q.y, -q.x); }
+  d = smin(d, length(p * vec3(1, 1, 1.1)) - .27, .10);
+  /* drops that have just come loose */ d = smin(d, length(p - vec3(.47, .42, .03)) - .060, .035); d = smin(d, length(p - vec3(-.50, -.38, .02)) - .045, .03); d = min(d, length(p - vec3(-.40, .50, .02)) - .034);
+  return d + .007 * sin(p.x * 17. + sin(p.y * 13.) * 1.6) * sin(p.y * 15. - p.x * 4.) * smoothstep(.62, .1, length(p.xy)) * (1. - simple);
+}
+/* steel: a plate with a round hollow, a heavy ring with cuts, bolts */
+float steel(vec3 p){
+  float r = length(p.xy), a = atan(p.y, p.x); float plate = p.z + .34 - .015 * fbm(p.xy * 5.); plate = max(plate, -(length(p - vec3(0, 0, .62)) - 1.02));
+  vec2 q = vec2(r - .985, p.z + .13); float ring = max(abs(q.x) - .125, abs(q.y) - .17); ring = max(ring, (abs(q.x) + abs(q.y)) * .7071 - .155); float k = mod(a + .5236, 1.0472) - .5236; float cut = abs(k * r) - .034; ring = max(ring, -max(cut, -(p.z + .06)));
+  float b = 1e9; { float t = mod(a, 1.0472) - .5236; vec2 e = vec2(cos(t), sin(t)) * r - vec2(.985, 0); b = max(length(e) - .052, abs(p.z - .035) - .03); } return min(min(plate, ring * .8), b);
+}
+vec2 map(vec3 p){ float a = star(p - vec3(0, 0, .16)), b = steel(p); return a < b ? vec2(a, 1) : vec2(b, 0); }
+vec3 nor(vec3 p){ vec2 e = vec2(.0016, 0); return normalize(vec3(map(p + e.xyy).x - map(p - e.xyy).x, map(p + e.yxy).x - map(p - e.yxy).x, map(p + e.yyx).x - map(p - e.yyx).x)); }
+/* the light of a workshop at night: a large cold window above, a strip of fire below, a thin lamp at the side */
+vec3 env(vec3 d){ vec3 s = mix(vec3(.004, .010, .020), vec3(.02, .06, .11), smoothstep(-1., 1., d.y)); s += vec3(1.9, 2.5, 3.1) * smoothstep(.30, .42, d.y) * smoothstep(.98, .80, d.y) * smoothstep(.75, .55, abs(d.x + .12)); s += vec3(2.2, .62, .10) * smoothstep(.10, .0, abs(d.y + .56)) * smoothstep(.9, .4, abs(d.x)); s += vec3(.7, 1.6, 2.4) * smoothstep(.05, .0, abs(d.x - .72)) * smoothstep(.8, .2, abs(d.y)); return s; }
+float shade(vec3 p, vec3 l){ float s = 1., t = .02; for (int i = 0; i < 28; i++) { float d = map(p + l * t).x; s = min(s, 9. * d / t); t += clamp(d, .015, .09); if (s < .01 || t > 1.6) break; } return clamp(s, 0., 1.); }
+float ao(vec3 p, vec3 n){ float s = 0., w = 1.; for (int i = 1; i < 6; i++) { float r = .035 * float(i); s += w * (r - map(p + n * r).x); w *= .72; } return clamp(1. - 3.4 * s, 0., 1.); }
+vec3 look(vec2 uv){
+  vec3 ro = vec3(0, 0, 4.4), rd = normalize(vec3(uv, -3.75)); float t = 2.8; vec2 m; bool hit = false; for (int i = 0; i < 140; i++) { m = map(ro + rd * t); if (m.x < .0006) { hit = true; break; } t += m.x * .8; if (t > 7.) break; } if (!hit) return vec3(.01);
+  vec3 p = ro + rd * t, n = nor(p), l = normalize(vec3(-.45, .75, .62)), r = reflect(rd, n); float o = ao(p, n), s = shade(p + n * .004, l), f = pow(1. - max(dot(n, -rd), 0.), 4.);
+  /* the star shines on the steel around it */ vec3 to = vec3(0, 0, .2) - p; float glow = max(0., dot(n, normalize(to))) / (1. + 9. * dot(to, to));
+  if (m.y > .5) { vec3 c = vec3(.030, .20, .80); vec3 e = env(r); float d = max(dot(n, l), 0.); vec3 col = e * mix(c * 1.25, vec3(1), f * .8 + .10) * mix(.5, 1., o); col += c * (.10 + .42 * d * s); /* light from inside, strongest in the middle and at thin places */ col += vec3(.03, .42, 1.15) * (pow(1. - abs(n.z), 2.2) * .50 + .34 * exp(-11. * dot(p.xy, p.xy))); return col; }
+  float g1 = fbm(vec2(length(p.xy) * 46., atan(p.y, p.x) * 3.)), g2 = fbm(p.xy * 9.), worn = smoothstep(.50, .72, fbm(p.xy * 4.2 + 3.)); vec3 c = mix(vec3(.014, .017, .021), vec3(.040, .044, .050), g1) * mix(1., .55, worn) * mix(.42, 1., smoothstep(.80, .90, length(p.xy))); vec3 nn = normalize(n + (vec3(g1, g2, .5) - .5) * .20);
+  float d = max(dot(nn, l), 0.); vec3 e = env(reflect(rd, nn)); vec3 col = c * (2.6 * d * s + .32 * o) + e * (.055 + .5 * f) * mix(.25, 1., g1) * o * mix(1., s, .7) * mix(.35, 1., smoothstep(.80, .92, length(p.xy))); col += vec3(.02, .22, .75) * glow * .55; return col;
+}
+void main(){
+  vec3 s = vec3(0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec2 uv = ((gl_FragCoord.xy + at + (vec2(i, j) + .5) / 3. ) / n * 2. - 1.) * zoom; s += min(look(uv), 6.); } s /= 9.;
+  vec2 uv = ((gl_FragCoord.xy + at) / n * 2. - 1.); float r = length(uv * zoom); s += vec3(.02, .22, .80) * .13 * exp(-3.4 * r * r); s *= 1. - .30 * smoothstep(.95, 1.45, length(uv)); s = s * 1.12; s = (s * (2.51 * s + .03)) / (s * (2.43 * s + .59) + .14); o = vec4(pow(clamp(s, 0., 1.), vec3(1. / 2.2)), 1);
+}`;
+const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; }, p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 v = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; gl_Position = vec4(v, 0, 1); }`)); g.attachShader(p, sh(g.FRAGMENT_SHADER, F)); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p)); g.useProgram(p); g.viewport(0, 0, N, N); const u = n => g.getUniformLocation(p, n);
+g.uniform1f(u('n'), N); g.uniform1f(u('zoom'), +(Q.get('zoom') ?? 1.06)); g.uniform1f(u('simple'), +(Q.get('simple') ?? 0)); g.uniform2f(u('at'), 0, 0); /* in tiles, so that no graphics chip is busy for too long */ g.enable(g.SCISSOR_TEST); const S = Math.max(64, N >> 3); let k = 0; const step = () => { const x = (k % Math.ceil(N / S)) * S, y = Math.floor(k / Math.ceil(N / S)) * S; if (y >= N) { document.title = 'done'; return; } g.scissor(x, y, S, S); g.drawArrays(g.TRIANGLES, 0, 3); g.finish(); k++; setTimeout(step, 0); }; step();
+</script>

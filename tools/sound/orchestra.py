@@ -52,7 +52,7 @@ ANSWER = {'aeolian': [2, 3, 4, 6, 7, 6, 4, 5, 7, 6, 4, 7, 5, 6, 7, 7], 'mixolydi
 TUNE3 = [(-3, 1), (0, 1), (1, 4), (4, 2), (3, 1), (1, 3), (-3, 1), (0, 1), (1, 4), (2, 2), (1, 1), (-2, 3), (-2, 1), (1, 1), (2, 4), (6, 2), (5, 1), (4, 3), (3, 1), (2, 1), (1, 1), (-1, 3), (0, 6)]
 class Full(Piece):
     """a piece with a loudness of its own: `curve` = bars and decibels, and everybody follows it in the way they play, and with half of it in loudness: a game has to be heard in the wind too"""
-    def __init__(s, bpm, bars, home, scale, beats, curve): super().__init__(bpm, bars, home, scale, beats); s.L['power'] = np.zeros_like(s.L['song']); s.curve = np.array(curve, float).T; s.heard = s.curve * np.array([[1], [.55]]); s.name = scale; s.u = 2 if beats == 4 else 3; s.k = 0
+    def __init__(s, bpm, bars, home, scale, beats, curve): super().__init__(bpm, bars, home, scale, beats); s.L['power'] = np.zeros_like(s.L['song']); s.curve = np.array(curve, float).T; s.heard = s.curve * np.array([[1], [.45]]); s.name = scale; s.u = 2 if beats == 4 else 3; s.k = 0
     def db(s, beat): return float(np.interp(beat / s.beats, *s.curve))
     def lay(s, layer, beat, x, g=1, p=0, loose=.008, curve=True):
         if curve: q = np.linspace(0, len(x), 48); e = 10 ** (np.interp((beat + q / SR / s.B) / s.beats, *s.heard) / 20); x = x * np.interp(np.arange(len(x)), q, e)[:, None]

@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'; import { execFileSync } from 'node:c
 const T = fs.mkdtempSync(os.tmpdir() + '/score-'), db = v => (20 * Math.log10(v + 1e-9)).toFixed(1) + ' dB';
 /** plays a list of calls through the sound engine of the game */ const mix = (log, sec, name) => { fs.writeFileSync(`${T}/${name}.json`, JSON.stringify(log)); execFileSync('node', ['tests/mix.mjs', `${T}/${name}.json`, String(sec), `${T}/${name}.wav`], { env: { ...process.env, BASE: base }, stdio: 'pipe' }); const b = fs.readFileSync(`${T}/${name}.wav`), a = new Int16Array(b.buffer, b.byteOffset + 44, (b.length - 44) >> 1); return a; };
 const rms = (a, from, to) => { let s = 0, n = 0; for (let i = Math.floor(from * 96000); i < Math.min(a.length, to * 96000); i++) { s += (a[i] / 32768) ** 2; n++; } return Math.sqrt(s / n); }, peak = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m / 32768; };
-const LAND = { x: 180, y: 0, z: 22, under: false, night: 0, foe: 1e9 }, steps = (sec, w, off = () => false) => Array.from({ length: Math.floor(sec * 2) }, (_, i) => [i / 2, 'score', [.5, typeof w === 'function' ? w(i / 2) : w, off(i / 2)], true, false]);
+const COAST = { x: -1010, y: 0, z: -2000, under: false, night: 0, foe: 1e9 }, LAND = { x: 180, y: 0, z: 22, under: false, night: 0, foe: 1e9 }, steps = (sec, w, off = () => false) => Array.from({ length: Math.floor(sec * 2) }, (_, i) => [i / 2, 'score', [.5, typeof w === 'function' ? w(i / 2) : w, off(i / 2)], true, false]);
 const parts = {
   async film() {
     const P = [['lakes', LAND], ['coast', null], ['peaks', null]]; const calm = mix([[0, 'music', ['sleep', 'colossus'], true, true]], 30, 'calm'), tow = mix([[0, 'music', ['sleep', 'undertow'], true, true]], 30, 'tow'), quiet = [rms(calm, 5, 28), rms(tow, 5, 28)]; void P;
@@ -11,6 +11,15 @@ const parts = {
     /* no holes where two slices of ten seconds meet */ let worst = 1; for (let t = 21; t < 117; t += .1) { const a = rms(walk, t, t + .1), b = (rms(walk, t - .3, t - .1) + rms(walk, t + .2, t + .4)) / 2; if (b > .004) worst = Math.min(worst, a / b); } ok('no holes between the slices', worst > .35, worst.toFixed(2));
     /* a guardian wakes after 60 seconds */ const G = mix(steps(75, LAND, t => t > 60), 75, 'guard'); ok('it gives way within two seconds', rms(G, 50, 60) > .003 && rms(G, 62.6, 75) < 2e-4, [rms(G, 50, 60), rms(G, 62.6, 75)].map(db).join(' '));
     if (process.env.FILM) { fs.mkdirSync(process.env.FILM, { recursive: true }); fs.copyFileSync(`${T}/walk.wav`, `${process.env.FILM}/walk-to-the-lake.wav`); }
+  },
+  /** the three pieces for the whole orchestra: soft and loud, never louder than a fight, and more of it for somebody who is fast */
+  async orchestra() {
+    const fight = mix([[0, 'music', ['p1', 'colossus'], true, true]], 40, 'fight'), F = rms(fight, 6, 38), W = { peaks: { ...LAND, y: 1000 }, danger: { ...LAND, foe: 40 }, coast: COAST }, parts = Object.entries(W);
+    for (const [k, w] of parts) {
+      const fast = mix(steps(150, { ...w, drive: 1 }), 150, k + '-fast'), slow = mix(steps(150, { ...w, drive: 0 }), 150, k + '-slow'), bars = a => Array.from({ length: 44 }, (_, i) => rms(a, 14 + i * 3, 17 + i * 3)).sort((a, b) => a - b), f = bars(fast), s = bars(slow), soft = f[6], loud = f[42];
+      ok(`${k}: soft and loud`, loud / soft > 2.6 && loud / soft < 12, `${db(soft)} to ${db(loud)}`); ok(`${k}: the loudest moment stays below a fight`, loud < F * .95 && loud > F * .35, `${db(loud)}, fight ${db(F)}`); ok(`${k}: no clipping`, peak(fast) < .85, peak(fast).toFixed(2)); ok(`${k}: more of it when he is fast`, s[42] < loud * .93, `${db(s[42])} standing`);
+      if (process.env.FILM) { fs.mkdirSync(process.env.FILM, { recursive: true }); fs.copyFileSync(`${T}/${k}-fast.wav`, `${process.env.FILM}/${k}.wav`); }
+    }
   },
   async game() {
     const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }), err = []; p.on('pageerror', e => err.push(e.message)); await p.addInitScript(() => { localStorage.setItem('mt-settings', JSON.stringify({ quality: 'lite', lang: 'en' })); localStorage.setItem('dn-save', JSON.stringify({ v: 2, suit: true, rank: 1, tow: 0, reached: [4], at: 4, seen: { nine: 1 }, school: -1, tips: [] })); });

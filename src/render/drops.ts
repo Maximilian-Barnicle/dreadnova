@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, positionLocal, uniform, vec2, vec3, vec4, float, cameraViewMatrix, cameraProjectionMatrix, varying, length, smoothstep, step, max, min } from './tsl';
+import { Fn, attribute, positionLocal, uniform, vec2, vec3, vec4, float, cameraViewMatrix, cameraProjectionMatrix, varying, length, smoothstep, step, max, min } from './tsl'; import { pale } from './sun';
 
 const dyn = (n: number, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k).fill(k === 4 ? -1e4 : 0), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
 type P3 = { x: number; y: number; z: number };
@@ -15,7 +15,7 @@ export class Drops {
       q.assign(positionLocal.xy); al.assign(min(1, b.w.div(w).mul(grit ? 1.6 : 1.25)).mul(smoothstep(c.y.mul(.6), c.y, t).oneMinus()).mul(smoothstep(.5, 3.2, P.z.negate())));
       return cameraProjectionMatrix.mul(vec4(P.xy.add(dir.mul(positionLocal.y.mul(w.add(sp.mul(grit ? .006 : .017))))).add(vec2(dir.y, dir.x.negate()).mul(positionLocal.x.mul(w))), P.z, 1)).mul(on);
     })();
-    m.colorNode = Fn(() => { const d = length(q), e = smoothstep(grit ? .6 : .3, 1, d).oneMinus(); if (col) /* lit from above, dark below */ return vec4(col.mul(q.y.mul(.25).add(.95)).mul(this.tint), e.mul(al)); return vec4(vec3(.74, .87, .95).add(vec3(.28, .2, .14).mul(smoothstep(0, .55, d).oneMinus())).mul(this.tint), e.mul(al).mul(.74)); })();
+    m.colorNode = Fn(() => { const d = length(q), e = smoothstep(grit ? .6 : .3, 1, d).oneMinus(); if (col) /* lit from above, dark below */ return vec4(col.mul(q.y.mul(.25).add(.95)).mul(this.tint).mul(pale), e.mul(al)); return vec4(vec3(.74, .87, .95).add(vec3(.28, .2, .14).mul(smoothstep(0, .55, d).oneMinus())).mul(this.tint).mul(pale), e.mul(al).mul(.74)); })();
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
   }
   /** a drop at p that starts with speed v, s metres thick; it is gone below the height `floor` */

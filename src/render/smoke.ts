@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, attribute, positionLocal, smoothstep, varying, texture, float, floor, fract, mix, cameraViewMatrix, cameraProjectionMatrix, clamp, pow, exp } from './tsl';
-import { SUN } from './sky'; import { surface } from '../sim/terrain'; import type { V3 } from '../sim/world';
+import { SUN } from './sky'; import { pale } from './sun'; import { surface } from '../sim/terrain'; import type { V3 } from '../sim/world';
 const dyn = (n: number, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
 interface S { p: V3; v: V3; life: number; max: number; s0: number; s1: number; c: number[]; g: number; drag: number; rot: number; spin: number; f0: number; f1: number; gy: number; d: number; blue: boolean }
 /** Smoke, dust and fire from simulated gas (tools/fx/burst.py). The picture holds heat, light and thickness, so one texture
@@ -15,7 +15,7 @@ export class Smoke {
     m.vertexNode = Fn(() => { const p = attribute('sa', 'vec4'), t = attribute('sb', 'vec4'), v = cameraViewMatrix.mul(vec4(p.xyz, 1)), s = t.y.sin(), k = t.y.cos(), o = positionLocal.xy, r = vec2(o.x.mul(k).sub(o.y.mul(s)), o.x.mul(s).add(o.y.mul(k))).mul(p.w.abs()); return cameraProjectionMatrix.mul(vec4(v.xy.add(r), v.z.add(p.w.abs().mul(.35)), 1)); })();
     m.colorNode = Fn(() => {
       const f = B.x, u = q.mul(vec2(C.w.sign(), 1)).mul(.485).add(.5), cell = (n: any) => vec2(n.mod(8), float(7).sub(floor(n.div(8)))).add(u).div(8), i = floor(f), x = mix(texture(T, cell(i)), texture(T, cell(clamp(i.add(1), 0, 63))), fract(f)).toVar();
-      const e = q.abs(), soft = smoothstep(0, 1, up.div(C2).add(x.g.sub(.5).mul(.7)).add(.10)).mul(near).mul(smoothstep(1, .74, e.x)).mul(smoothstep(1, .74, e.y)), cov = x.b.mul(C.w.abs()).mul(soft).toVar(), lit = (water ? mix(vec3(.16, .42, .50), vec3(1.24, 1.30, 1.34), smoothstep(.10, .92, x.g)) : mix(vec3(.30, .36, .44), vec3(1.55, 1.42, 1.22), pow(x.g, 1.25))).mul(C.rgb); let col = lit.mul(cov);
+      const e = q.abs(), soft = smoothstep(0, 1, up.div(C2).add(x.g.sub(.5).mul(.7)).add(.10)).mul(near).mul(smoothstep(1, .74, e.x)).mul(smoothstep(1, .74, e.y)), cov = x.b.mul(C.w.abs()).mul(soft).toVar(), lit = (water ? mix(vec3(.16, .42, .50), vec3(1.24, 1.30, 1.34), smoothstep(.10, .92, x.g)) : mix(vec3(.30, .36, .44), vec3(1.55, 1.42, 1.22), pow(x.g, 1.25))).mul(C.rgb).mul(pale); let col = lit.mul(cov);
       if (fire) { const h = x.r.sub(.05).max(0).mul(1.05).mul(B.w.abs()); const t = h.div(h.mul(.42).add(1)); /* a brightness below zero is blue plasma instead of fire */ col = col.add(mix(vec3(pow(t, 3.2).mul(2.1), pow(t, 1.55).mul(2.7), pow(t, .85).mul(4.4)), vec3(pow(t, .85).mul(3.9), pow(t, 1.9).mul(2.6), pow(t, 3.6).mul(1.7)), smoothstep(-.01, .01, B.w)).mul(soft).mul(mix(float(.62), float(1.1), x.g))); } else col = col.add(C.rgb.mul(exp(B.w).sub(1)).mul(cov)); if (under) col = col.add(vec3(1.5, .30, .035).mul(exp(up.max(0).mul(-.0042))).mul(pow(float(1.05).sub(x.g), 1.6)).mul(cov).mul(under)); return vec4(col, cov); })();
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = fire ? 6 : 5; scene.add(this.mesh);
   }

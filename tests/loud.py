@@ -4,6 +4,7 @@ import json,subprocess,os,wave,sys,tempfile
 import numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); T=tempfile.mkdtemp()
 P={'x':0,'y':6,'z':-14}
+PARTS=sys.argv[1].split(',') if len(sys.argv)>1 else ['p0','p1','p2']
 SETS={'colossus':[('charge',1),('beam',1),('bloom',1),('doom',1),('magnet',1),('nova',1),('salvo',1),('throw',1)],
  'undertow':[(k,1) for k in ('u_warn',)]}
 SETS['undertow']=[(k,1) for k in('blade','dark','gold','mirror','rain','rise','skyfall','skyrise','song','wallrise')]
@@ -17,7 +18,11 @@ def bands(x,n=9600):
         s=(np.abs(np.fft.rfft(x[i:i+n]*np.hanning(n)[:,None],axis=0))**2).sum(1)/n**2*5.3; f=np.fft.rfftfreq(n,1/48000); o.append([s[(f>=a)&(f<b)].sum() for a,b in zip(ED,ED[1:])])
     return 10*np.log10(np.array(o)+1e-12)
 for who,cues in SETS.items():
-    m=bands(render([[0,'music',['p2',who],True,who=='colossus']],34,who+'m')[48000*6:]); mus=10*np.log10((10**(m/10)).mean(0)); L=[]; t=1
+    # the music counts with the loudest 28 seconds of all three parts, for each band
+    w=280; loud=[]
+    for part in PARTS:
+        m=10**(bands(render([[0,'music',[part,who],True,who=='colossus']],98,who+part)[48000*6:])/10); loud+=[m[i:i+w].mean(0) for i in range(0,len(m)-w,40)]
+    mus=10*np.log10(np.max(loud,0)); L=[]; t=1
     for id_,s in cues: L.append([t,'cue',[id_,s,P],True,who=='colossus']); t+=5
     x=render(L,t+1,who+'c'); print(f'\n{who}: warning | band | over the music | on a phone (over 480 Hz)'); t=1
     for id_,s in cues:

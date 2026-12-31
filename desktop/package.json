@@ -1,0 +1,36 @@
+{
+  "name": "dreadnova-desktop",
+  "productName": "Dreadnova",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dreadnova for Windows: one file, double click, no internet needed",
+  "author": "Dreadnova",
+  "main": "main.cjs",
+  "scripts": {
+    "game": "cd .. && npm run build",
+    "start": "node start.mjs",
+    "exe": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "game.dreadnova",
+    "productName": "Dreadnova",
+    "directories": { "output": "out", "buildResources": "build" },
+    "files": ["main.cjs", "package.json", { "from": "../dist", "to": "game" }],
+    "asar": true,
+    "electronLanguages": ["en-US", "de"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": { "target": ["portable"], "icon": "build/icon.png", "artifactName": "Dreadnova.exe" },
+    "portable": { "artifactName": "Dreadnova.exe", "splashImage": "build/splash.bmp", "requestExecutionLevel": "user" }
+  }
+}

@@ -20,7 +20,7 @@ export function campPlace(s: Spot, x: number, z: number, turn: number) { const c
 export function campBlocks(kind: CampKind, x: number, z: number, turn = 0): (Block & { name: string })[] {
   const L: (Block & { name: string })[] = []; for (const s of LAYOUT[kind]) { const P = campPlace(s, x, z, turn), k = typeof s[5] === 'number' ? s[5] : 1, up = Array.isArray(s[5]) ? s[5][1] : k, c = Math.cos(P.turn), n = Math.sin(P.turn); for (const [a, b, y, w, h, d] of SOLID[s[0]] ?? []) { const down = y || s[4] ? 0 : .35; /* the foot goes into the ground, which is never quite flat */ L.push({ name: s[0], x: P.x + (a * c + b * n) * k, z: P.z + (-a * n + b * c) * k, y: P.y + y * up + (h * up - down) / 2, w: w * k, h: h * up + down, d: d * k, r: P.turn, kind: 'hull' /* the kind that the game does not draw by itself */ }); } } return L;
 }
-/** how far a camp reaches from its middle */ export const campReach = (k: CampKind) => [4.2, 8.2, 11.5][k - 1];
+/** how far a camp reaches from its middle */ export const campReach = (k: CampKind) => [5.4, 8.6, 11.5][k - 1];
 export interface CampAt { kind: CampKind; x: number; z: number; turn: number }
 /** makes room for a camp and puts its boxes into the world: before World.create() and before anything grows. No tree and no rock stands in it, and the grass is worn away */
 export function placeCamp({ kind, x, z, turn }: CampAt) {

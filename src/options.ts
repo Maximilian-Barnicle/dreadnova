@@ -8,7 +8,7 @@ export type Lang = 'en' | 'de'; type Two = readonly [en: string, de: string];
 export const LEVELS = ['lite', 'phone', 'low', 'medium', 'high', 'ultra', 'melt'] as const; export type QualityName = typeof LEVELS[number];
 export const isLevel = (s: unknown): s is QualityName => LEVELS.includes(s as QualityName), /** made for strong computers */ heavy = (n: string) => LEVELS.indexOf(n as QualityName) > 2;
 export const isTouch = matchMedia('(pointer: coarse)').matches, iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1, phone = isTouch || iOS;
-export const usual: QualityName = phone ? 'phone' : 'medium';
+/** it runs as a program of its own, see desktop/ */ export const desk = location.protocol === 'dreadnova:'; export const usual: QualityName = phone ? 'phone' : desk ? 'high' : 'medium';
 
 // ---- the pages
 export const PAGES = { speed: ['Speed', 'Tempo'], world: ['World', 'Welt'], light: ['Light', 'Licht'], water: ['Water', 'Wasser'], camera: ['Lens', 'Linse'], picture: ['Picture', 'Bild'], sound: ['Sound', 'Ton'], controls: ['Controls', 'Steuerung'], display: ['Display', 'Anzeige'], access: ['Access', 'Zugang'] } as const satisfies Record<string, Two>;

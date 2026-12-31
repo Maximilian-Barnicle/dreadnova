@@ -84,9 +84,14 @@ def dr(k):
     if k == 'gong': return hit(G + 'varMetal/Gong/gong_hit_fff.wav', 7, .8, rel=5)
     if k == 'timp': return hit(VS.root + '/Percussion/Timpani/Timpani2_Hit_v4_rr1_Sum.wav', 1.6, 1, rel=1)
     if k == 'rise': return hit(D(ID + 'Suspended Cymbal 1/susCymb1_cresc_2s.wav'))
-    if k == 'steam': f = subprocess.run(['find', SRC, '-name', 'launch.wav'], capture_output=True, text=True).stdout.split('\n')[0]; x = VS.wav(f)[int(1.2 * SR):int(1.55 * SR)]; return flt(x, None, 2500) * np.hanning(len(x))[:, None] * 2
-    if k == 'stamp': f = subprocess.run(['find', SRC, '-name', 'dull_metal_collision_07_44k_32bit_stereo.wav'], capture_output=True, text=True).stdout.split('\n')[0]; return hit(f, .5, .6, rel=.3)
-KICK = {'m': 'x..x..x.x..x..x.', 'd': 'xxxxxxxxxxxxxxxx', 'g': 'x.xxx.xxx.xxx.xx', 'h': 'x.....x...x.....', 'c': 'x.....x.....x.xx', 'i': 'x...x...x...x...', '-': 'x...............', ' ': '................'}
+    if k == 'steam':
+        f = subprocess.run(['find', SRC, '-name', 'launch.wav'], capture_output=True, text=True).stdout.split('\n')[0]; n = int(.35 * SR); x = VS.wav(f)[int(1.2 * SR):int(1.55 * SR)] if f else np.random.default_rng(4).standard_normal((n, 2)) * .22 # without that pack: noise, which is what steam is
+        return flt(x, None, 2500) * np.hanning(len(x))[:, None] * 2
+    if k == 'stamp':
+        f = subprocess.run(['find', SRC, '-name', 'dull_metal_collision_07_44k_32bit_stereo.wav'], capture_output=True, text=True).stdout.split('\n')[0]
+        if f: return hit(f, .5, .6, rel=.3)
+        x = hit(D(ID + 'Brake Drum/BrakeDrum2_Hammer1_v2_rr1_Mid.wav'), .5, .42, lp=1900, rel=.3); y = hit(G + 'drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav', .5, 1.5, rel=.3); n = min(len(x), len(y)); return x[:n] * .7 + y[:n] * .5
+KICK = {'m': 'x..x..x.x..x..x.', 'd': 'xxxxxxxxxxxxxxxx', 'g': 'x.xxx.xxx.xxx.xx', 'h': 'x.....x...x.....', 'c': 'x.....x.....x.xx', 'i': 'x...x...x...x...', 'r': 'x...x...x...x...', 'R': 'x.x.x.x.x.x.x.x.', '-': 'x...............', ' ': '................'}
 def drums(T, bars, style, g=1, fills=(), crashes=(), room=.16):
     r = np.random.default_rng(3); X = Track(bars)
     for b in range(bars):
@@ -103,6 +108,7 @@ def drums(T, bars, style, g=1, fills=(), crashes=(), room=.16):
             if st in 'mgdi' and b % 2 and s in (7, 14): X.add(t, dr('brk' + str(s % 2)), .34 * v, .55)
             if st in 'mhi' and s == 14 and b % 2 == 0: X.add(t, dr('steam'), .2, -.7)
             if st == 'i' and s in (0, 6, 12): X.add(t, dr('tom' + str(s // 6)), .55 * v, (s - 6) * .06)
+            if st in 'rR' and (st == 'R' or s % 2 == 0): k = b; k -= next(i for i in range(b, -2, -1) if i < 0 or style[i] not in 'rR') + 1; X.add(t, dr(f'sn{s % 2}'), min(.80, .16 + .055 * k + .010 * s) * (1 if s % 4 == 0 else .72) * v, .08) # a roll that grows from bar to bar
             if fill and s > 9: X.add(t, dr('tom' + str((s - 10) // 2)), .85 * v, (s - 12) * .15); s % 2 == 0 and X.add(t, dr('sn1'), .5)
         if b in crashes: X.add(b * BAR, dr('crash'), .95, -.2); X.add(b * BAR, dr('big'), .6); X.add(b * BAR, dr('timp'), .4)
         elif b % 4 == 0 and st in 'mdg': X.add(b * BAR, dr('crash2'), .7, .35)
@@ -133,6 +139,29 @@ BR = [31 + 12, 31 + 12, 39, 39, 41, 41, 39, 33]
 THEME = [(0, 65, 12), (12, 62, 4), (16, 67, 8), (24, 63, 4), (28, 65, 4), (32, 62, 12), (44, 69, 4), (48, 69, 6), (54, 70, 2), (56, 69, 8), (64, 70, 12), (76, 65, 4), (80, 72, 8), (88, 70, 4), (92, 67, 4), (96, 70, 8), (104, 67, 8), (112, 75, 8), (120, 74, 4), (124, 72, 4)]
 MOTIF = [(0, 62, 6), (6, 63, 6), (12, 62, 4), (16, 57, 16), (32, 62, 6), (38, 65, 6), (44, 63, 4), (48, 62, 16)]
 OST = [0, 12, 7, 12, 13, 12, 7, 3]
+# ---------- new turns of the same tunes: moved along the scale, turned over, stretched, answered ----------
+SCALE = [2, 3, 5, 7, 9, 10, 0] # D phrygian; the second fight has its own
+def steps(n, k, scale=None):
+    """k steps along the scale, so a moved tune stays in the key (a foreign note keeps its distance to its neighbour)"""
+    S = sorted((scale or SCALE)); o, c = divmod(n, 12); i = max(range(len(S)), key=lambda i: (S[i] <= c, S[i])) if c >= S[0] else -1; low = S[i] if i >= 0 else S[-1] - 12; off = c - low; i += k; return 12 * (o + i // len(S)) + S[i % len(S)] + off
+def turn(mel, k, scale=None): return [(s, steps(n, k, scale), l) for s, n, l in mel]
+def over(mel, axis, scale=None):
+    """upside down: what rose now falls, by the same number of steps"""
+    S = sorted((scale or SCALE)); deg = lambda n: (n // 12) * len(S) + sum(x <= n % 12 for x in S) - 1; a = deg(axis); return [(s, steps(axis, a - deg(n), scale), l) for s, n, l in mel]
+def slow(mel, f=2): return [(int(s * f), n, int(l * f)) for s, n, l in mel]
+def part(mel, a, b, at=0): return [(s - a + at, n, min(l, b - s)) for s, n, l in mel if a <= s < b]
+def under(mel, bars, roots, third, last=None):
+    """finds the chord for each bar: the one that holds most of the tune, and does not stand still for long"""
+    out = []
+    for b in range(bars):
+        L = [(max(0, min(s + l, b * 16 + 16) - max(s, b * 16)) * (1.5 if s % 16 == 0 else 1), n % 12) for s, n, l in mel if s < b * 16 + 16 and s + l > b * 16]; best = None
+        for i, r in enumerate(roots):
+            c = {r % 12: 1.05, (r + 7) % 12: 1, (r + third(r)) % 12: 1}; w = sum(d * c.get(n, -.9 if any((n - x) % 12 in (1, 11) for x in c) else 0) for d, n in L) - (1.5 if out and out[-1] == r else 0) - (4 if len(out) > 1 and out[-1] == out[-2] == r else 0) - i * .01
+            if best is None or w > best[0]: best = (w, r)
+        out.append(best[1])
+    if last: out[-1] = last
+    return out
+ROOTS, MINOR = [38, 34, 36, 39, 43, 41], lambda r: 3 if r % 12 in (2, 7) else 4
 def master(T, loud, bars=None, loop=False):
     y = T.y
     if loop: n = int(round(bars * BAR * SR)); w = y[n:]; y = y[:n].copy(); y[:len(w)] += w
@@ -151,32 +180,47 @@ def sec_wake():
     for i, t in enumerate(np.arange(h + 1.8 - 6 * S16, h + 1.79, S16)): T.add(t, dr('tom' + str(min(2, i // 2))), .8, i * .15 - .4)
     T.y = verb(T.y, 2, .25, 4500); return master(T, .13)[:int(6.2 * SR)]
 def sec_a():
-    n = 40; prog = V1 * 2 + CH + V1 + CH; rf = ['a'] * 8 + ['a2'] * 8 + ['c'] * 8 + ['h'] * 8 + ['c'] * 8; st = 'mmmmmmmm' + 'mmmmmmmm' + 'cccccccc' + 'hhhhiiii' + 'gggggggg'; T = Track(n); guitars(T, n, prog, rf, .8); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39), (0, 8, 16, 24, 32))
-    O = Track(n); lead(O, MOTIF, 8 * BAR, .8); lead(O, MOTIF, 12 * BAR, .8, trb=True); lead(O, THEME, 16 * BAR, 1, trb=True); lead(O, THEME, 32 * BAR, 1, trb=True, tpt=True); ost(O, range(8, 16), prog, OST, .35); ost(O, range(32, 40), prog, OST, .4)
-    for b in range(24, 28): stab(O, b * BAR, [prog[b], prog[b] + 7, prog[b] + 12], BAR * .9, .8)
-    for b in range(28, 32): ost(O, [b], prog, OST, .55 + (b - 28) * .1, b > 29)
-    O.add(32 * BAR - 2.05, dr('rise'), .5); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .165, n, True)
+    # 8 riff, 8 motif, 8 theme, 8 the theme a third lower (new), 8 the machine holds its breath (new), 8 it winds itself up, 8 theme
+    low3 = turn(THEME, -2); T3 = under(low3, 8, ROOTS, MINOR, C); n = 56; prog = V1 * 2 + CH + T3 + [D1, D1, Bb, Bb, C, C, Eb, Eb] + V1 + CH; rf = ['a'] * 8 + ['a2'] * 8 + ['c'] * 8 + ['a2'] * 8 + [' '] * 8 + ['h'] * 8 + ['c'] * 8; st = 'mmmmmmmm' + 'mmmmmmmm' + 'cccccccc' + 'mmmmmmmm' + '    iiii' + 'hhhhiiii' + 'gggggggg'; T = Track(n); guitars(T, n, prog, rf, .8); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39, 47, 55), (0, 8, 16, 24, 32, 40, 48))
+    O = Track(n); lead(O, MOTIF, 8 * BAR, .8); lead(O, MOTIF, 12 * BAR, .8, trb=True); lead(O, THEME, 16 * BAR, 1, trb=True); lead(O, THEME, 48 * BAR, 1, trb=True, tpt=True); ost(O, range(8, 16), prog, OST, .35); ost(O, range(48, 56), prog, OST, .4)
+    lead(O, low3, 24 * BAR, 1, trb=True); ost(O, range(24, 32), prog, OST, .38, True); lead(O, part(MOTIF, 0, 32, 96), 24 * BAR, .55, horn=False, tpt=True) # trumpets already call the motif over its end
+    for b in range(32, 40): pads(O, b * BAR, prog[b], BAR, .8); trem(O, b * BAR, [prog[b] + 24, prog[b] + 24 + MINOR(prog[b])], BAR, .18 + .05 * (b - 32)); O.add(b * BAR, dr('big'), .55); O.add((b * 16 + 10) * S16, dr('stamp'), .35, -.4); b % 2 and O.add((b * 16 + 12) * S16, dr('steam'), .25, .7)
+    lead(O, slow(part(MOTIF, 0, 32)), 32 * BAR, .75); lead(O, slow(part(MOTIF, 32, 64)), 36 * BAR, .85, trb=True); ost(O, range(36, 40), prog, OST, .32); O.add(32 * BAR, dr('gong'), .4)
+    for b in range(40, 44): stab(O, b * BAR, [prog[b], prog[b] + 7, prog[b] + 12], BAR * .9, .8)
+    for b in range(44, 48): ost(O, [b], prog, OST, .55 + (b - 44) * .1, b > 45)
+    O.add(48 * BAR - 2.05, dr('rise'), .5); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .165, n, True)
 def sec_b():
-    n = 40; prog = V2 * 2 + CH + BR + CH; rf = ['b'] * 16 + ['g'] * 8 + ['h'] * 4 + ['g'] * 4 + ['b'] * 8; st = 'mmmmmmmm' + 'gggggggg' + 'dddddddd' + 'hhhhiiii' + 'gggggggg'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39), (0, 8, 16, 24, 32))
-    O = Track(n); ost(O, range(0, 24), prog, [0, 0, 12, 0, 13, 0, 12, 7], .45, True); lead(O, THEME, 16 * BAR, 1.05, trb=True, tpt=True); lead(O, [(s, m + 0, l) for s, m, l in THEME], 32 * BAR, 1.05, trb=True, tpt=True)
+    # 16 riff with blows of the brass, 8 theme, 8 question and answer (new), 8 break, 8 the motif climbs over itself (new), 8 theme
+    ask = part(THEME, 0, 32) + part(over(THEME, 65), 0, 32, 32) + part(turn(THEME, 2), 0, 32, 64) + part(over(turn(THEME, 2), 69), 0, 32, 96); Q = under(ask, 8, ROOTS, MINOR, C); climb = [(k, turn(part(MOTIF, 0, 32), k)) for k in (0, 1, 2, 4)]; K = under(sum([part(c, 0, 32, 32 * i) for i, (_, c) in enumerate(climb)], []), 8, ROOTS, MINOR, C)
+    n = 56; prog = V2 * 2 + CH + Q + BR + K + CH; rf = ['b'] * 16 + ['g'] * 8 + ['b'] * 8 + ['h'] * 4 + ['g'] * 4 + ['h'] * 4 + ['g'] * 4 + ['b'] * 8; st = 'mmmmmmmm' + 'gggggggg' + 'dddddddd' + 'gggggggg' + 'hhhhiiii' + 'rrrrRRRR' + 'gggggggg'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39, 47, 55), (0, 8, 16, 24, 32, 40, 48))
+    O = Track(n); ost(O, range(0, 24), prog, [0, 0, 12, 0, 13, 0, 12, 7], .45, True); lead(O, THEME, 16 * BAR, 1.05, trb=True, tpt=True); lead(O, THEME, 48 * BAR, 1.05, trb=True, tpt=True)
     for b in range(0, 16):
         for s in ((0, 3, 6) if b % 2 == 0 else (0, 10, 12, 14)): stab(O, (b * 16 + s) * S16, [prog[b], prog[b] + 7, prog[b] + 12], S16 * 1.7, .85)
-    for b in range(24, 32): trem(O, b * BAR, [prog[b] + 24, prog[b] + 27 + (prog[b] in (41, 39))], BAR, .5); b % 2 == 0 and stab(O, b * BAR, [prog[b] - 0, prog[b] + 7, prog[b] + 12], 2 * BAR * .9, .75)
-    ost(O, range(32, 40), prog, OST, .45, True); O.add(32 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .175, n, True)
+    for k in range(4): lead(O, part(ask, 32 * k, 32 * k + 32), (24 + 2 * k) * BAR, 1.05, horn=k % 2 == 0, tpt=k % 2 == 1, trb=True) # horns ask, trumpets answer
+    ost(O, range(24, 32), prog, [0, 0, 12, 0, 13, 0, 12, 7], .42, True)
+    for b in range(32, 40): trem(O, b * BAR, [prog[b] + 24, prog[b] + 27 + (prog[b] in (41, 39))], BAR, .5); b % 2 == 0 and stab(O, b * BAR, [prog[b] - 0, prog[b] + 7, prog[b] + 12], 2 * BAR * .9, .75)
+    for i, (k, c) in enumerate(climb): lead(O, c, (40 + 2 * i) * BAR, .8 + .07 * i, trb=i > 0, tpt=i > 1); lead(O, [(s + 8, n - 12, l) for s, n, l in c if s < 24], (40 + 2 * i) * BAR, .5, horn=False, trb=True); trem(O, (40 + 2 * i) * BAR, [prog[40 + 2 * i] + 24 + 12 * (i > 1), prog[40 + 2 * i] + 31 + 12 * (i > 1)], 2 * BAR, .2 + .1 * i)
+    ost(O, range(40, 48), prog, OST, .5, True); ost(O, range(48, 56), prog, OST, .45, True); O.add(48 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .175, n, True)
 def sec_c():
-    n = 40; prog = CH + V2 + CH + BR + [p for p in CH]; rf = ['g'] * 8 + ['b'] * 8 + ['c'] * 8 + ['-'] * 4 + ['h'] * 4 + ['g'] * 8; st = 'dddddddd' + 'gggggggg' + 'dddddddd' + '    iiii' + 'dddddddd'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39), (0, 8, 16, 24, 32), .2)
-    O = Track(n); hi = [(s, m, l) for s, m, l in THEME]; lead(O, hi, 0, 1.1, trb=True, tpt=True); lead(O, MOTIF, 8 * BAR, 1, trb=True); lead(O, MOTIF, 12 * BAR, 1, trb=True, tpt=True); lead(O, hi, 16 * BAR, 1.1, trb=True, tpt=True); lead(O, hi, 32 * BAR, 1.15, trb=True, tpt=True)
-    for r0 in (range(0, 24), range(32, 40)): ost(O, r0, prog, OST, .5, True)
-    for b in range(0, 8): trem(O, b * BAR, [prog[b] + 36, prog[b] + 43], BAR, .4)
+    # 8 theme, 8 motif, 8 theme, 8 stop and wind up, 8 the theme a third higher (new), 8 blows with holes of silence, then the climb back to the start (new), 8 theme
+    up3 = turn(THEME, 2); U = under(up3, 8, ROOTS, MINOR, C); n = 56; stop = [D1, D1, Eb, Eb, Bb, Bb, C, C]; prog = CH + V2 + CH + BR + U + stop + CH; rf = ['g'] * 8 + ['b'] * 8 + ['c'] * 8 + ['-'] * 4 + ['h'] * 4 + ['c'] * 8 + ['h'] * 4 + ['g'] * 4 + ['g'] * 8; st = 'dddddddd' + 'gggggggg' + 'dddddddd' + '    iiii' + 'gggggggg' + '    rrRR' + 'dddddddd'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39, 47, 55), (0, 8, 16, 24, 32, 40, 48), .2)
+    O = Track(n); lead(O, THEME, 0, 1.1, trb=True, tpt=True); lead(O, MOTIF, 8 * BAR, 1, trb=True); lead(O, MOTIF, 12 * BAR, 1, trb=True, tpt=True); lead(O, THEME, 16 * BAR, 1.1, trb=True, tpt=True); lead(O, THEME, 48 * BAR, 1.15, trb=True, tpt=True); lead(O, up3, 32 * BAR, 1.1, trb=True)
+    for r0 in (range(0, 24), range(32, 40), range(44, 56)): ost(O, r0, prog, OST, .5, True)
+    for b in [*range(0, 8), *range(32, 40)]: trem(O, b * BAR, [prog[b] + 36, prog[b] + 43], BAR, .4)
     for b in range(24, 28): pads(O, b * BAR, prog[b], BAR, 1); trem(O, b * BAR, [62, 63 if b % 2 else 65], BAR, .5); O.add(b * BAR, dr('big'), .8); O.add((b * 16 + 8) * S16, dr('anv0'), .4, .4); O.add((b * 16 + 11) * S16, dr('stamp'), .4, -.4)
-    O.add(24 * BAR, dr('gong'), .7); O.add(32 * BAR - 2.05, dr('rise'), .7); ost(O, range(28, 32), prog, OST, .7, True); T.add(0, verb(O.y, 1.8, .33, 5000), 1.1); return master(T, .185, n, True)
+    for b in range(40, 44):
+        for s in ((0, 3, 6) if b % 2 == 0 else (0, 6, 12, 14)): stab(O, (b * 16 + s) * S16, [prog[b], prog[b] + 7, prog[b] + 12], S16 * 1.9, 1.05); O.add((b * 16 + s) * S16, dr('kick'), .9); O.add((b * 16 + s) * S16, dr('big'), .55)
+        if b % 2: [O.add((b * 16 + 8 + i) * S16, dr('tom' + str(i // 2)), .75, i * .15 - .3) for i in range(4)]
+        trem(O, b * BAR, [prog[b] + 36, prog[b] + 36 + MINOR(prog[b])], BAR, .35)
+    for i, k in enumerate((0, 2)): lead(O, turn(part(MOTIF, 0, 32), k), (44 + 2 * i) * BAR, 1, trb=True, tpt=i > 0)
+    O.add(24 * BAR, dr('gong'), .7); O.add(40 * BAR, dr('gong'), .5); O.add(32 * BAR - 2.05, dr('rise'), .7); O.add(48 * BAR - 2.05, dr('rise'), .7); ost(O, range(28, 32), prog, OST, .7, True); T.add(0, verb(O.y, 1.8, .33, 5000), 1.1); return master(T, .185, n, True)
 def sec_end():
     T = Track(3, 7.5); prog = [Bb, C, D1]; rf = ['-', '-', '-']
     for k, (t, c) in enumerate([(0, [34, 41, 46]), (BAR / 2, [36, 43, 48]), (BAR, [38, 45, 50, 57])]):
         d = BAR / 2 * .92 if k < 2 else 4.5; stab(T, t, c, d, 1); lead(T, [(0, [65, 67, 69][k], d / S16)], t, 1, tpt=True); [T.add(t, dr(x), g) for x, g in (('kick', .9), ('big', .9), ('crash', .6), ('timp', .6))]; k < 2 and [T.add(t + BAR / 4 + i * S16, dr('tom' + str(i % 3)), .7) for i in range(4)]
     T.add(BAR, dr('gong'), .8); pads(T, BAR, D1, 5, .9); g = Track(3, 7.5); guitars(g, 3, [34, 38, 38], ['-', '-', ' '], .8); T.add(0, g.y[:int(BAR * SR)], .4); T.add(BAR, g.y[int(BAR * SR):], .8); T.y = verb(T.y, 3, .35, 4500); return master(T, .12)
 OUT = 'assets/sound/colossus'
-SECT = {'sleep': (sec_sleep, 12), 'wake': (sec_wake, 0), 'a': (sec_a, 40), 'b': (sec_b, 40), 'c': (sec_c, 40), 'end': (sec_end, 0)}
+SECT = {'sleep': (sec_sleep, 12), 'wake': (sec_wake, 0), 'a': (sec_a, 56), 'b': (sec_b, 56), 'c': (sec_c, 56), 'end': (sec_end, 0)}
 def make(k):
     f, bars = SECT[k]; y = f(); os.makedirs('/tmp/music', exist_ok=True); L = len(y)
     if bars: y = np.concatenate([y[-SR // 4:], y, y[:SR // 4]])

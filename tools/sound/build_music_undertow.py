@@ -26,6 +26,7 @@ P1 = [E1, E1, C1, C1, A0, A0, B0, B0]; P2 = [E1, C1, G1, B0, B0, G1, C1, E1]; P3
 HALF = [(0, 71, 12), (12, 72, 4), (16, 76, 8), (24, 74, 4), (28, 71, 4), (32, 72, 12), (44, 69, 4), (48, 66, 8), (56, 67, 8)]
 THEME = HALF + [(128 - s - l, n, l) for s, n, l in reversed(HALF)]
 HOOK = [(0, 64, 3), (3, 67, 3), (6, 71, 6), (12, 72, 2), (14, 71, 2), (16, 71, 2), (18, 72, 2), (20, 71, 6), (26, 67, 3), (29, 64, 3)]
+KEY = [4, 6, 7, 9, 11, 0, 2]; ROOT2 = [40, 36, 43, 33, 38, 35]; MIN2 = lambda r: 3 if r % 12 in (4, 9) else 4 # her key is E minor; the chord on B stays bright
 def tri(root): return {40: (0, 3, 7), 36: (0, 4, 7), 33: (0, 3, 7), 35: (0, 4, 7), 43: (0, 4, 7), 38: (0, 4, 7), 42: (0, 3, 6)}[root]
 def arp(T, bars, prog, g, rev=True):
     for b in bars:
@@ -90,23 +91,39 @@ def sec_wake():
     choir(T, h, [52, 59, 64, 67, 71], 1.7, .62); stab(T, h, [40, 47, 52], 1.5, .7)
     for i in range(6): T.add(h + 1.8 - (6 - i) * S16, dr('tom' + str(2 - i // 2)), .85, i * .15 - .4)
     T.y = verb(T.y, 2.6, .3, 5000); return master(T, .125)[:int(6.2 * SR)]
+def still(T, a, bars, prog, g=1):
+    """she holds her breath: harp and piano that fall upwards, a few voices, one far drum"""
+    for b in range(a, a + bars):
+        c = tri(prog[b]); choir(T, b * BAR, [prog[b] + 12, prog[b] + 12 + c[2], prog[b] + 24 + c[1]], BAR * .96, .20 * g, 'oo'); T.add(b * BAR, dr('big'), .45 * g)
+        for i, s in enumerate((2, 5, 8, 11, 14)): back(T, (b * 16 + s) * S16, piano(prog[b] + 36 + [0, c[1], c[2], 12, 12 + c[1]][(i + b) % 5], .6), .42 * g, (i % 2) - .5)
 def sec_a():
-    n = 32; prog = P1 * 2 + P2 + P2; T = Track(n); giants(T, range(0, 8), .8, 0); giants(T, range(8, 32), .9, 1, (15, 23, 31)); low(T, range(0, 32), prog, .85); spic(T, range(4, 32), prog, .34); O = Track(n); arp(O, range(0, 32), prog, .42)
-    voices(O, HOOK, 4 * BAR, .30, 0, 'oo'); voices(O, HOOK, 12 * BAR, .34, 0, 'ah'); chords(O, range(8, 16), prog, .13); strings(O, THEME, 16 * BAR, .8); voices(O, THEME, 24 * BAR, .36); strings(O, THEME, 24 * BAR, .75); mirror(O, THEME, 24 * BAR, 8, .22, lambda X, me, t, g: strings(X, me, t, g, -12)); T.add(0, verb(O.y, 2.4, .36, 5600), 1.05); return master(T, .152, n, True)
+    # 16 her hook over the drums, 8 the theme in the strings, 4 stillness (new), 8 the theme two steps higher, the hook answers (new), 8 the hook follows itself like a shadow (new), 8 the theme and its own mirror
+    up = turn(THEME, 2, KEY); U = under(up, 8, ROOT2, MIN2, B0); n = 52; prog = P1 * 2 + P2 + [A0, C1, G1, B0] + U + P1 + P2; T = Track(n); giants(T, range(0, 8), .8, 0); giants(T, [*range(8, 24), *range(28, 36), *range(40, 52)], .9, 1, (15, 23, 35, 43, 51)); giants(T, range(36, 40), .75, 0); low(T, [*range(0, 24), *range(28, 52)], prog, .85); spic(T, [*range(4, 24), *range(28, 36), *range(38, 52)], prog, .34); O = Track(n); arp(O, range(0, 52), prog, .42)
+    voices(O, HOOK, 4 * BAR, .30, 0, 'oo'); voices(O, HOOK, 12 * BAR, .34, 0, 'ah'); chords(O, range(8, 16), prog, .13); strings(O, THEME, 16 * BAR, .8); still(O, 24, 4, prog); voices(O, slow(part(HOOK, 0, 16)), 26 * BAR, .22, 0, 'oo'); back(O, 28 * BAR, dr('crash')[:int(1.9 * SR)], .5)
+    strings(O, up, 28 * BAR, .85); lead(O, part(over(THEME, 71, KEY), 0, 64), 32 * BAR, .5); voices(O, turn(HOOK, 2, KEY), 30 * BAR, .28, 0, 'oh'); voices(O, HOOK, 34 * BAR, .30, 0, 'ah')
+    for k, (x, v) in enumerate([(HOOK, 'oo'), (turn(HOOK, -2, KEY), 'oh'), (HOOK, 'ah')]): voices(O, x, (36 + 2 * k + (k > 1) * 1) * BAR, .32 + .03 * k, 0, v); strings(O, x, (37 + 2 * k + (k > 1) * 1) * BAR, .34 + .10 * k, -12 if k < 2 else 0)
+    voices(O, THEME, 44 * BAR, .36); strings(O, THEME, 44 * BAR, .75); mirror(O, THEME, 44 * BAR, 8, .22, lambda X, me, t, g: strings(X, me, t, g, -12)); T.add(0, verb(O.y, 2.4, .36, 5600), 1.05); return master(T, .152, n, True)
 def sec_b():
-    n = 32; prog = P2 + P2 + P3 + P2; T = Track(n); giants(T, range(0, 16), .95, 2, (7, 15)); giants(T, range(16, 20), .7, 0); giants(T, range(20, 32), .95, 2, (23, 31)); low(T, range(0, 32), prog, .95); spic(T, range(0, 32), prog, .42, True); O = Track(n); arp(O, range(0, 32), prog, .34); chords(O, range(0, 16), prog, .17, 'ah'); lead(O, THEME, 0, .8, trb=True); voices(O, THEME, 8 * BAR, .42); lead(O, THEME, 8 * BAR, .7, trb=True)
+    # 16 horns, then voices, 8 the hook climbs, 8 the theme upside down against itself (new), 4 drums and the hook in halves, each higher (new), 4 stillness, 4 the drums come back under a long note (new), 8 all together
+    down = over(THEME, 71, KEY); W = under(down, 8, ROOT2, MIN2, B0); n = 52; prog = P2 + P2 + P3 + W + [A0, C1, D1, B0] + [E1, C1, A0, B0, E1, C1, A0, B0] + P2; T = Track(n); giants(T, range(0, 16), .95, 2, (7, 15)); giants(T, range(16, 20), .7, 0); giants(T, [*range(20, 36), *range(44, 52)], .95, 2, (23, 31, 34, 35, 51)); giants(T, range(40, 44), .85, 1, (42, 43)); low(T, [*range(0, 36), *range(40, 52)], prog, .95); spic(T, [*range(0, 36), *range(40, 52)], prog, .42, True); O = Track(n); arp(O, range(0, 52), prog, .34); chords(O, range(0, 16), prog, .17, 'ah'); lead(O, THEME, 0, .8, trb=True); voices(O, THEME, 8 * BAR, .42); lead(O, THEME, 8 * BAR, .7, trb=True)
     for k in range(4): voices(O, HOOK, (16 + 2 * k) * BAR, .34, [0, 3, 5, 7][k] - (12 if k > 1 else 0) + (12 if k > 1 else 0), 'ah' if k % 2 else 'oh')
-    strings(O, THEME, 24 * BAR, .9); voices(O, THEME, 24 * BAR, .45); lead(O, THEME, 24 * BAR, .7, horn=True, trb=True); T.add(0, verb(O.y, 2.2, .34, 5600), 1.05); return master(T, .166, n, True)
+    lead(O, down, 24 * BAR, .95, trb=True); strings(O, down, 24 * BAR, .55, 12); voices(O, part(HOOK, 0, 32), 30 * BAR, .30, 0, 'oo'); chords(O, range(24, 32), prog, .15, 'oh')
+    for k in range(4): x = turn(part(HOOK, 0, 16), [0, 1, 2, 4][k], KEY); voices(O, x, (32 + k) * BAR, .36 + .05 * k, 0, 'ah'); lead(O, x, (32 + k) * BAR, .55 + .1 * k, trb=k > 1); trem(O, (32 + k) * BAR, [prog[32 + k] + 36, prog[32 + k] + 36 + tri(prog[32 + k])[1]], BAR, .2 + .08 * k)
+    still(O, 36, 4, prog, 1.1); voices(O, slow(part(HOOK, 0, 32)), 36 * BAR, .26, 0, 'oo'); chords(O, range(40, 44), prog, .20, 'ah', 1); lead(O, [(0, 64, 32), (32, 71, 16), (48, 75, 16)], 40 * BAR, .7, trb=True); [trem(O, b * BAR, [prog[b] + 36, prog[b] + 36 + tri(prog[b])[2]], BAR, .2 + .09 * (b - 40)) for b in range(40, 44)]
+    back(O, 44 * BAR, dr('crash')[:int(1.9 * SR)], .6); strings(O, THEME, 44 * BAR, .9); voices(O, THEME, 44 * BAR, .45); lead(O, THEME, 44 * BAR, .7, horn=True, trb=True); T.add(0, verb(O.y, 2.2, .34, 5600), 1.05); return master(T, .166, n, True)
 def sec_c():
-    n = 32; prog = P2 + P3 + P2 + P2; T = Track(n); giants(T, range(0, 14), 1, 3, (7,)); giants(T, range(16, 32), 1, 3, (23, 31)); low(T, range(0, 32), prog, 1); guitars(T, n, [p for p in prog], ['c'] * 14 + ['-'] * 2 + ['g'] * 16, .42); spic(T, range(0, 32), prog, .46, True); O = Track(n); arp(O, range(0, 32), prog, .26); chords(O, range(0, 14), prog, .22, 'ah', 1); lead(O, THEME, 0, 1, trb=True, tpt=True); voices(O, THEME, 0, .42)
+    # 8 theme, 6 hooks, 2 stop, 8 theme, 8 the theme two steps higher with its mirror (new), 8 upside down under blows of the drums (new), 4 the choir alone, then the drums come back (new), 8 theme with everything
+    up = turn(THEME, 2, KEY); U = under(up, 8, ROOT2, MIN2, B0); down = over(THEME, 71, KEY); W = under(down, 8, ROOT2, MIN2, B0); n = 52; prog = P2 + P3 + P2 + U + W + [C1, A0, D1, B0] + P2; T = Track(n); giants(T, range(0, 14), 1, 3, (7,)); giants(T, range(16, 40), 1, 3, (23, 31, 35, 39)); giants(T, range(42, 44), .9, 2, (42, 43)); giants(T, range(44, 52), 1, 3, (51,)); low(T, [*range(0, 40), *range(42, 52)], prog, 1); guitars(T, n, [p for p in prog], ['c'] * 14 + ['-'] * 2 + ['g'] * 8 + ['c'] * 8 + ['b'] * 8 + ['-'] * 2 + ['h'] * 2 + ['g'] * 8, .42); spic(T, [*range(0, 40), *range(42, 52)], prog, .46, True); O = Track(n); arp(O, range(0, 52), prog, .26); chords(O, [*range(0, 14), *range(24, 32)], prog, .22, 'ah', 1); lead(O, THEME, 0, 1, trb=True, tpt=True); voices(O, THEME, 0, .42)
     for k in range(3): voices(O, HOOK, (8 + 2 * k) * BAR, .46, k * 2, 'ah'); lead(O, [(s, x + k * 2, l) for s, x, l in HOOK], (8 + 2 * k) * BAR, .8, trb=True)
     choir(O, 14 * BAR, [52, 59, 64, 67], 1.9 * BAR, .30, 'oo'); back(O, 16 * BAR, dr('gong')[:int(3.2 * SR)], .8); [back(O, (14 * 16 + 4 * i + 4) * S16, piano(64 + [0, 3, 7, 12, 15, 12, 7, 3][i], .6), .5, (i % 2) - .5) for i in range(8)]
-    for a in (16, 24): lead(O, THEME, a * BAR, 1.05, trb=True, tpt=a > 16); voices(O, THEME, a * BAR, .52); strings(O, THEME, a * BAR, .9)
+    lead(O, up, 24 * BAR, 1.05, trb=True); strings(O, up, 24 * BAR, .8); mirror(O, up, 24 * BAR, 8, .28, lambda X, me, t, g: strings(X, me, t, g, -12))
+    lead(O, down, 32 * BAR, 1.05, trb=True); voices(O, down, 32 * BAR, .44); [stab(O, (b * 16 + s) * S16, [prog[b], prog[b] + 7, prog[b] + 12], S16 * 1.8, .6) for b in range(32, 40) for s in (0, 6, 12)]; still(O, 40, 2, prog, 1.35); voices(O, part(HOOK, 0, 32), 40 * BAR, .40, 0, 'oo'); voices(O, turn(part(HOOK, 0, 32), 2, KEY), 42 * BAR, .50, 0, 'ah'); lead(O, turn(part(HOOK, 0, 32), 2, KEY), 42 * BAR, .8, trb=True); back(O, 44 * BAR, dr('gong')[:int(3.2 * SR)], .8)
+    for a in (16, 44): lead(O, THEME, a * BAR, 1.05, trb=True, tpt=a > 16); voices(O, THEME, a * BAR, .52); strings(O, THEME, a * BAR, .9)
     T.add(0, verb(O.y, 2.2, .36, 5800), 1.1); return master(T, .176, n, True)
 def sec_end():
     T = Track(3, 8); choir(T, 0, [52, 55, 59, 64], BAR * .95, .4); choir(T, BAR, [48, 55, 60, 64], BAR * .95, .4); choir(T, 2 * BAR, [52, 59, 64, 68, 71], 6.0, .42, 'ah'); pads(T, 0, E1, BAR, .5); pads(T, BAR, C1, BAR, .5); pads(T, 2 * BAR, E1, 6, .6)
     for i in range(16): T.add(2 * BAR + i * .14, harp(64 + [0, 4, 7, 12][i % 4] + 12 * (i // 4 % 2), 2), .32 * (1 - i * .04), (i % 5 - 2) * .2)
     back(T, 2 * BAR, dr('crash')[:int(1.8 * SR)], .5); T.add(0, dr('big'), .8); T.add(2 * BAR, dr('timp'), .5); T.add(2 * BAR, dr('gong'), .3); T.y = verb(T.y, 4, .45, 5000); return master(T, .105)
-m.SECT.clear(); m.SECT.update({'sleep': (sec_sleep, 12), 'wake': (sec_wake, 0), 'a': (sec_a, 32), 'b': (sec_b, 32), 'c': (sec_c, 32), 'end': (sec_end, 0)})
+m.SECT.clear(); m.SECT.update({'sleep': (sec_sleep, 12), 'wake': (sec_wake, 0), 'a': (sec_a, 52), 'b': (sec_b, 52), 'c': (sec_c, 52), 'end': (sec_end, 0)})
 if __name__ == '__main__':
     for k in sys.argv[2:] or list(m.SECT): print(*make(k), flush=True)

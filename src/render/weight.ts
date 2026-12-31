@@ -2,10 +2,10 @@ import * as THREE from 'three/webgpu';
 import { settings } from '../settings';
 /** How heavy things feel: camera shake that grows with the square of the impact, short freezes on hits, slow motion on big moments. */
 export class Weight {
-  trauma = 0; private t = 0; private stopT = 0; private slowT = 0; private slowK = 1; private dir = new THREE.Vector3(); private punch = 0; private E = new THREE.Euler(); private Q = new THREE.Quaternion(); private o = new THREE.Vector3();
+  /** controllers and phones shake with it */ felt: ((k: number) => void) | null = null; trauma = 0; private t = 0; private stopT = 0; private slowT = 0; private slowK = 1; private dir = new THREE.Vector3(); private punch = 0; private E = new THREE.Euler(); private Q = new THREE.Quaternion(); private o = new THREE.Vector3();
   private n(i: number, f: number) { const x = this.t * f + i * 37.7, a = Math.floor(x), k = x - a, s = k * k * (3 - 2 * k), h = (v: number) => { const q = Math.sin(v * 127.1 + i * 311.7) * 43758.5453; return (q - Math.floor(q)) * 2 - 1; }; return h(a) * (1 - s) + h(a + 1) * s; }
   /** k from 0 to 1; many small hits add up slowly */
-  add(k: number, from?: { x: number; y: number; z: number }, cam?: THREE.Vector3) { this.trauma = Math.min(1, Math.max(this.trauma, k) + Math.min(this.trauma, k) * .25); if (from && cam && k > .25) { this.dir.set(cam.x - from.x, 0, cam.z - from.z).normalize(); this.punch = Math.max(this.punch, k); } }
+  add(k: number, from?: { x: number; y: number; z: number }, cam?: THREE.Vector3) { this.felt?.(k); this.trauma = Math.min(1, Math.max(this.trauma, k) + Math.min(this.trauma, k) * .25); if (from && cam && k > .25) { this.dir.set(cam.x - from.x, 0, cam.z - from.z).normalize(); this.punch = Math.max(this.punch, k); } }
   /** freeze for some milliseconds */ stop(ms: number) { this.stopT = Math.max(this.stopT, ms / 1000); }
   slow(k: number, sec: number) { this.slowK = k; this.slowT = sec; }
   /** real seconds in, game seconds out */

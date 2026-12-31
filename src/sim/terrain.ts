@@ -126,7 +126,7 @@ export function snowAt(x: number, z: number, h = surface(x, z), ny = normalAt(x,
 /** places where people live: the grass is worn away there (sim/camps.ts) */ export const trodden: { x: number; z: number; r: number }[] = [];
 export function grassAt(x: number, z: number, h = surface(x, z), ny = normalAt(x, z)[1], l = landAt(x, z)) {
   const W = waterAt(x, z), g = l.meadow + l.forest * .9 + l.rock * .25 + l.sand * smooth(W + 2, W + 4.5, h); if (g < .1 || x < -100 && x > -480 && z < FALL.z + 10 && z > -1100 && along(RIVER, x, z).d < 9 + 3 * noise(x * .2, z * .2)) return 0;
-  let worn = 1; for (const c of trodden) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.4 + 2) worn *= smooth(c.r * .62, c.r * 1.12, d + 1.5 * noise(x * .33, z * .33) + .9 * noise(x * 1.1, z * 1.1)); } if (!worn) return 0;
+  let worn = 1; for (const c of trodden) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.4 + 2) worn *= smooth(c.r * .60, c.r * 1.12, d + (1 + c.r * .22) * noise(x * .27, z * .27) + .9 * noise(x * 1.1, z * 1.1)); } if (!worn) return 0;
   return worn * smooth(.25, .6, g) * smooth(W + 1.0, W + 2.4, h) * (1 - smooth(420, 560, h)) * smooth(.8, .92, ny) * smooth(-.95, -.35, noise(x * .045 + 5, z * .045) + .5 * noise(x * .19, z * .19) + .15) * (1 - smooth(0, .3, scar(x, z))) * smooth(YARD - 5, YARD + 2, Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) + 4 * noise(x * .1, z * .1));
 }
 

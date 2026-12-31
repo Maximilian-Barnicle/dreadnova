@@ -8,3 +8,4 @@ export const SUN = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Mat
 /** the same for shaders */ export const sunDir = uniform(SUN);
 /** colour and strength of the light compared with a clear afternoon, for everything that glitters */ export const shine = uniform(new THREE.Color(1, 1, 1));
 /** how bright the world is compared with a clear afternoon, for everything that is painted with a fixed colour */ export const bright = uniform(new THREE.Color(1, 1, 1));
+/** the same for smoke, spray and drops, which shine a little by themselves */ export const pale = (bright as any).mul(1.6).min(1);

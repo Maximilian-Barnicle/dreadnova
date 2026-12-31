@@ -40,6 +40,10 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 |---|---|
 | `src/sim` | Rules, movement, physics, bosses. Runs without graphics |
 | `src/render` | Everything you see |
+| `src/options.ts`, `src/menu` | Every setting in one table (a new option is one entry), and the menu that is made from it |
+| `src/render/post` | How the finished picture is made: soft shade, light shafts, glow, blur, smooth edges, sharpening, all from the settings |
+| `src/speedtest.ts`, `src/melt.ts` | The speed test (a camera flight of one minute), and the way back from "Melt my PC" |
+| `src/extras` | Arrows for sounds, vibration, tilting, the numbers in the corner, moving the touch buttons |
 | `src/music.ts`, `src/audio.ts` | Music and sounds, made in the browser |
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |

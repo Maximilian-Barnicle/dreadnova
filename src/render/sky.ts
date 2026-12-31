@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, float, positionWorld, cameraPosition, texture, mix, smoothstep, clamp, asin, atan, pow, exp, max, dot, fog, uniform, time } from './tsl';
 import { SUN, TURN } from './sun';
-import { drown, murk, wet, level } from './deep';
+import { drown, murk, wet, level } from './deep'; import { settings, on } from '../options';
 import info from '../../public/tex/sky.json';
 
 export { SUN };
@@ -28,15 +28,20 @@ const SM = () => mix(vec3(.225, .165, .125), vec3(.050, .125, .145), cold), GL =
 /** the photographed sky, or the same sky behind the smoke of a battle */
 const moody = (d: any) => { const c = skyColor(d).toVar(), l = dot(c, vec3(.25, .6, .15)), sunK = pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 5), smog = exp(max(d.y, 0).mul(-4.2)).mul(.92); const dark = mix(mix(vec3(l), c, .45).mul(mix(vec3(.40, .37, .37), vec3(.22, .36, .40), cold)), SM().add(GL().mul(sunK.mul(.75))), smog); return mix(c, dark, drama); };
 
-export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
+/** Clouds that drift: thin ones high up in the sky, and the shadows of all of them on the land. `noise` = any picture with soft patches in its small copies */
+const drift = uniform(0), patches = (n: THREE.Texture, p: any) => { const w = time.mul(.0011), a = texture(n, p.add(vec2(w, w.mul(.35)))).level(4.4).g, b = texture(n, p.mul(2.3).add(vec2(w.mul(1.7), w.mul(-.4)))).level(4).g; return a.mul(.66).add(b.mul(.34)); };
+/** 1 in the sun, less in the shadow of a cloud */ export const shadeOfClouds = (n: THREE.Texture) => Fn(() => { const p = positionWorld.xz.sub(vec2(SUN.x, SUN.z).mul(positionWorld.y.sub(900).div(SUN.y))); return mix(float(1), smoothstep(.216, .172, patches(n, p.mul(.00021))).mul(.54).add(.46), drift.min(1)); })();
+const veil = (n: THREE.Texture, d: any) => { const p = d.xz.div(max(d.y, .02).add(.10)), k = patches(n, p.mul(.055)); return smoothstep(.165, .235, k).mul(smoothstep(.03, .22, d.y)).mul(.36).mul(drift); };
+export function buildSky(scene: THREE.Scene, renderer: THREE.WebGPURenderer, /** for the drifting clouds, if there are any */ noise: THREE.Texture | null = null) {
+  drift.value = settings.clouds;
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); return mix(mix(vec3(.20, .24, .25), moody(d).add(star(d)), smoothstep(-.12, .0, d.y)), murk(d, max(level.sub(cameraPosition.y), 0)), wet); })();
+  m.colorNode = Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); const open = moody(d).add(star(d)), sky = noise ? mix(open, mix(vec3(.80, .86, .95), vec3(1.25, 1.10, .90), pow(max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0), 4)).mul(drama.mul(-.7).add(1)), veil(noise, d)) : open; return mix(mix(vec3(.20, .24, .25), sky, smoothstep(-.12, .0, d.y)), murk(d, max(level.sub(cameraPosition.y), 0)), wet); })();
   const s = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 24), m); s.frustumCulled = false; s.renderOrder = -10; scene.add(s);
   // surroundings for reflections and soft light come from the same sky
   const env = new THREE.Scene(), me = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }); me.colorNode = Fn(() => { const d = positionWorld.normalize(); return mix(mix(vec3(.16, .19, .13), vec3(.12, .10, .085), drama), moody(d), smoothstep(-.12, .02, d.y)); })();
   env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), me)); const pm = new THREE.PMREMGenerator(renderer); const day = pm.fromScene(env, 0, .1, 100).texture; drama.value = 1; const dusk = pm.fromScene(env, 0, .1, 100).texture; cold.value = 1; const storm = pm.fromScene(env, 0, .1, 100).texture; cold.value = 0; drama.value = 0; scene.environment = day; scene.environmentIntensity = 1.0;
   // haze: denser in the valley, lighter up high, warmer towards the sun
-  const amount = uniform(1);
+  const amount = uniform(settings.haze); on('haze', () => { amount.value = settings.haze; });
   scene.fogNode = drown(fog(Fn(() => { const d = positionWorld.sub(cameraPosition).normalize(); const k = max(dot(d, vec3(SUN.x, SUN.y, SUN.z)), 0); return mix(vec3(HAZE.r, HAZE.g, HAZE.b).add(vec3(1, .82, .55).mul(pow(k, 6).mul(.35))), SM().add(GL().mul(pow(k, 5).mul(.75))), drama); })(),
     Fn(() => { const v = positionWorld.sub(cameraPosition), l = v.length(), thin = exp(max(positionWorld.y.add(cameraPosition.y).mul(.5).add(120), 0).mul(-.0022)); return float(1).sub(exp(l.mul(-.00018).mul(thin.mul(.8).add(.2)).mul(amount)).mul(float(1).sub(float(1).sub(exp(l.mul(-.0062))).mul(drama).mul(exp(max(positionWorld.y.sub(cameraPosition.y), 0).mul(-.007)).mul(.58).add(.22))))); /* the smoke of a battle lies on the ground: mountains stand out of it */ })()));
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .90, .74), 4.6); scene.add(sun, sun.target);

@@ -1,0 +1,12 @@
+// a flight from the evening into the night: from the west coast around the high mountains, until the northern lights hang over the snow. One hour of the game passes in twenty seconds.
+// SCRIPT=./film-flight.js node tests/film.mjs outdir medium 960 540 24 ; the sound is the piece for the high mountains from its start (tools/sound/build_music_islands.py)
+(() => {
+  let seed = 5; Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const g = G, me = g.me, D = g.day; g.clothe(); window.LOG = g.film(); g.nine.state = g.tow.state = 'gone'; g.nine.t = g.tow.t = -1e6; g.intro.on = false; window.LEN = 58;
+  /* where he flies: seconds, x, height, z */ const W = [[-6, -2950, 120, -3150], [0, -2560, 150, -3020], [9, -2020, 215, -2790], [18, -1480, 520, -2420], [27, -960, 860, -2120], [36, -460, 960, -2130], [45, 20, 985, -2330], [54, 420, 1010, -2560], [64, 700, 1040, -2720]];
+  /* where he looks: seconds, direction, up; and the hour */ const L = [[0, -.55, .02], [7, -.95, .04], [16, -1.75, .03], [26, -1.25, .10], [36, -.55, .20], [45, -.16, .30], [58, .10, .36]], H = [[0, 21.0], [20, 21.85], [34, 22.7], [58, 23.6]];
+  const at = (T, t, k) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] <= t) i++; const a = T[Math.max(0, i - 1)], b = T[i], c = T[i + 1], d = T[Math.min(T.length - 1, i + 2)], s = c[0] - b[0], u = (t - b[0]) / s, mb = a === b ? c[k] - b[k] : (c[k] - a[k]) / (c[0] - a[0]) * s, mc = d === c ? c[k] - b[k] : (d[k] - b[k]) / (d[0] - b[0]) * s, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[k] + (u3 - 2 * u2 + u) * mb + (3 * u2 - 2 * u3) * c[k] + (u3 - u2) * mc; };
+  const pos = t => [1, 2, 3].map(k => at(W, t, k)), put = t => { const a = pos(t), b = pos(t + .05), v = b.map((x, i) => (x - a[i]) / .05); me.p.x = a[0]; me.p.y = a[1]; me.p.z = a[2]; const k = 26 / Math.max(26, Math.hypot(...v)); me.v.x = v[0] * k; me.v.y = v[1] * k * .4; me.v.z = v[2] * k; me.yaw = Math.atan2(-v[0], -v[2]); };
+  const hour = t => { D.hour = at(H, t, 1); D.set(); }; hour(0); const s = pos(0); me.teleport(...s); g.cam(at(L, 0, 1), at(L, 0, 2)); me.set('glide'); put(0); g.run(.6, () => put(0)); g.settle();
+  window.F = t => { hour(t); if (me.state !== 'glide') me.set('glide'); put(t); g.inp.stick.x = g.inp.stick.y = 0; g.cam(at(L, t, 1), at(L, t, 2)); };
+})();

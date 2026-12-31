@@ -3,8 +3,6 @@ name: Windows version
 # The finished file lies under "Artifacts" on the page of the run. It is no release: nothing is published here.
 on:
   workflow_dispatch:
-  pull_request:
-    paths: ['desktop/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 concurrency:

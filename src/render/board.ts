@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Lamp } from './lamps';
 import * as TSL from 'three/tsl';
 import type { Player } from '../sim/player';
-import { waterAt } from '../sim/terrain';
+import { waterAt } from '../sim/terrain'; import { pale } from './sun';
 const { Fn, vec2, vec3, vec4, float, attribute, positionLocal, positionWorld, normalView, mx_noise_float, mx_noise_vec3, smoothstep, uniform, dot, positionViewDirection, pow, max, mix, abs, fract, sin, time, uv, step, texture, varying, normalLocal } = TSL as any;
 const V = () => new THREE.Vector3(), N = 72, COLS = 9, FR = 26, FC = 9, AIR = .95;
 /** Nuvok as a board: liquid metal around a dark core with real machine parts. It skims over the water and leaves a wake. */
@@ -30,7 +30,7 @@ export class Board {
     // two sheets of spray, thrown out by the rails: every row flies on its own arc and tears into drops
     const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }); fm.colorNode = Fn(() => {
       const q = varying(attribute('info', 'vec3'), 'fnI') as any, age = q.x, pw = q.y, u = uv().x, c = vec2(q.z.mul(.46).add(u.mul(.26)), u.mul(.62).sub(age.mul(.55))), n = nz(c).mul(.5).add(nz(c.mul(vec2(3.7, 2.3)).add(.37)).mul(.3)), dots = nz(c.mul(vec2(9, 7)));
-      const hole = age.mul(.55).add(u.mul(.34)).add(.20), b = n.add(dots.mul(.24)), a = max(smoothstep(hole, hole.add(.34), b), smoothstep(hole.sub(.42), hole.add(.3), b).mul(.42)); return vec4(mix(vec3(.52, .74, .82), vec3(1.12, 1.12, 1.1), smoothstep(.1, 1.1, a.mul(.7).add(b.mul(.45)))), a.mul(smoothstep(1, .55, age)).mul(smoothstep(1, .82, u)).mul(pw).mul(.92)); })();
+      const hole = age.mul(.55).add(u.mul(.34)).add(.20), b = n.add(dots.mul(.24)), a = max(smoothstep(hole, hole.add(.34), b), smoothstep(hole.sub(.42), hole.add(.3), b).mul(.42)); return vec4(mix(vec3(.52, .74, .82), vec3(1.12, 1.12, 1.1), smoothstep(.1, 1.1, a.mul(.7).add(b.mul(.45)))).mul(pale), a.mul(smoothstep(1, .55, age)).mul(smoothstep(1, .82, u)).mul(pw).mul(.92)); })();
     for (const s of [1, -1]) { const h = new THREE.BufferGeometry(), J: number[] = [], W: number[] = []; for (let i = 0; i < FR; i++) for (let j = 0; j < FC; j++) { W.push(j / (FC - 1), i / (FR - 1)); if (i < FR - 1 && j < FC - 1) { const o = i * FC + j; J.push(o, o + 1, o + FC, o + 1, o + FC + 1, o + FC); } } const at = new THREE.BufferAttribute(new Float32Array(FR * FC * 3), 3).setUsage(THREE.DynamicDrawUsage), ia = new THREE.BufferAttribute(new Float32Array(FR * FC * 3), 3).setUsage(THREE.DynamicDrawUsage); h.setAttribute('position', at); h.setAttribute('info', ia); h.setAttribute('uv', new THREE.Float32BufferAttribute(W, 2)); h.setIndex(J); const x = new THREE.Mesh(h, fm); x.frustumCulled = false; x.visible = false; x.renderOrder = 5; scene.add(x); this.fans.push({ m: x, a: at, i: ia, s }); }
     void fract; void normalLocal; void vec4;
   }

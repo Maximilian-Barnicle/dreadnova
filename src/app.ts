@@ -1,4 +1,4 @@
-import './app.css'; import { iOS } from './start';
+import './app.css'; import { iOS } from './options';
 /** Dreadnova like an app: a tip how it gets onto the home screen, a note when a newer version is ready, and the picture that an iPhone shows while it starts.
  *  What keeps the game on the device is in stay.ts and public/sw.js. Everything here only ever shows up in the menu, never while somebody plays. */
 export interface AppHost { lang(): 'en' | 'de'; /** the small click */ click(): void; /** starts the game anew */ reload(): void; /** the menu is open and something in it changed */ show(): void }

@@ -10,9 +10,9 @@ class Short(Ins):
     """short notes: loudness and tuning are taken from the first moment"""
     @lru_cache(None)
     def one(s, k, i):
-        x = s.kit.wav(s.kit.notes(s.folder, s.layer, 0)[k][i]); y = x[int(.02 * SR):int(.42 * SR)].mean(1); X = np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 18)); f = np.fft.rfftfreq(1 << 18, 1 / SR); w = 440 * 2 ** ((k + s.oct - 69) / 12); off = []
+        x = raw(s.kit, s.kit.notes(s.folder, s.layer, 0)[k][i], 2); y = x[int(.02 * SR):int(.42 * SR)].mean(1); X = np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 18)); f = np.fft.rfftfreq(1 << 18, 1 / SR); w = 440 * 2 ** ((k + s.oct - 69) / 12); off = []
         for h in (1, 2, 3, 4): m = (f > w * h * .965) & (f < w * h * 1.035); j = np.argmax(X * m); off.append((X[j], 12 * np.log2(f[j] / (w * h))))
-        c = max(off)[1]; return x / (np.sqrt((x[:int(.22 * SR)] ** 2).mean()) * 6 + 1e-9), c if abs(c) < .5 else 0
+        c = max(off)[1]; return (x / (np.sqrt((x[:int(.22 * SR)] ** 2).mean()) * 6 + 1e-9)).astype(np.float32), c if abs(c) < .5 else 0
 class Voice:
     """one voice of the orchestra: recorded softly and loudly, played by several players who stand a little apart in time, pitch and place"""
     def __init__(s, soft, loud, at=-9, players=1, wide=.16, late=.018): s.soft, s.loud, s.at, s.players, s.wide, s.late = soft, loud, at, players, wide, late
@@ -26,9 +26,9 @@ FL, OB, CL, BN, PIC = V(W + 'Flute/susvib', '.', '.'), V(W + 'Oboe/Vib', '.', '.
 XYLO = Q('Percussion/Xylo', '.', '.'); BELL = Voice(Ins(VC, I + 'Tubular Bells 2', 'v2'), Ins(VC, I + 'Tubular Bells 2', 'v4'))
 class Drum:
     """a drum or cymbal: groups of recordings from soft to loud, each with the loudness (dB) from which on it is taken"""
-    def __init__(s, folder, *levels, g=1, low=None, high=None, cut=None): s.g, s.f, s.low, s.high, s.cut = g, [(d, sorted(f for f in glob.glob(f'{VC.root}/{folder}/*.wav') if re.search(p, os.path.basename(f)))) for d, p in levels], low, high, cut
+    def __init__(s, folder, *levels, g=1, low=None, high=None, cut=5): s.g, s.f, s.low, s.high, s.cut = g, [(d, sorted(f for f in glob.glob(f'{VC.root}/{folder}/*.wav') if re.search(p, os.path.basename(f)))) for d, p in levels], low, high, cut
     @lru_cache(None)
-    def wav(s, f): x = VC.wav(f); x = flt(x, s.low, s.high) if s.low or s.high else x; x = x[:int(s.cut * SR)] if s.cut else x; x = x / (np.abs(x).max() + 1e-9); e = min(len(x), int(.05 * SR)); x = x.copy(); x[-e:] *= np.linspace(1, 0, e)[:, None]; return x
+    def wav(s, f): x = raw(VC, f, s.cut); x = flt(x, s.low, s.high) if s.low or s.high else x; x = x / (np.abs(x).max() + 1e-9); e = min(len(x), int(.05 * SR)); x = x.copy(); x[-e:] *= np.linspace(1, 0, e)[:, None]; return x.astype(np.float32)
     def hit(s, db, rr): l = [f for d, f in s.f if db >= d] or [s.f[0][1]]; return s.wav(l[-1][rr % len(l[-1])]) * s.g
 BIG = Drum(M + 'Bass Drum 1', (-99, 'v2'), (-16, 'v3'), (-8, 'v5'), (-2, 'v7'), low=900); BIG2 = Drum(M + 'Bass Drum 2', (-99, 'hit_mp'), (-10, 'hit_mf'), (-4, 'hit_f'), low=1600)
 TOMH, TOML = Drum(M + 'Tom 1/Mallet', (-99, 'HitM_v2'), (-10, 'HitM_v3'), (-4, 'HitM_v4')), Drum(M + 'Tom 2/Mallet', (-99, 'HitM_v2'), (-10, 'HitM_v3'), (-4, 'HitM_v4')); STICK = Drum(M + 'Tom 1/Stick', (-99, 'HitS_v2'), (-8, 'HitS_v3'), (-3, 'HitS_v4'), high=300)
@@ -39,10 +39,10 @@ SWELL = {2: 'susCymb1_cresc_2s', 4: 'susCymb1_cresc_4s', 7: 'susCymb1_cresc_7.5s
 def timps():
     """the timpani, each stroke with its real note"""
     out = []
-    for f in sorted(glob.glob(f'{VC.root}/{M}Timpani 2/Hit/*_main.wav')): v = int(re.search(r'_v(\d)_', f)[1]); x = VC.wav(f); out.append((v, pitch(x, 60, 270), x / (np.abs(x).max() + 1e-9)))
+    for f in sorted(glob.glob(f'{VC.root}/{M}Timpani 2/Hit/*rr1_main.wav') + glob.glob(f'{VC.root}/{M}Timpani 2/Hit/*rr2_main.wav')): v = int(re.search(r'_v(\d)_', f)[1]); x = raw(VC, f, 3); x[-9600:] *= np.linspace(1, 0, 9600)[:, None]; out.append((v, pitch(x, 60, 270), (x / (np.abs(x).max() + 1e-9)).astype(np.float32)))
     return out
 @lru_cache(None)
-def rolls(): return [(int(re.search(r'_v(\d)_', f)[1]), pitch(VC.wav(f), 60, 270), VC.wav(f)) for f in sorted(glob.glob(f'{VC.root}/{M}Timpani 1/Roll/*.wav'))]
+def rolls(): return [(int(re.search(r'_v(\d)_', f)[1]), pitch(raw(VC, f), 60, 270), raw(VC, f)) for f in sorted(glob.glob(f'{VC.root}/{M}Timpani 1/Roll/*.wav'))]
 def bend(x, r): t = np.arange(int((len(x) - 2) / r)) * r; return np.stack([np.interp(t, np.arange(len(x)), x[:, a]) for a in (0, 1)], 1)
 # ---------- harmony: the tune in halves of a bar (a whole bar in three four time), a chord for each; one chord has three notes, steps 0, 2, 4 above its root
 ROOTS = {'aeolian': [0, -1, 2, -1, 0, -1, 0, -2, -4, -5, -5, 0, -4, -1, 0, 0], 'mixolydian': [0, -1, 0, -1, 0, -1, 0, 3, 1, 0, -1, 0, 3, -1, 0, 0]}
@@ -51,11 +51,11 @@ ROOTS['dark'] = [0, 1, 0, 1, 0, 1, 0, -2, -2, 0, -1, 0, 1, -1, 0, 0]
 ANSWER = {'aeolian': [2, 3, 4, 6, 7, 6, 4, 5, 7, 6, 4, 7, 5, 6, 7, 7], 'mixolydian': [2, 3, 4, 6, 7, 6, 4, 5, 5, 7, 6, 4, 5, 6, 7, 7]}
 TUNE3 = [(-3, 1), (0, 1), (1, 4), (4, 2), (3, 1), (1, 3), (-3, 1), (0, 1), (1, 4), (2, 2), (1, 1), (-2, 3), (-2, 1), (1, 1), (2, 4), (6, 2), (5, 1), (4, 3), (3, 1), (2, 1), (1, 1), (-1, 3), (0, 6)]
 class Full(Piece):
-    """a piece with a loudness of its own: `curve` = bars and decibels, and everybody follows it, in loudness and in the way they play"""
-    def __init__(s, bpm, bars, home, scale, beats, curve): super().__init__(bpm, bars, home, scale, beats); s.L['power'] = np.zeros_like(s.L['song']); s.curve = np.array(curve, float).T; s.name = scale; s.u = 2 if beats == 4 else 3; s.k = 0
+    """a piece with a loudness of its own: `curve` = bars and decibels, and everybody follows it in the way they play, and with half of it in loudness: a game has to be heard in the wind too"""
+    def __init__(s, bpm, bars, home, scale, beats, curve): super().__init__(bpm, bars, home, scale, beats); s.L['power'] = np.zeros_like(s.L['song']); s.curve = np.array(curve, float).T; s.heard = s.curve * np.array([[1], [.55]]); s.name = scale; s.u = 2 if beats == 4 else 3; s.k = 0
     def db(s, beat): return float(np.interp(beat / s.beats, *s.curve))
     def lay(s, layer, beat, x, g=1, p=0, loose=.008, curve=True):
-        if curve: q = np.linspace(0, len(x), 48); e = 10 ** (np.interp((beat + q / SR / s.B) / s.beats, *s.curve) / 20); x = x * np.interp(np.arange(len(x)), q, e)[:, None]
+        if curve: q = np.linspace(0, len(x), 48); e = 10 ** (np.interp((beat + q / SR / s.B) / s.beats, *s.heard) / 20); x = x * np.interp(np.arange(len(x)), q, e)[:, None]
         s.put(layer, beat, x, g, p, loose)
     def play(s, layer, beat, v, midi, beats, g=1, p=0, atk=.03, rel=.25, swell=0, acc=0, db=None):
         """one note of a voice. `acc` = how hard it begins"""
@@ -113,13 +113,14 @@ class Full(Piece):
         y = y[:n + int(.25 * SR)] / (np.abs(y[:n]).max() + 1e-9); e = 10 ** (np.linspace(a, b, len(y)) / 20); e[-int(.22 * SR):] *= np.linspace(1, 0, int(.22 * SR)); s.lay('power', t, y * e[:, None], g, -.12, 0, False)
     def swell(s, t, sec=4, g=1, p=0):
         """a cymbal that grows and is loudest exactly at beat t"""
-        x = VC.wav(f'{VC.root}/{I}Suspended Cymbal {SWELL[sec][7]}/{SWELL[sec]}.wav'); x = flt(x, None, 260); e = np.convolve(np.abs(x).max(1), np.ones(2400) / 2400, 'same'); k = int(np.argmax(e)); x = x / np.abs(x).max(); x = x[:k + int(1.6 * SR)].copy(); x[k:] *= np.exp(-np.arange(len(x) - k) / SR / .35)[:, None]; b = t - k / SR / s.B; c = max(0, int(-b * s.B * SR)); s.lay('power', max(0, b), x[c:], g, p, 0, False)
+        x = raw(VC, f'{VC.root}/{I}Suspended Cymbal {SWELL[sec][7]}/{SWELL[sec]}.wav'); x = flt(x, None, 260); e = np.convolve(np.abs(x).max(1), np.ones(2400) / 2400, 'same'); k = int(np.argmax(e)); x = x / np.abs(x).max(); x = x[:k + int(1.6 * SR)].copy(); x[k:] *= np.exp(-np.arange(len(x) - k) / SR / .35)[:, None]; b = t - k / SR / s.B; c = max(0, int(-b * s.B * SR)); s.lay('power', max(0, b), x[c:], g, p, 0, False)
     def run(s, t, beats, top, n, voices, g=1):
         """a quick scale that arrives at beat t on the step `top`"""
         for i in range(n):
             for v, up, a, p in voices: s.play('power', t - beats + i * beats / n, v, s.m(top - n + i, up), beats / n * 1.1, a * g * (.55 + .45 * i / n), p, 0, .07)
     def fill(s, t, pattern, root, g=1, who='sbd', step=.5):
         """before something changes all sections play the same rhythm"""
+        g *= .78
         for i, c in enumerate(pattern):
             if c not in 'xX': continue
             q = t + i * step; f = g * (1 if c == 'X' else .72)
@@ -147,7 +148,7 @@ def harp(P, t, root, g=.16, shape=(0, 2, 3, 4, 5, 4, 3, 2), step=.5, layer='air'
     c = P.fit(root, 48, 90); [P.lay(layer, t + i * step, HARP.n(c[k % len(c)], 2.4, 0, .9, i), g * (1 if i == 0 else .72), .35 - i % 5 * .12) for i, k in enumerate(shape)]
 def arrive(P, bar, root, g=1, sec=4, beats=4, steps=12, top=7):
     """into a new part: a cymbal and the timpani grow, the high ones run up to it"""
-    t = bar * P.beats; P.swell(t, sec, .30 * g); P.roll(t - beats, beats, root, -20, -3, .50 * g); P.run(t, 1.5 if P.beats == 4 else 2, top, steps, ((SPV, 1, .34, -.3), (FLs, 1, .22, -.1), (CLs, 0, .20, .1), (PICs, 1, .10, .25), (SPA, 0, .30, .15)), g)
+    t = bar * P.beats; P.swell(t, sec, .24 * g); P.roll(t - beats, beats, root, -20, -4, .40 * g); P.run(t, 1.5 if P.beats == 4 else 2, top, steps, ((SPV, 1, .34, -.3), (FLs, 1, .22, -.1), (CLs, 0, .20, .1), (PICs, 1, .10, .25), (SPA, 0, .30, .15)), g)
 def peaks():
     """high mountains: a horn far away, and then the whole orchestra stands on the summit, twice, the second time a step higher"""
     P = Full(84, 56, 64, 'aeolian', 4, [(0, -21), (4, -16), (11, -13), (12, -11), (17, -6), (19.9, -1), (27.8, 0), (28.05, -16), (33, -13), (37, -7), (39.9, 0), (47.9, 0), (49.5, -6), (52, -13), (56, -23)]); b = lambda n: n * 4

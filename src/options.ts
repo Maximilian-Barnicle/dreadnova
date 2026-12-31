@@ -161,8 +161,8 @@ export type Id = keyof typeof OPTIONS; export const IDS = Object.keys(OPTIONS) a
 type Value<O> = O extends Slide ? number : O extends Check ? boolean : O extends Pick<infer T> ? T : never; export type Values = { [K in Id]: Value<(typeof OPTIONS)[K]> };
 
 // ---- keys
-export const ACTIONS = ['forward', 'backward', 'left', 'right', 'jump', 'crouch', 'prone', 'dive', 'flip', 'roll', 'kick', 'sprint', 'view', 'fire', 'zoom', 'charge', 'bounce', 'fan', 'blast', 'guard'] as const; export type Action = typeof ACTIONS[number];
-export const DEFAULT_KEYS: Record<Action, string> = { forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', prone: 'KeyZ', dive: 'KeyX', flip: 'KeyG', roll: 'KeyB', kick: 'KeyF', sprint: 'ShiftLeft', view: 'KeyV', fire: 'Mouse0', zoom: 'Mouse2', charge: 'KeyE', bounce: 'KeyX', guard: 'KeyQ', fan: 'KeyT', blast: 'KeyR' };
+export const ACTIONS = ['forward', 'backward', 'left', 'right', 'jump', 'crouch', 'prone', 'dive', 'flip', 'roll', 'kick', 'sprint', 'view', 'fire', 'zoom', 'charge', 'bounce', 'fan', 'blast', 'guard', 'map'] as const; export type Action = typeof ACTIONS[number];
+export const DEFAULT_KEYS: Record<Action, string> = { forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', prone: 'KeyZ', dive: 'KeyX', flip: 'KeyG', roll: 'KeyB', kick: 'KeyF', sprint: 'ShiftLeft', view: 'KeyV', fire: 'Mouse0', zoom: 'Mouse2', charge: 'KeyE', bounce: 'KeyX', guard: 'KeyQ', fan: 'KeyT', blast: 'KeyR', map: 'KeyM' };
 
 // ---- the values
 /** what an option may be, whatever somebody typed or an old version saved; undefined = nonsense */

@@ -14,7 +14,7 @@ const parts = {
   },
   /** the three pieces for the whole orchestra: soft and loud, never louder than a fight, and more of it for somebody who is fast */
   async orchestra() {
-    const fight = mix([[0, 'music', ['p1', 'colossus'], true, true]], 40, 'fight'), F = rms(fight, 6, 38), W = { peaks: { ...LAND, y: 1000 }, danger: { ...LAND, foe: 40 }, coast: COAST }, parts = Object.entries(W);
+    const fight = mix([[0, 'music', ['p1', 'colossus'], true, true]], 98, 'fight'), F = Math.max(...Array.from({ length: 29 }, (_, i) => rms(fight, 6 + i * 3, 9 + i * 3))) /* its loudest three seconds, like those of the pieces */, W = { peaks: { ...LAND, y: 1000 }, danger: { ...LAND, foe: 40 }, coast: COAST }, parts = Object.entries(W);
     for (const [k, w] of parts) {
       const fast = mix(steps(150, { ...w, drive: 1 }), 150, k + '-fast'), slow = mix(steps(150, { ...w, drive: 0 }), 150, k + '-slow'), bars = a => Array.from({ length: 44 }, (_, i) => rms(a, 14 + i * 3, 17 + i * 3)).sort((a, b) => a - b), f = bars(fast), s = bars(slow), soft = f[6], loud = f[42];
       ok(`${k}: soft and loud`, loud / soft > 2.6 && loud / soft < 12, `${db(soft)} to ${db(loud)}`); ok(`${k}: the loudest moment stays below a fight`, loud < F * .95 && loud > F * .35, `${db(loud)}, fight ${db(F)}`); ok(`${k}: no clipping`, peak(fast) < .85, peak(fast).toFixed(2)); ok(`${k}: more of it when he is fast`, s[42] < loud * .93, `${db(s[42])} standing`);

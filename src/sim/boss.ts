@@ -63,7 +63,7 @@ export class Colossus {
   hit(part: PartName, dmg: number, at: V3) {
     if (this.state === 'sleep') { this.wake(); return 0; } if (this.state === 'dead' || this.state === 'gone' || this.state === 'wake') return 0;
     let k = .14, level = 0; const kn = part === 'kneeR' ? 'R' : part === 'kneeL' ? 'L' : null;
-    if (part === 'core' && this.pose.open > .5) { k = this.free && this.kit === NINE ? 3.2 : 2.2; level = 2; } else if (part === 'head') { k = .75; level = 1; } else if (kn && this.knee[kn] > 0) { k = 1; level = 2; }
+    if (part === 'core' && this.pose.open > .5) { k = this.free && this.kit === NINE ? 4 : 2.2; level = 2; } else if (part === 'head') { k = .75; level = 1; } else if (kn && this.knee[kn] > 0) { k = 1; level = 2; }
     else if (part === 'torso') { const l = rot({ ...this.parts.torso.q, x: -this.parts.torso.q.x, y: -this.parts.torso.q.y, z: -this.parts.torso.q.z }, sub(at, this.parts.torso.p)); if (l.z > .9 && l.y > 1.2 && l.y < 3.2 && Math.abs(l.x) < 1.2) { k = 1.1; level = 1; } }
     const d = dmg * k; this.parts[part].hit = level ? 1 : .35; if (level) this.hurtT = .12; this.hp -= d;
     this.body.flinch(at, nrm(sub(at, v3(this.me.p.x, this.me.p.y + 1.4, this.me.p.z))), clamp(dmg * (level ? 1 : .55) / 160, level ? .14 : .05, 1), part, this.parts.torso.p);
@@ -150,10 +150,12 @@ export class Colossus {
       if (near(2.7)) { this.w.emit({ t: 'roar', big: true, p: { ...this.parts.head.p } }); this.w.quake(this.p, 30, 4); } if (t > 4.5) { this.state = 'fight'; this.t = 0; this.wait = this.hush ? 1.2 : .5; }
     } else if (this.state === 'fight') {
       this.free = null; if (this.rose) { this.rose = false; this.begin(this.kit.roar()); } this.wait -= DT * this.speedUp; for (const k in this.cools) this.cools[k] -= DT;
-      if (this.atk) { this.at += DT * this.speedUp; this.atk.run(this, this.at, this.at <= DT * this.speedUp + 1e-6); if (this.atk && this.at > this.atk.dur) { this.clear(); this.endFinal(); this.circle = Math.random() < .5 ? -1 : 1; this.wish = 0; this.wait = .5 - this.phase * .12; if (!this.chain.length && this.last !== 'roar' && this.last !== 'doom' && !this.next) { this.vent(); } else if (this.next) { const n = this.next; this.next = null; this.begin(n); } } }
+      if (this.atk) { this.at += DT * this.speedUp; this.atk.run(this, this.at, this.at <= DT * this.speedUp + 1e-6); if (this.atk && this.at > this.atk.dur) { this.clear(); this.endFinal(); this.circle = Math.random() < .5 ? -1 : 1; this.wish = 0; this.wait = .5 - this.phase * .12; if (!this.chain.length && this.last !== 'roar' && this.last !== 'doom' && !this.next) { this.vent(); } else if (this.next) this.wait = 2.4; } }
       else {
         const D = this.dist, d = this.prowl();
-        if (this.wait <= 0 && !me.dead) {
+        // before the final blow there is a moment of silence: whoever has just emptied his guns into the core needs it
+        if (this.next) { if (this.wait <= 0) { const n = this.next; this.next = null; this.begin(n); } }
+        else if (this.wait <= 0 && !me.dead) {
           if (!this.chain.length) this.chain = this.draw(); const A = this.list(), fits = (a: Attack) => D >= a.min && D <= a.max; let a = A.find(a => a.id === this.chain[0]); this.wish += DT;
           // the next move needs another distance: he walks there, and after a moment takes one that fits
           if (a && !fits(a)) { if (this.wish < 1.8) { this.go(D > a.max ? 7.5 * this.speedUp : -5.5); this.come = false; } else a = ['slam', 'stomp', 'storm'].map(n => A.find(a => a.id === n)!).find(a => fits(a) && a.id !== this.last) ?? A.find(a => fits(a)); }

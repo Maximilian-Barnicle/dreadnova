@@ -60,7 +60,7 @@ export class Talk {
       case 'bossatk': { const id = (w ? TOW_ATK : NINE_ATK)[e.id]; if (!id) break; const first = !this.fresh.has(id); if (this.quiet > (first ? 2.5 : 13) && this.say(id, { prio: 1, after: .15 })) this.fresh.add(id); break; }
       case 'bossphase': if (e.n === 1) this.say(w ? 'u_phase' : 'n_phase', { prio: 2, after: 2 }); break;
       case 'bossbreak': if (w) { const left = tow.pearl.filter(q => q > 0).length; if (left) this.say(left === 2 ? 'u_pearl1' : 'u_pearl2', { prio: 2, after: .9 }); } else if (boss.knee.R > 0 || boss.knee.L > 0) this.say('n_knee', { prio: 2, after: 1.1 }); break;
-      case 'bossfall': this.say(w ? 'u_fall' : 'n_fall', { prio: 2, after: .5, cool: 25 }); this.feel('cheer', 14); break;
+      case 'bossfall': if (e.why === 'hot') { this.feel('cheer', 20); break; } this.say(w ? 'u_fall' : 'n_fall', { prio: 2, after: .5, cool: 25 }); this.feel('cheer', 14); break;
       case 'final': if (e.step === 'start') { this.queue = []; this.say(w ? 'u_sky' : 'n_doom', { prio: 4, after: .12 }); } else if (e.step === 'fire') { this.queue = []; this.count = ''; } else if (e.step === 'safe') { this.queue = []; this.count = ''; const id = ({ four: 'f_saved', break: 'n_break', parry: w ? 'u_parry' : 'n_parry', shield: w ? 'u_shield' : 'n_shield', heart: 'u_heart', clash: 'u_clash' } as Record<string, LineId>)[e.way]; if (id) this.say(id, { prio: 4, after: e.way === 'break' ? .5 : 1.3, p: id === 'f_saved' ? () => this.lastFour : undefined }); } break;
       case 'bossdead': this.stop(); break;
       case 'die': this.queue = []; this.feel('sad', 5, true); if (boss.active) { const p = { ...boss.parts.head.p }; this.say(w ? 'u_kill' : 'n_kill', { prio: 4, after: .8, p: () => p }); } break;

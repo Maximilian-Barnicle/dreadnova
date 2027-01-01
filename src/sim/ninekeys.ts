@@ -66,3 +66,9 @@ export const DEATH = move([
   [2.5, { h: 4.15, lean: -.08, hx: .4, twist: -.22, roll: 0, R: [4.6, 14.6, .6], L: [-3.6, 5.8, -2.6] }], [3.1, { h: 4.1, lean: -.02, R: [4.6, 14.4, 1.0] }], [3.9, { h: 3.5, lean: -.86, hx: -.35, twist: .1, fR: 1, R: [1.4, 5, -4], L: [-3.0, 5.6, -3.0] }], [4.7, { lean: -.92, hx: -.62 }], [9.35, { h: 3.45, lean: -.94 }],
   [10.35, { h: 2.55, lean: -1.22, roll: .2, twist: .22, x: -.5, hx: -.9, hz: .2, fR: .5, L: [-4.2, 5, -2.4] }, 'in'], [10.52, { h: 2.3, lean: -1.3 }, 'out'], [10.85, { h: 2.45, lean: -1.25 }], [11.6, { h: 2.4, hx: -1.0, hz: .28 }],
 ]);
+
+/** run hot: he sinks on one fist and pants, and a second before it is over he stands up again */
+export const HOT = (T: number) => HOTS[T] ??= move([
+  [0, {}], [.24, { h: 6.7, lean: .12, hx: .45, ...both(5.6, 6.8, .6) }, 'out'], [.62, { h: 4.9, lean: -.5, roll: -.07, twist: -.08, hx: -.35, fR: 1, R: [3.0, 5, -3.2], L: [-5.0, 4.4, -.6] }, 'in'], [.8, { h: 4.7, lean: -.54 }, 'out'], [T - 1.15, { h: 4.95, lean: -.46, hx: -.3 }],
+  [T - .85, { h: 4.6, lean: -.56, hx: -.1 }, 'out'], [T - .45, { h: 6.7, lean: .1, roll: 0, twist: 0, hx: .25, fR: 0, ...both(5.4, 6.6, .4) }, 'io'], [T, { h: 6.2, lean: -.24, hx: 0, ...both(4, 5.2, -1.1) }],
+]); const HOTS: Record<number, ReturnType<typeof move>> = {};

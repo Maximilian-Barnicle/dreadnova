@@ -19,7 +19,7 @@ export type Ev =
   | { t: 'shot'; p: V3; d: V3; hand: number; kind: string; /** how strong the great shot is */ k?: number } | { t: 'hit'; p: V3; n: V3; kind: string; dmg: number; target: boolean; k?: number } | { /** the great star begins to grow; it is full */ t: 'charging' | 'charged' }
   | { t: 'break'; p: V3 } | { t: 'kick'; p: V3; hit: boolean; /** the leg starts to move */ go: boolean; kind: KickKind } | { /** both feet on the ground out of the air */ t: 'stomp'; p: V3; v: number; suit: boolean } | { t: 'dronedown'; p: V3 } | { t: 'jump'; n: number } | { t: 'land'; v: number }
   | { t: 'move'; name: string } | { t: 'blast'; p: V3; d: V3; power: number } | { t: 'step'; side: number } | { t: 'overheat' } | { t: 'splash'; p: V3; v: number } | { t: 'switch'; fp: boolean } | { t: 'dry' } | { t: 'respawn' } | { t: 'bosswake' } | { t: 'bosshush' } | { t: 'bossphase'; n: number } | { t: 'bossbreak'; p: V3 } | { t: 'bossdead'; rank: number } | { t: 'bossgone' } | { t: 'bossreset' } | { t: 'bossatk'; id: string } | { t: 'bosscue'; id: string; s: number; p: V3 } | { t: 'roar'; big: boolean; p: V3 } | { t: 'thud'; p: V3; v: number } | { t: 'boom'; p: V3; r: number; big: boolean } | { t: 'crush'; p: V3; r: number } | { t: 'scorch'; p: V3 } | { t: 'hurt'; d: number; why: string } | { t: 'die' } | { t: 'dash' } | { t: 'armor'; p: V3; level: number }
-  | { t: 'pop'; p: V3; big: boolean } | { t: 'sunout'; p: V3; left: number } | { t: 'shake'; n: number } | { t: 'sawhit'; p: V3 } | { t: 'guard'; on: boolean } | { t: 'block'; p: V3; d: number } | { t: 'parry'; p: V3; n: number } | { t: 'guardbreak' } | { t: 'throw'; n: number } | { t: 'bossfall' } | { t: 'final'; step: 'start' | 'fire' | 'safe' | 'fail'; way: string }
+  | { t: 'pop'; p: V3; big: boolean } | { t: 'sunout'; p: V3; left: number } | { t: 'shake'; n: number } | { t: 'sawhit'; p: V3 } | { t: 'guard'; on: boolean } | { t: 'block'; p: V3; d: number } | { t: 'parry'; p: V3; n: number } | { t: 'guardbreak' } | { t: 'throw'; n: number } | { t: 'bossfall'; /** hot: after a chain of moves; wall: he ran into a pillar; parry: his blow met the shield in time; nothing: his white bar is empty */ why?: 'hot' | 'wall' | 'parry' } | { t: 'final'; step: 'start' | 'fire' | 'safe' | 'fail'; way: string }
   | { t: 'checkpoint'; k: number } | { t: 'foe'; who: string; id: string; s: number; p: V3 };
 
 const G = { world: 1, player: 2, props: 4, debris: 8, boss: 16 };
@@ -113,6 +113,7 @@ export class World {
   near(o: V3, d: V3, range: number, wide: number): Aim | null {
     let best: Aim | null = null, score = 1e9; const see = (p: V3, r: number) => { const x = p.x - o.x, z = p.z - o.z, l = Math.hypot(x, z), c = (x * d.x + z * d.z) / (l || 1); if (l - r > range || Math.abs(p.y - o.y) > 2.2 + r || c < wide && l > r + .5) return; const s = l - r + (1 - c) * 2.5; if (s < score) { score = s; best = { p: { ...p }, d: l, r }; } };
     for (const b of this.barrels) if (b.alive) see(b.body.translation(), .42); for (const b of this.drones) if (b.alive) see(b.body.translation(), .5); for (const f of this.foes) if (!f.dead) see(f.heart(), .8);
+    if (this.boss) for (const s of this.boss.swarm.saws) if (s.live && !s.home) see({ x: s.x, y: s.y + 1, z: s.z }, .9);
     if (this.boss?.active && this.boss.state !== 'dead') for (const n in this.boss.bodies) see(this.boss.parts[n as PartName].p, 1.5); return best;
   }
   /** pushes every loose thing in a cone, or all around (cone below -1); range in metres. `giant`: it hurts a guardian too */
@@ -126,6 +127,7 @@ export class World {
     };
     for (const b of this.barrels) if (b.alive) each(b.col, b.body.translation());
     for (const b of this.drones) if (b.alive) each(b.col, b.body.translation()); for (const f of this.foes) if (!f.dead) each(f.body.collider(0), f.heart());
+    if (this.boss) hits += this.boss.swarm.boot(o, d, range, cone);
     // the blast hits a boss once, at the part closest to its centre line
     if (dmg && giant && this.boss?.active) { let best = 2.6, part = ''; for (const n in this.boss.bodies) { const p = this.boss.parts[n as PartName].p, q = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z }, a = q.x * d.x + q.y * d.y + q.z * d.z, off = Math.hypot(q.x - d.x * a, q.y - d.y * a, q.z - d.z * a); if (a > 0 && a < range + 2 && off < best) { best = off; part = n; } } if (part) { this.damage(this.boss.bodies[part].c, dmg, d, this.boss.parts[part as PartName].p); hits++; } }
     return hits;

@@ -14,3 +14,9 @@ export class Seen {
   walk(dt: number, x: number, z: number, high: number) { if ((this.wait -= dt) > 0) return; this.wait = .4; this.lift(x, z, 190 + Math.min(650, Math.max(0, high) * 1.6)); if (this.saved && (this.saved += .4) > 9) this.save(); }
   save() { if (!this.saved) return; this.saved = 0; let s = ''; for (let i = 0; i < G * G / 8; i++) { let b = 0; for (let k = 0; k < 8; k++) if (this.bits[i * 8 + k]) b |= 1 << k; s += String.fromCharCode(b); } try { localStorage.setItem(KEY, btoa(s)); } catch { /* full or blocked */ } }
 }
+/** The edge between seen and not seen as a smooth line: from squares of 94 metres to a soft hill, seen where it is higher than .5. `n` squares from `i0`, `j0` on, `K` points for each. Three times an average over neighbours is as round as a bell */
+export function soften(B: Uint8Array, i0: number, j0: number, n: number, K: number) {
+  const N = n * K, a = new Float32Array(N * N), b = new Float32Array(N * N), R = Math.round(K * .62), at = (i: number, j: number) => i >= 0 && j >= 0 && i < G && j < G && B[j * G + i] ? 1.18 : 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = at(i0 + (i / K | 0), j0 + (j / K | 0));
+  const run = (S: Float32Array, T: Float32Array, step: number, other: number) => { for (let j = 0; j < N; j++) { const o = j * other; let s = S[o] * (R + 1); for (let i = 1; i <= R; i++) s += S[o + i * step]; for (let i = 0; i < N; i++) { T[o + i * step] = s / (2 * R + 1); s += S[o + Math.min(N - 1, i + R + 1) * step] - S[o + Math.max(0, i - R) * step]; } } };
+  for (let t = 0; t < 3; t++) { run(a, b, 1, N); run(b, a, N, 1); } return a;
+}

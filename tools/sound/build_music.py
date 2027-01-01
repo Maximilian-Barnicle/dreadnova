@@ -162,16 +162,27 @@ def under(mel, bars, roots, third, last=None):
     if last: out[-1] = last
     return out
 ROOTS, MINOR = [38, 34, 36, 39, 43, 41], lambda r: 3 if r % 12 in (2, 7) else 4
-def master(T, loud, bars=None, loop=False):
+def arc(y, points):
+    """loud and soft on purpose: dB at bars. Two values at the same bar = a sudden step. `None` = one beat of almost nothing, so that the next bar hits twice as hard"""
+    t, v = [], []
+    for i, (b, *d) in enumerate(points):
+        if d[0] is None: t += [b - .26, b - .24, b - .012, b - .008]; v += [v[-1], -20, -20, d[1]]; continue
+        if len(d) > 1: t.append(b - .01); v.append(d[0])
+        t.append(b); v.append(d[-1])
+    return y * 10 ** (np.interp(np.arange(len(y)) / SR / BAR, t, v) / 20)[:, None]
+def loudest(y, sec=3): h = SR // 4; p = (y[:len(y) // h * h] ** 2).mean(1).reshape(-1, h).mean(1); n = min(len(p), int(sec * 4)); return np.sqrt(np.convolve(p, np.ones(n) / n, 'valid').max())
+def master(T, loud, bars=None, loop=False, dyn=None):
+    """`loud`: with `dyn` it is the loudness of the loudest three seconds, otherwise of the whole piece"""
     y = T.y
     if loop: n = int(round(bars * BAR * SR)); w = y[n:]; y = y[:n].copy(); y[:len(w)] += w
-    y = y - y.mean(0); y = flt(y, None, 30); y = eq(y, 62, -2.5, .8); y = y + flt(y, None, 5200, 1) * 1.1; r = np.sqrt((y ** 2).mean()); y *= loud / r; env = np.abs(y).max(1); a = np.exp(-1 / (.09 * SR)); k = max(1, int(.004 * SR)); from scipy.ndimage import maximum_filter1d
+    if dyn: y = arc(y, dyn)
+    y = y - y.mean(0); y = flt(y, None, 30); y = eq(y, 62, -2.5, .8); y = y + flt(y, None, 5200, 1) * 1.1; r = loudest(y) if dyn else np.sqrt((y ** 2).mean()); y *= loud / r; env = np.abs(y).max(1); a = np.exp(-1 / (.09 * SR)); k = max(1, int(.004 * SR)); from scipy.ndimage import maximum_filter1d
     pk = maximum_filter1d(env, 2 * k + 1); red = np.minimum(1, .84 / (pk + 1e-9)); red = np.minimum(red, lfilter([1 - a], [1, -a], red, zi=[red[0] * a])[0]); red = np.convolve(red, np.ones(k) / k, 'same'); return np.tanh(y * red[:, None] / .95) * .95
 def sec_sleep():
     n = 12; T = Track(n, 4); r = np.random.default_rng(1)
     for b in range(0, n, 4): pads(T, b * BAR, D1, 4 * BAR, .55); trem(T, (b + 2) * BAR, [62, 63], 2 * BAR, .16, 'v1')
     for b in range(n): T.add(b * BAR, dr('big'), .45); T.add((b * 16 + 3) * S16, dr('big'), .25); b % 2 and T.add((b * 16 + 8) * S16, dr('stamp'), .2, -.4); b % 4 == 2 and T.add((b * 16 + 10) * S16, dr('anv1'), .12, .6); b % 3 == 0 and T.add((b * 16 + 12) * S16, dr('steam'), .16, .7)
-    g = VS.wav(VS.root + '/VSCO 1 Percussion/varMetal/Gong/gong_scrape_1.wav'); T.add(5 * BAR, g, .25, .3); T.add(10 * BAR, g, .2, -.4); T.y = verb(T.y, 3, .35, 3500); return master(T, .075, n, True)
+    g = VS.wav(VS.root + '/VSCO 1 Percussion/varMetal/Gong/gong_scrape_1.wav'); T.add(5 * BAR, g, .25, .3); T.add(10 * BAR, g, .2, -.4); T.y = verb(T.y, 3, .35, 3500); return master(T, .11, n, True, [(0, -6), (2.9, 0), (5, -7), (8, -1), (9.9, 1), (12, -6)]) # it breathes
 def sec_wake():
     T = Track(0, 6.6); h = 2.7; roll = hit(D(MB + 'Bass Drum 2/bassdrum_cresc_med.wav')); T.add(h - len(roll) / SR, roll, .8); T.add(h - 2.05, dr('rise'), .55); trem(T, 0, [62, 63, 68], h, .3); pads(T, 0, D1, h, .6)
     for k, t in enumerate((0, .6, 1.2, 1.65, 2.05, 2.3, 2.5)): T.add(t, dr('stamp'), .35 + k * .07); T.add(t, dr('anv0'), .1 + k * .04, .4)
@@ -188,7 +199,7 @@ def sec_a():
     lead(O, slow(part(MOTIF, 0, 32)), 32 * BAR, .75); lead(O, slow(part(MOTIF, 32, 64)), 36 * BAR, .85, trb=True); ost(O, range(36, 40), prog, OST, .32); O.add(32 * BAR, dr('gong'), .4)
     for b in range(40, 44): stab(O, b * BAR, [prog[b], prog[b] + 7, prog[b] + 12], BAR * .9, .8)
     for b in range(44, 48): ost(O, [b], prog, OST, .55 + (b - 44) * .1, b > 45)
-    O.add(48 * BAR - 2.05, dr('rise'), .5); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .148, n, True)
+    O.add(48 * BAR - 2.05, dr('rise'), .5); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .172, n, True, [(0, 0), (1.9, -1), (2.1, -4), (8, -2, -3.5), (16, -1, 0), (24, 0, -5), (32, -3, -8), (40, -3, -8), (47.7, -.5), (48, None, 2), (56, 2)])
 def sec_b():
     # 16 riff with blows of the brass, 8 theme, 8 question and answer (new), 8 break, 8 the motif climbs over itself (new), 8 theme
     ask = part(THEME, 0, 32) + part(over(THEME, 65), 0, 32, 32) + part(turn(THEME, 2), 0, 32, 64) + part(over(turn(THEME, 2), 69), 0, 32, 96); Q = under(ask, 8, ROOTS, MINOR, C); climb = [(k, turn(part(MOTIF, 0, 32), k)) for k in (0, 1, 2, 4)]; K = under(sum([part(c, 0, 32, 32 * i) for i, (_, c) in enumerate(climb)], []), 8, ROOTS, MINOR, C)
@@ -200,7 +211,7 @@ def sec_b():
     ost(O, range(24, 32), prog, [0, 0, 12, 0, 13, 0, 12, 7], .42, True)
     for b in range(32, 40): trem(O, b * BAR, [prog[b] + 24, prog[b] + 27 + (prog[b] in (41, 39))], BAR, .5); b % 2 == 0 and stab(O, b * BAR, [prog[b] - 0, prog[b] + 7, prog[b] + 12], 2 * BAR * .9, .75)
     for i, (k, c) in enumerate(climb): lead(O, c, (40 + 2 * i) * BAR, .8 + .07 * i, trb=i > 0, tpt=i > 1); lead(O, [(s + 8, n - 12, l) for s, n, l in c if s < 24], (40 + 2 * i) * BAR, .5, horn=False, trb=True); trem(O, (40 + 2 * i) * BAR, [prog[40 + 2 * i] + 24 + 12 * (i > 1), prog[40 + 2 * i] + 31 + 12 * (i > 1)], 2 * BAR, .2 + .1 * i)
-    ost(O, range(40, 48), prog, OST, .5, True); ost(O, range(48, 56), prog, OST, .45, True); O.add(48 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .151, n, True)
+    ost(O, range(40, 48), prog, OST, .5, True); ost(O, range(48, 56), prog, OST, .45, True); O.add(48 * BAR - 2.05, dr('rise'), .6); T.add(0, verb(O.y, 1.6, .3, 5000), 1.05); return master(T, .174, n, True, [(0, 0), (1.9, -1), (2.1, -4), (16, -1.5, 0), (24, 0, -5.5), (26, -5, 0), (28, 0, -4.5), (30, -4, .5), (32, .5, -8), (36, -4, -5), (40, -2, -8), (47.7, 0), (48, None, 1.7), (56, 1.7)]) # the horns ask softly, the trumpets answer with everything
 def sec_c():
     # 8 theme, 8 motif, 8 theme, 8 stop and wind up, 8 the theme a third higher (new), 8 blows with holes of silence, then the climb back to the start (new), 8 theme
     up3 = turn(THEME, 2); U = under(up3, 8, ROOTS, MINOR, C); n = 56; stop = [D1, D1, Eb, Eb, Bb, Bb, C, C]; prog = CH + V2 + CH + BR + U + stop + CH; rf = ['g'] * 8 + ['b'] * 8 + ['c'] * 8 + ['-'] * 4 + ['h'] * 4 + ['c'] * 8 + ['h'] * 4 + ['g'] * 4 + ['g'] * 8; st = 'dddddddd' + 'gggggggg' + 'dddddddd' + '    iiii' + 'gggggggg' + '    rrRR' + 'dddddddd'; T = Track(n); guitars(T, n, prog, rf, .85); bass(T, n, prog, rf); drums(T, n, st, 1, (7, 15, 23, 31, 39, 47, 55), (0, 8, 16, 24, 32, 40, 48), .2)
@@ -213,7 +224,7 @@ def sec_c():
         if b % 2: [O.add((b * 16 + 8 + i) * S16, dr('tom' + str(i // 2)), .75, i * .15 - .3) for i in range(4)]
         trem(O, b * BAR, [prog[b] + 36, prog[b] + 36 + MINOR(prog[b])], BAR, .35)
     for i, k in enumerate((0, 2)): lead(O, turn(part(MOTIF, 0, 32), k), (44 + 2 * i) * BAR, 1, trb=True, tpt=i > 0)
-    O.add(24 * BAR, dr('gong'), .7); O.add(40 * BAR, dr('gong'), .5); O.add(32 * BAR - 2.05, dr('rise'), .7); O.add(48 * BAR - 2.05, dr('rise'), .7); ost(O, range(28, 32), prog, OST, .7, True); T.add(0, verb(O.y, 1.8, .33, 5000), 1.1); return master(T, .160, n, True)
+    O.add(24 * BAR, dr('gong'), .7); O.add(40 * BAR, dr('gong'), .5); O.add(32 * BAR - 2.05, dr('rise'), .7); O.add(48 * BAR - 2.05, dr('rise'), .7); ost(O, range(28, 32), prog, OST, .7, True); T.add(0, verb(O.y, 1.8, .33, 5000), 1.1); return master(T, .182, n, True, [(0, .5), (8, .5, -5), (16, -2, 0), (24, 0, -7), (28, -5, -7), (31.7, 0), (32, None, .7), (40, .5, -.5), (44, -.5, -8), (47.7, -.5), (48, None, 2), (56, 2)])
 def sec_end():
     T = Track(3, 7.5); prog = [Bb, C, D1]; rf = ['-', '-', '-']
     for k, (t, c) in enumerate([(0, [34, 41, 46]), (BAR / 2, [36, 43, 48]), (BAR, [38, 45, 50, 57])]):

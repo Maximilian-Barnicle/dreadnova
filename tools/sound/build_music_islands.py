@@ -34,7 +34,7 @@ def deep():
     return P, (8, .85, 3000)
 PIECES = {'lakes': lakes, 'night': night, 'peaks': peaks, 'coast': coast, 'deep': deep, 'danger': danger}
 # ---------- mixing and files: slices of ten seconds that overlap a little, so that a phone never has to unpack a whole piece
-SLICE, OVER, RATE = 10, .2, {'ground': '7', 'song': '6', 'air': '8', 'power': '6'}; LOUD = .050; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -2.5, 'coast': -3, 'danger': -1}
+SLICE, OVER, RATE = 10, .2, {'ground': '7', 'song': '6', 'air': '8', 'power': '6'}; """how the driving layer stands to the rest (dB)""" ; POWER = {'peaks': -2.5, 'coast': -3, 'danger': -1}
 def mp3(x): return subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-ar', '32000', '-c:a', 'libmp3lame', '-q:a', x[1], '-f', 'mp3', '-'], input=x[0].astype(np.float32).tobytes(), capture_output=True, check=True).stdout
 def heard(x):
     """how loud something is where the ear listens for tunes, in pieces of a third of a second"""
@@ -48,12 +48,16 @@ def tame(x, top):
     """how much everything has to step back for a moment so that no drum is louder than `top`"""
     e = np.abs(x).max(1); w = int(.004 * SR); e = maximum_filter1d(e, 2 * w + 1); g = np.minimum(1, top / (e + 1e-9)); g = minimum_filter1d(g, int(.05 * SR)); return np.convolve(np.pad(g, w * 6, 'edge'), np.hanning(w * 12 + 1) / np.hanning(w * 12 + 1).sum(), 'valid')[:len(x), None]
 def longest(x, sec=3): h = int(.25 * SR); p = (x[:len(x) // h * h] ** 2).mean(1).reshape(-1, h).mean(1); n = int(sec / .25); return np.sqrt(np.convolve(p, np.ones(n) / n, 'valid').max())
-"""the stirring pieces are not measured by their middle but by their loudest three seconds""" ; FULL = {'peaks': .108, 'coast': .108, 'danger': .108}
+"""how loud the loudest three seconds are, and how much further the soft places lie below them than they were played (1 = as played)""" ; FULL = {'lakes': .092, 'night': .092, 'deep': .092, 'peaks': .145, 'coast': .145, 'danger': .145}; WIDE = {'lakes': 1.9, 'night': 1.95, 'deep': 1.95, 'peaks': 1.5, 'coast': 1.75, 'danger': 1.2}; STIR = ('peaks', 'coast', 'danger')
+def breathe(x, by, low=-10, high=2):
+    """soft places softer, loud places louder: slowly, over four seconds, so that one hears the music grow and never a hand at the volume"""
+    h = SR // 20; y = flt(x, None, 90); p = (y[:len(y) // h * h] ** 2).mean(1).reshape(-1, h).mean(1); w = np.hanning(80); w /= w.sum(); L = 10 * np.log10(np.convolve(np.pad(p, 40, 'edge'), w, 'same')[40:40 + len(p)] + 1e-9); top = np.percentile(L, 88); g = (by - 1) * (L - top)
+    g = np.where(g < 0, low * np.tanh(g / low), np.minimum(g, high)); g = np.convolve(np.pad(g, 40, 'edge'), w, 'same')[40:40 + len(p)]; return 10 ** (np.interp(np.arange(len(x)), np.arange(len(p)) * h + h / 2, g) / 20)[:, None]
 def make(k):
-    P, room = PIECES[k](); os.makedirs('/tmp/islands', exist_ok=True); os.makedirs(OUT, exist_ok=True); out = {}; big = k in FULL
+    P, room = PIECES[k](); os.makedirs('/tmp/islands', exist_ok=True); os.makedirs(OUT, exist_ok=True); out = {}; big = k in STIR
     for l in P.L: w = {'air': 1.25, 'power': .7}.get(l, 1); P.soft(l, room[0] * (.6 if l == 'power' else 1), room[1] * w, room[2] * (1.4 if l == 'air' else 1)); P.L[l] = flt(P.L[l], None, 34)
-    balance(P.L, 2 if k == 'deep' else 3 if big else 3.5, -5 if k == 'deep' else -7, POWER.get(k)); full = sum(P.L.values()); n = int(P.len * SR); g = FULL[k] / longest(full[:n]) if big else LOUD / np.sqrt((full[:n] ** 2).mean())
-    if big: t = tame(full * g, .62); full = full * t; P.L = {l: y * t for l, y in P.L.items()}
+    balance(P.L, 2 if k == 'deep' else 3 if big else 3.5, -5 if k == 'deep' else -7, POWER.get(k)); b = breathe(sum(P.L.values()), WIDE[k]); P.L = {l: y * b for l, y in P.L.items()}; full = sum(P.L.values()); n = int(P.len * SR); g = FULL[k] / longest(full[:n])
+    if big: t = tame(full * g, .85); full = full * t; P.L = {l: y * t for l, y in P.L.items()}
     full *= g; peak = np.abs(full).max()
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'pcm_s24le', f'/tmp/islands/{k}.wav'], input=full.astype(np.float32).tobytes(), check=True); size = 0
     for l, y in P.L.items():

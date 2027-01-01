@@ -2,7 +2,7 @@ import type { Sound } from './audio'; import { pack, type Pack } from './files';
 /** The battle music of the guardians, played by tools/sound/build_music*.py on recorded instruments. Every phase has its own
  *  long piece; changes happen on the next bar line, so the beat never breaks. */
 export type Mood = 'off' | 'sleep' | 'wake' | 'p0' | 'p1' | 'p2' | 'end'; type Part = 'sleep' | 'wake' | 'a' | 'b' | 'c' | 'end';
-const PART: Record<Mood, Part | ''> = { off: '', sleep: 'sleep', wake: 'wake', p0: 'a', p1: 'b', p2: 'c', end: 'end' }, GAIN: Record<Part, number> = { sleep: .8, wake: 1, a: .74, b: .74, c: .74, end: 1 };
+const PART: Record<Mood, Part | ''> = { off: '', sleep: 'sleep', wake: 'wake', p0: 'a', p1: 'b', p2: 'c', end: 'end' }, GAIN: Record<Part, number> = { sleep: .9, wake: 1.15, a: 1.2, b: 1.2, c: 1.2, end: 1.25 };
 /** what may come after a part. It is decoded meanwhile, and everything else is forgotten: one minute of music takes 17 MB */ const NEXT: Record<Part, Part[]> = { sleep: ['wake', 'a'], wake: ['a'], a: ['b', 'end'], b: ['c', 'end'], c: ['end'], end: [] }, ALL = Object.keys(NEXT) as Part[];
 type Piece = { b: AudioBuffer; l: number; bar: number }; type Pieces = Partial<Record<Part, Piece>>;
 /** seconds from waking up to the first beat of the fight */ const WAKE = 4.5;

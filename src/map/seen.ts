@@ -1,4 +1,4 @@
-import { OX, OZ } from '../sim/terrain';
+import { OX, OZ, SEA, mapData } from '../sim/terrain';
 /** Which places somebody has been to. The world is cut into 128 x 128 squares of about 94 metres; one bit for each is saved on the device (two kilobytes). */
 export const G = 128, /** the map data is 12 km wide */ WIDE = 12000, SQ = WIDE / G; const KEY = 'dn-map';
 export class Seen {
@@ -9,6 +9,7 @@ export class Seen {
     const u = (x + OX) / SQ, v = (z + OZ) / SQ, n = r / SQ; for (let j = Math.max(0, Math.floor(v - n)); j <= Math.min(G - 1, v + n); j++) for (let i = Math.max(0, Math.floor(u - n)); i <= Math.min(G - 1, u + n); i++) if (Math.hypot(i + .5 - u, j + .5 - v) <= n + .35 && !this.bits[j * G + i]) { this.bits[j * G + i] = 255; this.count++; this.changed = true; this.version++; this.saved = 1; }
   }
   has(x: number, z: number) { const i = Math.floor((x + OX) / SQ), j = Math.floor((z + OZ) / SQ); return i >= 0 && j >= 0 && i < G && j < G && this.bits[j * G + i] > 0; }
+  private dry: Uint8Array | null = null; /** how much of the land he has seen, 0..1. The open sea does not count */ land() { const { n, h } = mapData(); if (!n) return 0; const D = this.dry ??= Uint8Array.from({ length: G * G }, (_, k) => +(h[Math.floor(((k / G | 0) + .5) / G * n) * n + Math.floor((k % G + .5) / G * n)] > SEA)); let a = 0, b = 0; for (let k = 0; k < G * G; k++) if (D[k]) { b++; if (this.bits[k]) a++; } return a / (b || 1); }
   /** is anything known around here? */ near(x: number, z: number, r: number) { for (let b = -r; b <= r; b += SQ) for (let a = -r; a <= r; a += SQ) if (this.has(x + a, z + b)) return true; return false; }
   /** called while he plays: from high up he sees farther */
   walk(dt: number, x: number, z: number, high: number) { if ((this.wait -= dt) > 0) return; this.wait = .4; this.lift(x, z, 190 + Math.min(650, Math.max(0, high) * 1.6)); if (this.saved && (this.saved += .4) > 9) this.save(); }

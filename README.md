@@ -49,7 +49,7 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/score.ts` | The music between the fights: which piece belongs to which place, and when nature has the word. `tools/sound/build_music_islands.py` plays the pieces |
 | `src/lines.json`, `src/voice.ts` | What the characters say in English and German, and when |
 | `tools/voice` | Scripts that speak the lines and make Nuvok's sounds |
-| `src/map` | The small round map in the corner (`mini.ts`; click or tap it, `M`, View button) and the large one behind it (`map.ts`): teleport to checkpoints, own marks (`pins.ts`), a way to follow (`way.ts`), and the compass. Names of regions and checkpoints go into `names.ts`: a new checkpoint needs a line there. Test: `node tests/minimap.mjs` |
+| `src/map` | The small round map in the corner (`mini.ts`; click or tap it, `M`, View button) and the large one behind it (`map.ts`; the land in `plate.ts`, all signs in `signs.ts`, both only drawn when something has changed): teleport to checkpoints, own marks (`pins.ts`), a way to follow (`way.ts`), and the compass. Names of regions and checkpoints go into `names.ts`: a new checkpoint needs a line there. Tests: `node tests/minimap.mjs`, `node tests/worldmap.mjs` |
 | `src/sim/camps.ts`, `src/render/camp.ts` | Base camps out of one kit: `placeCamp` before the world is made, `buildCamp` for the looks. `?camp=1..3` shows one 50 m from the start. `tools/blender/build_camp.py` sculpts the parts, `tools/sound/build_camp.py` makes the sounds |
 | `src/sim/wildlife.ts`, `src/render/wildlife.ts` | The peaceful animals: how they live and get scared, and how they look. `tools/blender/build_wildlife.py` sculpts them |
 | `tools/blender` | Scripts that build the 3D models |

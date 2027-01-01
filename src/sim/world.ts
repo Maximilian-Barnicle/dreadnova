@@ -129,7 +129,9 @@ export class World {
     for (const b of this.drones) if (b.alive) each(b.col, b.body.translation()); for (const f of this.foes) if (!f.dead) each(f.body.collider(0), f.heart());
     if (this.boss) hits += this.boss.swarm.boot(o, d, range, cone);
     // the blast hits a boss once, at the part closest to its centre line
-    if (dmg && giant && this.boss?.active) { let best = 2.6, part = ''; for (const n in this.boss.bodies) { const p = this.boss.parts[n as PartName].p, q = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z }, a = q.x * d.x + q.y * d.y + q.z * d.z, off = Math.hypot(q.x - d.x * a, q.y - d.y * a, q.z - d.z * a); if (a > 0 && a < range + 2 && off < best) { best = off; part = n; } } if (part) { this.damage(this.boss.bodies[part].c, dmg, d, this.boss.parts[part as PartName].p); hits++; } }
+    // in his opening every kick from close by goes into the open core and counts more than double: it pays to run up to him
+    if (dmg && giant && range < 3 && this.boss?.free && this.boss.pose.open > .5 && Math.hypot(this.boss.p.x - o.x, this.boss.p.z - o.z) < 5.2) { this.damage(this.boss.bodies.core.c, dmg * 2.5, d, this.boss.parts.core.p); hits++; }
+    else if (dmg && giant && this.boss?.active) { let best = 2.6, part = ''; for (const n in this.boss.bodies) { const p = this.boss.parts[n as PartName].p, q = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z }, a = q.x * d.x + q.y * d.y + q.z * d.z, off = Math.hypot(q.x - d.x * a, q.y - d.y * a, q.z - d.z * a); if (a > 0 && a < range + 2 && off < best) { best = off; part = n; } } if (part) { this.damage(this.boss.bodies[part].c, dmg, d, this.boss.parts[part as PartName].p); hits++; } }
     return hits;
   }
   /** shakes loose things around a point */

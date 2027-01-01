@@ -5,7 +5,7 @@ import type { Sound } from './audio'; import { pack, type Pack } from './files';
 export const PIECES = ['lakes', 'night', 'peaks', 'coast', 'deep', 'danger'] as const; export type PieceName = typeof PIECES[number]; const LAYERS = ['ground', 'song', 'air', 'power'] as const; type Layer = typeof LAYERS[number];
 type Head = { at: [number, number][]; l: number; slice: number; over: number };
 /** how loud each layer is during one pass: the first time everything, later one of them stays away */ const TURNS: Record<Layer, number>[] = [{ ground: 1, song: 1, air: 1, power: 1 }, { ground: 1, song: .12, air: 1.4, power: .9 }, { ground: .5, song: 1, air: 1.2, power: .6 }, { ground: 1, song: 1, air: .3, power: 1 }];
-/** loudness of all pieces, so that they are as loud as the calm parts of the fight music */ const LOUD = .85;
+/** loudness of all pieces, so that their loudest moments stay below a fight */ const LOUD = 1.05;
 export interface Whereabouts { x: number; y: number; z: number; under: boolean; /** 0 = day, 1 = night */ night: number; /** a guardian who is not beaten yet, how far away */ foe: number; /** how fast he is, 0 = stands, 1 = flies */ drive?: number }
 
 /** the height of the plain map. The exact ground with all its small bumps costs twenty times more, and music does not need it */ const high = (x: number, z: number) => { const { n, h } = mapData(), i = Math.floor((x + OX) / 12000 * n), j = Math.floor((z + OZ) / 12000 * n); return i < 0 || j < 0 || i >= n || j >= n ? SEA - 50 : h[j * n + i]; };
@@ -30,7 +30,7 @@ export class Score {
     this.silence -= dt; if (!this.now && this.silence <= 0) this.job(this.begin(this.place)); this.feed();
     /* up quickly, down slowly: somebody who stops to look around keeps the drums for a moment */ const to = Math.min(1, w.drive ?? .5); this.push += (to - this.push) * Math.min(1, dt / (to > this.push ? 1.5 : 5)); const n = this.now, g = n?.lay.power; if (n && g && Math.abs(this.force(n) - this.put) > .02) g.gain.setTargetAtTime(this.put = this.force(n), this.snd.now, .4);
   }
-  /** loudness of the driving layer */ private force(n: Playing) { return TURNS[n.turn].power * (.5 + .6 * this.push); }
+  /** loudness of the driving layer */ private force(n: Playing) { return TURNS[n.turn].power * (.22 + .98 * this.push); }
   private move(p: PieceName) { const was = this.place; this.place = p; if (this.now) { this.stop(p === 'deep' || was === 'deep' ? 2 : 6); this.silence = p === 'deep' ? 1.2 : 4; } /* a new kind of place has something to say, if it did not speak a moment ago */ else if (this.snd.now - (this.last.get(p) ?? -1e9) > 200) this.silence = Math.min(this.silence, 6); }
 
   private async begin(k: PieceName, pass = 0, t = 0, had?: Pack) {

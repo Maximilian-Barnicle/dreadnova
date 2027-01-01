@@ -7,7 +7,7 @@ export class Free {
   /** what stands on the screen now; buttons come and go, so it looks twice a second */
   private look() {
     const e = this.probe.getBoundingClientRect(), box = (s: string): Box | null => { let b: Box | null = null; for (const x of document.querySelectorAll<HTMLElement>(s)) { const r = x.getBoundingClientRect(); if (!r.width || x.hidden || getComputedStyle(x).visibility === 'hidden' || +getComputedStyle(x).opacity < .1) continue; b = b ? [Math.min(b[0], r.left), Math.min(b[1], r.top), Math.max(b[2], r.right), Math.max(b[3], r.bottom)] : [r.left, r.top, r.right, r.bottom]; } return b; };
-    this.edge = [e.left + W + 4, e.top + UP + 4, e.right - W - 4, e.bottom - DOWN - 4]; this.taken = [box('#mini'), box('#menu'), box('body.touch :is(#tView,#tFire,#tJump,#tKick,#tCrouch,#tGuard)'), box('#hint:not(:empty)')].filter(b => !!b) as Box[];
+    this.edge = [e.left + W + 4, e.top + UP + 4, e.right - W - 4, e.bottom - DOWN - 4]; this.taken = [box('#mini'), box('#menu'), box('body.touch :is(#tView,#tFire,#tJump,#tKick,#tCrouch,#tGuard)'), box('#hint:not(:empty)'), box('#guide.on'), box('#hp.on'), box('#boss.on')].filter(b => !!b) as Box[];
   }
   /** the place for a sign that belongs at x, y; `who` = which sign, `dt` = seconds since the last picture */
   place(x: number, y: number, who: string, dt: number): [number, number] {

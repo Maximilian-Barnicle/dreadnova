@@ -49,6 +49,10 @@ export class Swarm {
   }
   /** a perfect block throws back what is close: it now belongs to the player */
   turn(all: number) { const me = this.me.p; let n = 0; for (const m of this.ms) if (m.live && m.mind !== 'home' && Math.hypot(m.p.x - me.x, m.p.y - me.y - 1, m.p.z - me.z) < all) { m.mind = 'home'; m.t = 0; m.life = 5; m.sp = 34; n++; } for (const s of this.saws) if (s.live && Math.hypot(s.x - me.x, s.z - me.z) < all) { s.home = true; s.left = 9; s.sp = 26; n++; } for (const s of this.scraps) if (s.live && s.state === 'fly' && Math.hypot(s.p.x - me.x, s.p.z - me.z) < all) { s.state = 'home'; s.t = 0; n++; } for (const o of this.orbs) if (o.live && Math.hypot(o.p.x - me.x, o.p.z - me.z) < all) o.live = false; return n; }
+  /** a kick or a blast sends saws, wrecks and missiles in front of it back to him. Returns how many */
+  boot(o: V3, d: V3, range: number, cone: number) { let n = 0; const r = range + .7, hit = (x: number, y: number, z: number) => { const a = x - o.x, b = y - o.y, c = z - o.z, l = Math.hypot(a, b, c) || 1; return l < r && ((a * d.x + b * d.y + c * d.z) / l > cone * .6 || l < 1.3); };
+    for (const s of this.saws) if (s.live && !s.home && hit(s.x, s.y + 1, s.z)) { s.home = true; s.left = 9; s.sp = 30; n++; } for (const s of this.scraps) if (s.live && s.state === 'fly' && hit(s.p.x, s.p.y, s.p.z)) { s.state = 'home'; s.t = 0; n++; } for (const m of this.ms) if (m.live && m.mind !== 'home' && hit(m.p.x, m.p.y, m.p.z)) { m.mind = 'home'; m.t = 0; m.life = 5; m.sp = 34; n++; }
+    if (n) this.w.emit({ t: 'parry', p: { x: o.x + d.x, y: o.y + .6, z: o.z + d.z }, n: 9 }); return n; }
   /** the shield opens: what was stuck in it flies back at him */
   release(n: number, p: V3, yaw: number) { for (let i = 0; i < n; i++) { const a = yaw + (R() - .5) * 1.6; this.missile(v3(p.x - Math.sin(a) * .9, p.y + .7 + R() * .9, p.z - Math.cos(a) * .9), v3(-Math.sin(a), .5 + R() * .7, -Math.cos(a)), 'home', 34); } }
   private strike(d: number, from: V3, why: string) { return this.b.strike(d, from, why); }

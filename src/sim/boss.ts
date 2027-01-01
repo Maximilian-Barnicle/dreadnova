@@ -47,7 +47,7 @@ export class Colossus {
   /** sin and cos of the facing direction; front is -Z like the player */
   get fwd() { return v3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   reset(rank = this.rank) {
-    this.rank = clamp(rank, 1, 5); this.state = 'sleep'; this.t = 0; this.phase = 0; this.max = this.hp = 9600 * (1 + .30 * (this.rank - 1)); this.kneeMax = 1000 * (1 + .25 * (this.rank - 1)); this.knee = { R: this.kneeMax, L: this.kneeMax }; this.p = v3(ARENA.x, 0, ARENA.z - 10); this.yaw = this.meet(); this.beams = []; this.rings = []; this.marks = []; this.dome = null; this.atk = null; this.cools = {}; this.last = ''; this.away = 0; this.poise = 1; this.next = null; this.free = null; this.chain = []; this.bag = []; this.rose = false; this.endFinal(); this.swarm?.clear();
+    this.rank = clamp(rank, 1, 5); this.state = 'sleep'; this.t = 0; this.phase = 0; this.max = this.hp = 9600 * (1 + .30 * (this.rank - 1)); this.kneeMax = 1000 * (1 + .25 * (this.rank - 1)); this.knee = { R: this.kneeMax, L: this.kneeMax }; this.p = v3(ARENA.x, 0, ARENA.z - 10); this.yaw = this.meet(); this.beams = []; this.rings = []; this.marks = []; this.dome = null; this.atk = null; this.cools = {}; this.last = ''; this.away = 0; this.poise = 1; this.next = null; this.free = null; this.chain = []; this.bag = []; this.lead = ''; this.rose = false; this.endFinal(); this.swarm?.clear();
     this.pose.open = this.want.open = 0; this.skid = false; this.walk = v3(); this.speed = v3(); this.asleep(); this.solve(); for (const n in this.bodies) { const x = this.bodies[n]; x.c.setEnabled(true); x.b.setTranslation(this.parts[n as PartName].p, true); x.b.setRotation(this.parts[n as PartName].q, true); }
   }
   /** on one knee, one fist on the ground */ private asleep() { this.body.reset(SLEEP, { R: { x: 1.9, z: 2.9, kneel: true }, L: { x: -1.75, z: -1.2 } }, { R: this.fist(3.3, -3.0) }); }
@@ -118,9 +118,9 @@ export class Colossus {
   begin(a: Attack) { this.clear(); this.atk = a; this.at = 0; this.mem = {}; this.last = a.id; this.cools[a.id] = a.cool; this.w.emit({ t: 'bossatk', id: a.id }); }
   list() { return this.kit.attacks().filter(a => a.rank <= this.rank && a.phase <= this.phase); }
 
-  /** the next chain. Like a pack of cards: none comes twice before all have been there, and it never begins with the move he ended on */
+  /** the next chain. Like a pack of cards: none comes twice before all have been there, and it never begins with the move he ended on. A fight begins with a short one, so that the first opening comes soon */
   protected draw() { const A = this.list().map(a => a.id), fit = (c: string[]) => c.every(n => A.includes(n)); if (!this.bag.length) { this.bag = CHAINS.filter(c => c.p <= this.phase && c.p >= this.phase - 1 && fit(c.a) && (!c.solo || this.phase === c.p)).map(c => [...c.a]); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } }
-    const i = this.bag.findIndex(c => c[0] !== this.last && !(LONG.has(c[0]) && c[0] === this.lead)), c = this.bag.splice(Math.max(0, i), 1)[0]; this.lead = c[0]; return c; } private lead = '';
+    const i = this.bag.findIndex(c => c[0] !== this.last && !(LONG.has(c[0]) && (!this.lead || c[0] === this.lead))), c = this.bag.splice(Math.max(0, i), 1)[0]; this.lead = c[0]; return c; } private lead = '';
 
   // ---- movement
   /** a foot came down */

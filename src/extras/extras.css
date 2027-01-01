@@ -1,6 +1,6 @@
 /* What the settings change about the display. Nothing in here counts while everything stands on its usual value. */
 #boss,#hp,#guard,#air,#guide,#fps,#goal i{zoom:var(--hud,1)}#guide p{zoom:var(--text,1)}#hint,#trick,#goal b{zoom:calc(var(--hud,1)*var(--text,1))}
-#say{zoom:calc(var(--sub,1)*var(--text,1));background:rgb(20 37 43/var(--box,.75));max-width:min(560px,calc(30vw*max(1,var(--sub,1))))}#nuvok p,#nuvok small{zoom:var(--sub,1)}
+#say{zoom:calc(var(--sub,1)*var(--text,1));background:rgb(20 37 43/var(--box,.75));max-width:min(560px,calc(30vw*max(1,var(--sub,1))))}@media(max-height:430px){.touch:not(.film) #say{left:calc(50% - 32px)}.touch.mirror:not(.film) #say{left:calc(50% + 32px)}}@media(orientation:portrait){#say{max-width:calc(86vw/(var(--sub,1)*var(--text,1)))}}#nuvok p,#nuvok small{zoom:var(--sub,1)}
 #boss,#hp,#guard,#air,#hint,#trick,#guide,#goal,#cross,#heat,#name,#heard{filter:opacity(var(--see,1))}
 .nameless #say b,.no-pGoal #goal,.no-pLife :is(#hp,#guard,#air),.no-pBoss #boss,.no-pCross :is(#cross,#heat),.no-pTips :is(#hint,#trick){display:none!important}
 /* the numbers */

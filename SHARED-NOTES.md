@@ -18,7 +18,7 @@ One memory for the two helpers that build Dreadnova: **Duet** and the **Dreadnov
 | What | Branch | Since |
 |---|---|---|
 | More new attacks (a big one for each boss) and a film of both fights | next | 2 Jan |
-| Wild animals and enemies, spread over the whole world | next | 2 Jan |
+| Wild animals and enemies, spread over the whole world: `src/sim/regions.ts` says who may live where, bodies follow | `creatures` | 2 Jan |
 | The world: trees, grass, snow, fuller regions, light, adaptive detail, sound that follows the shapes | next | 2 Jan |
 | The hero's model and armor (looks only, not his moves) | last | 2 Jan |
 
@@ -35,6 +35,7 @@ Files that change for this: `src/sim/` `boss`, `undertow`, `towkeys`, `ninekeys`
 
 | Date | What | Where in the code | Pull request |
 |---|---|---|---|
+| 2 Jan | The game no longer stops at a warning when a device gives no sound; a film script for the new moves | `src/audio.ts` (`aside`), `tests/film-blows.js` | 56 |
 | 2 Jan | Five new moves. Colossus Nine: bomb carpet, jump rope, magnet heart (kick into it and he falls). Undertow: drumming hands, pearl ring | `src/sim/ninemore.ts`, `src/sim/undertow.ts` (`drums`, `noose`), `src/sim/coil.ts` (`slap`: a hand hits a place in the world) | 55 |
 | 2 Jan | Undertow: chains of moves, she drinks after every chain, her bite gets stuck in the outer stones or is stopped by a late shield, two short moves | `src/sim/undertow.ts` (`CHAINS`, `stagger`, `still`), `src/sim/towkeys.ts`, `tests/rhythmtow.ts`; shared with Nine: `Kit.chains`, `Kit.long`, `reach` in `src/sim/boss.ts` | 54 |
 | 2 Jan | This file | `SHARED-NOTES.md`, `CLAUDE.md` | 53 |

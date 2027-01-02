@@ -31,6 +31,16 @@ const STRIKE: Row[] = [[1.74, { h: .6, z: 1.5, lean: .20, H: [0, 1.5, 5.9], jaw:
 /** the last bite sits in the stone: two pulls, then she is free */
 const STUCK: Row[] = [[2.74, { h: 1.3, z: 1.4, lean: .04, jaw: .12, flare: .6 }, 'out'], [2.97, { h: -.4, z: -1.6, lean: -.38, jaw: 0, flare: .1 }, 'in'], [3.14, { h: 1.5, z: 1.8, lean: .10, jaw: .15, flare: .8 }, 'out'], [3.38, { h: -.2, z: -1.2, lean: -.30, jaw: 0 }, 'in'], [3.62, { h: 1.3, z: 2.0, lean: .16, coil: 1.1, line: .3, H: [0, 2.8, 4.2], hx: .4, hz: .3, jaw: .7, flare: 1 }, 'out'], [3.95, { h: -.3, z: 0, lean: -.1, H: [0, -.6, .5], hx: 0, hz: 0, jaw: .3, flare: .4 }], [4.35, REST]];
 export const BITE_T = move([[0, {}], ...[0, 1, 2].flatMap(i => later(.2 + i * 2.6, [...DIVE, ...RISE, ...STRIKE, ...(i === 2 ? STUCK : [])]))]);
+/** a single bite, and she is stuck for a moment */
+export const SNAP_T = move([[0, {}], ...later(.2, [...DIVE, ...RISE, ...STRIKE, ...STUCK])]);
+/** two swings, one right after the other */
+export const SWEEP_T = move([[0, {}], [.3, { h: -.2, z: .3, lean: -.05, ...both(7.8, 4.2, -3, 'claw'), ...grip(0), jaw: 0 }], ...later(.95, MOW, true), ...later(1.85, MOW), [2.6, { ...REST, h: -.3 }], [3.2, REST]]);
+/** The lake has run dry in her: she bows, both hands flat on the water, and drinks. A second before it is over her head comes up again */
+const drinks: Record<number, ReturnType<typeof move>> = {};
+export const DRINK_T = (T: number) => drinks[T] ??= move([
+  [0, {}], [.30, { h: .8, z: .9, lean: .12, coil: .9, bend: .5, H: [.6, 1.2, 2.2], hx: .45, gaze: .1, jaw: .55, flare: .5, ...both(8.4, 6.2, -2.4, 'push'), ...fingers(-.2), ...grip(0) }, 'out'], [.85, { h: -.3, z: -.7, lean: -.24, coil: -.1, bend: 1.5, line: .7, H: [0, -5, -6], hx: -.45, gaze: 0, jaw: .3, flare: 0, ...both(6.6, .8, -6.6, 'flat'), ...fingers(.1), ...grip(1) }, 'in'], [T - 1.25, { h: 0, lean: -.2, jaw: .35 }],
+  [T - .7, { h: 1.3, z: .5, lean: .08, coil: .8, bend: 0, line: 0, H: [0, 1.2, 1.8], hx: .2, gaze: .8, jaw: .1, flare: .7, ...both(7.4, 5, -4, 'claw'), ...grip(0) }, 'out'], [T, REST],
+]);
 /** bends over the water, plunges a hand in, and pulls your reflection out by its threads */
 export const SECOND_T = move([
   [0, {}], [.5, { h: -.4, lean: -.30, coil: .9, H: [0, -5.0, -2.0], hx: -.5, gaze: .2, jaw: .05, flare: 0, R: [4.2, 6.8, -8], r: 'string', cR: .35, gR: 0 }], [.80, { h: -1.0, lean: -.40, R: [3.6, -1.0, -9.4], cR: .1 }, 'in'], [1.1, { R: [3.6, -.7, -9.2], cR: .85 }], [1.95, { h: .8, lean: -.04, H: [1.2, .4, -1.2], hx: 0, gaze: .9, jaw: .25, flare: .6, R: [5.8, 9.6, -8.4], cR: .4 }], [2.45, { L: [-6.2, 8.8, -8.2], l: 'string', cL: .35, gL: 0, R: [6.2, 9.8, -8.2] }],

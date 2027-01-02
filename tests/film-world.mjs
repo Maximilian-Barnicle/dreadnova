@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core'; import fs from 'node:fs';
 const [, , dir, q = 'high', w = 960, h = 540, fps = 24, list = ''] = process.argv, LONG = +(process.env.LONG ?? 1); fs.mkdirSync(dir, { recursive: true });
 /** where, which way he looks (radians), how he moves (1 = runs), seconds, hour, and the camera: [angle to his front in degrees, distance, height] at the start and at the end */
 const S = {
-  meadow: [180, 60, .5, 1, 4.5, 9.5, [20, 3.2, .7], [75, 3.0, 1.3]], forest: [-1092, -1112, 1.6, .5, 4.5, 9.5, [160, 3.0, 1.5], [115, 2.6, 1.0]], violet: [660, 500, 2.4, .5, 4.5, 9.5, [200, 3.4, 1.7], [235, 3.0, 1.2]], beach: [-572, 430, 4.25, 1, 4.5, 20.6, [140, 3.8, 1.5], [75, 3.6, 1.2]],
+  meadow: [180, 60, .5, 1, 4.5, 9.5, [20, 3.2, .7], [75, 3.0, 1.3]], forest: [740, 460, .6, .5, 4.5, 9.5, [160, 3.0, 1.5], [115, 2.6, 1.0]], violet: [660, 500, 2.4, .5, 4.5, 9.5, [200, 3.4, 1.7], [235, 3.0, 1.2]], beach: [-572, 430, 4.25, 1, 4.5, 20.6, [140, 3.8, 1.5], [75, 3.6, 1.2]],
   snow: [1470, -2606, 3.6, 1, 4, 9.5, [30, 3.2, .8], [100, 3.4, 1.6]], ice: [-1010, -2930, 2.2, .5, 4, 9.5, [170, 3.2, 1.3], [215, 3.0, 1.0]], rust: [-3700, 2615, 2.6, 1, 4.5, 9.5, [190, 3.8, 1.8], [120, 3.2, 1.0]], ash: [1640, 1840, 3.5, .5, 4.5, 20.6, [200, 3.4, 1.6], [150, 3.0, 1.1]],
   hero: [180, 60, 0, 0, 6, 9.5, [-35, 1.9, 1.25], [215, 1.8, 1.35]], echo: [-142, -580, .15, 0, 7, 12, [195, 4.4, 1.9], [160, 5.0, 2.3]],
 }, want = list ? list.split(',') : ['meadow', 'forest', 'violet', 'rust', 'snow', 'ice', 'echo', 'beach', 'ash', 'hero'], log = []; let n = 0, from = 0, p = null, hour = -1;

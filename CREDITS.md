@@ -38,6 +38,7 @@ Libraries: three.js (MIT), Rapier (Apache-2.0).
 | Running the model | sherpa-onnx | Apache-2.0 |
 | Nuvok's sounds | calculated by `tools/voice/build_nuvok.py`, no recording and no AI voice | made for this game |
 | The voices of the animals and enemies | calculated by `tools/sound/build_creatures.py`, no recording | made for this game |
+| Ferns, bushes, flowers, mushrooms, logs, stones, ice, shells, bones, dead trees | modelled in Blender by `tools/blender/build_wild.py`, nothing taken over | made for this game |
 | Checking every line (not part of the game) | Whisper base by OpenAI | MIT |
 
 The lines stand in `src/lines.json`. `tools/voice/build_voices.py` speaks them again after a change.

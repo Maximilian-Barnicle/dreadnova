@@ -55,6 +55,10 @@ His final blow, The Eight Before Me, kills at once unless you stand in the light
 | `src/sim/regions.ts`, `src/sim/wilds.ts` | Who lives where, and who turns up when: every kind has regions, nobody has a fixed place, and nobody appears near the hero or in his sight |
 | `src/sim/beasts.ts`, `src/sim/hunters.ts` | The wild ones themselves. Goat, hare, crab, strider, tortoise and jelly mind their own business; hound, maw, sand diver, wasp, eel and boar fight (and the stalker in `foes.ts`) |
 | `src/render/creatures.ts`, `src/render/rigs.ts` | How they look and move: one material for all, bones worked out here. `tools/blender/build_creatures.py` sculpts them, `look_creatures.py` takes pictures in Blender, `tools/sound/build_creatures.py` makes their voices |
+| `src/sim/growth.ts`, `src/render/wild.ts` | Everything small that grows and lies around: 40 plants and things, what suits which ground (`RULES`), and how they are drawn: all shapes cut into bundles of 32 triangles, one single call, for every thing only as much detail as its size on the screen asks for. `tools/blender/build_wild.py` makes the shapes in four steps of detail |
+| `src/render/bounce.ts` | Light that bounces: a coarse map around him in which hills, trees and lava give their light to each other, a little in every picture |
+| `src/sim/echo.ts` | Sound that follows the shapes: rays find the echo of a place, answers of far walls, and the way around a rock for what stands behind it |
+| `src/render/pieces.ts` | Big shapes cut into squares of the map, so that only what is in the picture is drawn |
 | `tools/blender` | Scripts that build the 3D models |
 | `src/app.ts`, `src/stay.ts`, `public/sw.js` | Dreadnova like an app: home screen, new versions, playing without internet |
 | `desktop/` | The Windows program (Electron): one file, no internet. `.github/workflows/windows.yml` builds it, starts it on Windows and keeps it as a download |

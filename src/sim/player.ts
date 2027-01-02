@@ -17,7 +17,7 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const stride = (v: number, stance = 'stand') => stance === 'prone' ? .95 : stance === 'crouch' ? .8 + v * .44 : v < 2 ? .9 + v * .58 : v < 4 ? 2.06 + (v - 2) * .295 : Math.min(5.2, 2.65 + (v - 4) * .24);
 
 export class Player {
-  p: V3; v = v3(); yaw = START.yaw; state: State = 'ground'; stance: 'stand' | 'crouch' | 'prone' = 'stand';
+  p: V3; v = v3(); /** how much he weighs, 1 = as always: when the world turns over he floats */ light = 1; yaw = START.yaw; state: State = 'ground'; stance: 'stand' | 'crouch' | 'prone' = 'stand';
   fp = false; grounded = true; normal: V3 = v3(0, 1, 0); t = 0;
   /** spin of the body around its own centre, radians, for somersaults and rolls */
   spin = 0; spinRate = 0; jumpKind = ''; h = TALL; stun = 0; airTime = 0; lastMove = '';
@@ -277,7 +277,7 @@ export class Player {
       const vy = this.v.y, held = i.jumpHeld && !this.cut, arc = !this.fp && this.state === 'air' && ['jump', 'double', 'triple'].includes(this.jumpKind) && this.airTime < 1.6;
       let g = M.gravity * (vy < 0 ? M.fallMul : this.cut ? M.cutMul : 1) * (held && Math.abs(vy) < 3.4 ? M.float : 1);   // holding the button lets him hang at the top for a moment
       if (arc) { let k = Math.max(0, Math.min(1, (Math.abs(vy) - M.hangFrom) / (M.hangTo - M.hangFrom))); k = k * k * (3 - 2 * k); const slow = held ? M.hang : M.soft; g = vy > 0 && this.cut ? M.cut : slow + ((vy > 0 ? M.rise : M.drop) - slow) * k; }
-      this.v.y = Math.max(-M.maxFall, vy - g * DT); if (this.kick === 'stomp' && this.state === 'air') { if (this.kickAt < KICK.stomp.hit) this.v.y = 2.4 - this.kickAt * 16; else this.v.y = Math.min(this.v.y, -(this.suit ? KICK.down : KICK.human.down)); }
+      this.v.y = Math.max(-M.maxFall * Math.sqrt(this.light), vy - g * this.light * DT); if (this.kick === 'stomp' && this.state === 'air') { if (this.kickAt < KICK.stomp.hit) this.v.y = 2.4 - this.kickAt * 16; else this.v.y = Math.min(this.v.y, -(this.suit ? KICK.down : KICK.human.down)); }
       if (this.state === 'wall') this.v.y = Math.max(this.v.y, -M.wallFall);
     }
     if (this.dashT > 0) this.v.y = Math.max(this.v.y, .4);

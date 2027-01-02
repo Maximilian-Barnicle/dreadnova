@@ -72,11 +72,12 @@ export const drones: { x: number; y: number; z: number; ax: number; ay: number; 
 ];
 
 /** what grows and lies in one square of 48 m; always the same for the same square */
-export const PATCH = 48; export interface Patch { trees: Tree[]; rocks: Rock[] }
+export const PATCH = 48; /** what has fallen or died and stands in the way: shape in the kit of the undergrowth (render/wild.ts) */ export interface Wood { x: number; y: number; z: number; s: number; r: number; /** the ground leans this much along x and z */ nx: number; nz: number; k: 'deadtree' | 'burnttree' | 'snowtree' | 'log' | 'hollowlog' | 'stump' }
+export interface Patch { trees: Tree[]; rocks: Rock[]; wood: Wood[] }
 const patches = new Map<number, Patch>();
 /** paths stay free: from the start along the shore to the buddy, the ruins and the arena */
 const PATH: [number, number][] = [[-458, -352], [-420, -270], [-376, -210], [-300, -150], [-235, -100], [-129, -48], [-60, -20], [8, 10], [92, -18], [180, 22], [270, 28], [352, 12], [430, -30]];
-function free(x: number, z: number, r: number) {
+/** paths, yards and the places of the story stay clear */ export function free(x: number, z: number, r: number) {
   if (x < -380 && x > -520 && z > 510 && z < 620 && Math.abs((x + 394.6) * .66 + (z - 524.2) * .75) < 7 + r) return false;
   if (Math.hypot(x - 8, z + 2) < 38 + r || Math.max(Math.abs(x - ARENA.x), Math.abs(z - ARENA.z)) < YARD + 4 + r || Math.hypot(x - ARENA.x - 40, z - ARENA.z - 58) < 22 + r || Math.hypot(x - BUDDY.x, z - BUDDY.z) < 12 + r || Math.hypot(x - START.x, z - START.z) < 9 + r || chute(x, z).d < 12 + r) return false;
   if (x > -520 && x < 480 && z > -400 && z < 80) for (let i = 0; i < PATH.length - 1; i++) { const [ax, az] = PATH[i], dx = PATH[i + 1][0] - ax, dz = PATH[i + 1][1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 3.5 + r) return false; }
@@ -84,7 +85,7 @@ function free(x: number, z: number, r: number) {
 }
 export const patchKey = (i: number, j: number) => i * 512 + j;
 export function patch(i: number, j: number): Patch {
-  const k = patchKey(i, j); let p = patches.get(k); if (p) return p; p = { trees: [], rocks: [] }; const x0 = X0 + i * PATCH, z0 = Z0 + j * PATCH, R = rng(k * 7 + 13); for (let q = 0; q < 3; q++) R();
+  const k = patchKey(i, j); let p = patches.get(k); if (p) return p; p = { trees: [], rocks: [], wood: [] }; const x0 = X0 + i * PATCH, z0 = Z0 + j * PATCH, R = rng(k * 7 + 13); for (let q = 0; q < 3; q++) R();
   const cx = x0 + PATCH / 2, cz = z0 + PATCH / 2, W = waterAt(cx, cz), mid = base(cx, cz);
   if (mid > W - 60) {
     const n = 8, c = PATCH / n; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
@@ -96,6 +97,12 @@ export function patch(i: number, j: number): Patch {
       else if (r4 < .018 + .05 * l.rock + .03 * smooth(.3, .6, s) && s < .85 && free(x, z, 3)) { const h = height(x, z); if (h > waterAt(x, z) - 60) { const big = r2 < .3; p.rocks.push({ x, z, y: h - (big ? .5 : .15), s: big ? .7 + r3 * 1.5 : .7 + r3 * 1.7, r: r1 * 40, type: big ? 1 : 0, tilt: (r2 - .5) * .3 }); } }
     }
   }
+  /* dead trees on the burnt, the rusty and the frozen land; logs and stumps where a forest stands. They have dice of their own, so everything else stays where it always was */
+  if (mid > W - 5 && !inCity(cx, cz, 30)) { const D = rng(k * 31 + 5); for (let i = 0; i < 3; i++) D(); for (let i = 0; i < 5; i++) { const x = x0 + 2 + D() * (PATCH - 4), z = z0 + 2 + D() * (PATCH - 4), a = D(), b = D(), c = D(), r = D() * 6.28, l = landAt(x, z), sp = steep(x, z); if (sp > .45 || !free(x, z, 2.5)) continue; const h = height(x, z); if (h < waterAt(x, z) + 1.2) continue;
+    const wood = l.forest * .8 + l.meadow * .12 * smooth(-.1, .4, noise(x * .012, z * .012)), burnt = l.ash * .55, dry = l.rust * .34, ice = smooth(.3, .8, l.snow) * .34 * smooth(1000, 600, h), all = wood + burnt + dry + ice; if (a > all * .62) continue; const q = b * all, K: Wood['k'] = q < wood ? c < .42 ? 'log' : c < .66 ? 'hollowlog' : c < .9 ? 'stump' : 'deadtree' : q < wood + burnt ? 'burnttree' : q < wood + burnt + dry ? 'deadtree' : 'snowtree', lies = K === 'log' || K === 'hollowlog', e = 1.2, nx = (height(x - e, z) - height(x + e, z)) / (2 * e), nz = (height(x, z - e) - height(x, z + e)) / (2 * e); if (lies && Math.hypot(nx, nz) > .5) continue;
+    if (p.trees.some(t => Math.hypot(t.x - x, t.z - z) < 2.6) || p.rocks.some(t => Math.hypot(t.x - x, t.z - z) < 2.2 * t.s) || p.wood.some(t => Math.hypot(t.x - x, t.z - z) < 4)) continue; p.wood.push({ x, z, y: h - .04, s: lies ? .9 + c * .8 : K === 'stump' ? .8 + c * .6 : .75 + D() * .6, r, nx: lies || K === 'stump' ? nx : 0, nz: lies || K === 'stump' ? nz : 0, k: K }); } }
+  /* small groups of firs hold out in the lower snow, each shorter than in the valley (render/plants.ts lays snow on them) */
+  if (mid > 300 && mid < 1150) { const D = rng(k * 17 + 3); for (let i = 0; i < 3; i++) D(); for (let g = 0; g < 3; g++) { const gx = x0 + 6 + D() * (PATCH - 12), gz = z0 + 6 + D() * (PATCH - 12), n = 2 + Math.floor(D() * 6), go = D(), l = landAt(gx, gz).snow, hg = height(gx, gz); if (go > l * .8 * smooth(1120, 760, hg) || steep(gx, gz) > .85) continue; for (let i = 0; i < n; i++) { const a = i * 2.4 + D(), d = 2.2 + 2.1 * Math.sqrt(i) + D(), x = gx + Math.cos(a) * d, z = gz + Math.sin(a) * d, q = D(), r = D() * 6.28; if (x < x0 || z < z0 || x >= x0 + PATCH || z >= z0 + PATCH || steep(x, z) > .9 || !free(x, z, 1.5) || p.trees.some(t => Math.hypot(t.x - x, t.z - z) < 2.4) || p.wood.some(t => Math.hypot(t.x - x, t.z - z) < 2.4) || p.rocks.some(t => Math.hypot(t.x - x, t.z - z) < 2 * t.s)) continue; p.trees.push({ x, z, y: height(x, z) - .3, s: (.38 + q * .5) * smooth(1400, 560, hg), r, k: 0 }); } } }
   // gardens that grew on the flat roofs of the drowned city
   if (inCity(cx, cz, 60)) for (const h of city().houses) { const f = h.roof; if (!f || f.green < .25 || f.x < x0 || f.x >= x0 + PATCH || f.z < z0 || f.z >= z0 + PATCH) continue; const n = 1 + Math.floor(f.green * 3.2); for (let i = 0; i < n; i++) { const u = (R() - .5) * (f.w - 5), v = (R() - .5) * (f.d - 5), a = 2 * Math.atan2(f.q.y, f.q.w); p.trees.push({ x: f.x + u * Math.cos(a) + v * Math.sin(a), z: f.z - u * Math.sin(a) + v * Math.cos(a), y: f.y - .35, s: .5 + R() * .45, r: R() * 6.28, k: R() < .4 ? 3 : R() < .5 ? 1 : 2 }); }
     for (let i = 0; i < 5 + f.green * 9; i++) { const e = R() < .5, u = e ? (R() - .5) * f.w : Math.sign(R() - .5) * (f.w / 2 - .3), v = e ? Math.sign(R() - .5) * (f.d / 2 - .3) : (R() - .5) * f.d, a = 2 * Math.atan2(f.q.y, f.q.w); p.trees.push({ x: f.x + u * Math.cos(a) + v * Math.sin(a), z: f.z - u * Math.sin(a) + v * Math.cos(a), y: f.y - .55, s: .16 + R() * .16, r: R() * 6.28, k: 2 }); } }

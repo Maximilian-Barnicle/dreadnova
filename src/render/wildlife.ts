@@ -9,7 +9,7 @@ const { Fn, vec2, vec3, vec4, float, int, ivec2, attribute, varying, textureLoad
  *  all others are bent by the graphics chip itself: wings, fins, the back of the whale. At night the lights on their bodies wake up, and fireflies hang over the meadows. */
 const N3 = () => new THREE.Vector3(), M4 = () => new THREE.Matrix4(), cl = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 const rx = (v: any, a: any) => { const c = cos(a), s = sin(a); return vec3(v.x, v.y.mul(c).sub(v.z.mul(s)), v.y.mul(s).add(v.z.mul(c))); }, ry = (v: any, a: any) => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s))); }, rz = (v: any, a: any) => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)), v.z); };
-/** 0 by day, 1 by night */ const night = uniform(0);
+/** 0 by day, 1 by night */ export const night = uniform(0);
 /** a grain that is different for every point of the screen: with it things become thin without the trouble that glass makes */ const grain = () => fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(.06711056, .00583715)))));
 
 // ---- the bones of the deer: where they turn at rest (y, z), what belongs to them (a line and how thick it is there)
@@ -46,7 +46,7 @@ function solve(drop: number, back: number, p: number, q: number) { const d = cl(
 const E = new THREE.Euler(), S = N3();
 
 /** one kind of animal: a shape and up to `most` of them, each with three times four numbers */
-class Kind { g = new THREE.InstancedBufferGeometry(); a: THREE.InstancedBufferAttribute[] = []; mesh: THREE.Mesh; n = 0;
+export class Kind { g = new THREE.InstancedBufferGeometry(); a: THREE.InstancedBufferAttribute[] = []; mesh: THREE.Mesh; n = 0;
   constructor(src: THREE.BufferGeometry, readonly most: number, sets: number, mat: THREE.Material, group: THREE.Group, shadow: boolean) { for (const k in src.attributes) this.g.setAttribute(k, src.attributes[k]); this.g.setIndex(src.index); for (let i = 0; i < sets; i++) { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.a.push(a); this.g.setAttribute('i' + i, a); } this.g.instanceCount = 0; this.mesh = new THREE.Mesh(this.g, mat); this.mesh.frustumCulled = false; this.mesh.visible = false; if (shadow) { this.mesh.castShadow = true; this.mesh.layers.enable(NEAR); } this.mesh.receiveShadow = shadow; group.add(this.mesh); }
   put(...v: number[]) { if (this.n >= this.most) return; this.a.forEach((a, i) => (a.array as Float32Array).set(v.slice(i * 4, i * 4 + 4), this.n * 4)); this.n++; }
   end() { const n = this.n; this.n = 0; this.mesh.visible = n > 0; if (!n) return; this.g.instanceCount = n; for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } } }

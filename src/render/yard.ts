@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu'; import { leave } from './pieces';
 import { Fn, float, vec3, texture, positionWorld, normalWorldGeometry, mix, smoothstep, materialColor } from './tsl';
 import { ARENA } from '../sim/terrain';
 import { Smoke } from './smoke';
@@ -8,7 +8,7 @@ import type { Tex } from './ground';
 export function buildYard(scene: THREE.Scene, src: THREE.Object3D, t: Tex) {
   const g = new THREE.Group(); g.position.set(ARENA.x, ARENA.y, ARENA.z);
   src.updateMatrixWorld(true); const list: THREE.Mesh[] = []; src.traverse(o => { if ((o as THREE.Mesh).isMesh) list.push(o as THREE.Mesh); });
-  for (const o of list) {
+  const far: [THREE.Mesh, number][] = []; for (const o of list) {
     const old = o.material as THREE.MeshStandardMaterial, n = old.name, glass = n.includes('glass'), brick = n.endsWith('_brick'), m = new THREE.MeshStandardNodeMaterial();
     m.map = old.map; m.normalMap = old.normalMap; m.roughnessMap = old.roughnessMap; m.metalnessMap = old.metalnessMap; m.roughness = old.roughness; m.metalness = old.metalness; m.side = brick || glass || n.includes('windows') ? THREE.DoubleSide : THREE.FrontSide;
     if (glass) { m.transparent = true; m.opacity = .55; m.color.set(0x1c2426); m.roughness = .16; m.metalness = 0; m.map = m.roughnessMap = m.metalnessMap = null; m.depthWrite = false; }
@@ -18,9 +18,9 @@ export function buildYard(scene: THREE.Scene, src: THREE.Object3D, t: Tex) {
       const soot = smoothstep(5.5, 0, y.add(a.mul(14))).mul(.42).add(smoothstep(.30, .16, b).mul(.35)); c.mulAssign(float(1).sub(soot));
       return mix(c, vec3(.27, .245, .21), smoothstep(.55, .95, normalWorldGeometry.y).mul(.5));
     })();
-    const x = new THREE.Mesh(o.geometry, m); x.applyMatrix4(o.matrixWorld); x.castShadow = !glass; x.receiveShadow = true; x.name = n; g.add(x);
+    const x = new THREE.Mesh(o.geometry, m); x.applyMatrix4(o.matrixWorld); x.castShadow = !glass; x.receiveShadow = true; x.name = n; g.add(x); far.push([x, /Barrel|concrete_road|glass|door|debris|cart|pipe|crate/i.test(n) ? 200 : /trim|garage/.test(n) ? 420 : 760]);
   }
-  scene.add(g); return g;
+  scene.add(g); for (const [o, d] of far) leave(o, d); return g;
 }
 
 /** fires that still burn in the ruins, smoke from the stacks, and embers in the wind */

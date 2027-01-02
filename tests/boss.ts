@@ -1,12 +1,14 @@
-import './map';
-import { World, DT, v3, G_SHOT } from '../src/sim/world';
+import './seed'; import './map';
+import { World, DT, v3, G_SHOT, G_WORLD } from '../src/sim/world';
 import { Player, idle, Intent } from '../src/sim/player';
 import { Guns, noTrigger } from '../src/sim/guns';
 import { Colossus, ATTACKS, PARTS } from '../src/sim/boss';
 import { surface, ARENA } from '../src/sim/terrain';
 const only = process.argv[2] ?? 'all', w = await World.create(), me = new Player(w), b = new Colossus(w, me), guns = new Guns(w, me); let bad = 0;
 const ok = (n: string, c: boolean, x: any = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n + '  ' + x); };
-const place = (d: number, a = 0) => { const x = b.p.x - Math.sin(b.yaw + a) * d, z = b.p.z - Math.cos(b.yaw + a) * d; me.teleport(x, surface(x, z) + .05, z); me.hp = 100; me.dead = 0; me.safe = 0; };
+/** in the open: a pillar between the two would stop a saw or a missile, which is what pillars are for, so the nearest place beside it counts */
+const clear = (x: number, z: number) => [-1, 0, 1].every(k => { const dx = x - b.p.x, dz = z - b.p.z, l = Math.hypot(dx, dz) || 1, y = surface(x, z) + 1.1, ox = b.p.x + dx / l * 4 - dz / l * k * 2.6, oz = b.p.z + dz / l * 4 + dx / l * k * 2.6, ex = x - ox, ez = z - oz, e = Math.hypot(ex, ez) || 1; return !w.ray(v3(ox, y, oz), v3(ex / e, 0, ez / e), e - .6, G_WORLD); });
+const place = (d: number, a = 0) => { let x = 0, z = 0; for (let n = 0; n < 25; n++) { const q = b.yaw + a + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * .12; x = b.p.x - Math.sin(q) * d; z = b.p.z - Math.cos(q) * d; if (clear(x, z)) break; } me.teleport(x, surface(x, z) + .05, z); me.hp = 100; me.dead = 0; me.safe = 0; };
 const fight = (rank: number, phase: number) => { b.reset(rank); b.state = 'fight'; b.phase = phase; (b as any).wait = 99; for (let i = 0; i < 40; i++) { b.pose.h = 6.35; w.events.length = 0; stepAll(idle()); } };
 function stepAll(i: Intent) { me.step(i); b.step(); w.step(); }
 const bad4 = () => { for (const n of PARTS) { const p = b.parts[n], q = p.q; if (![p.p.x, p.p.y, p.p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)) return n; } return ''; };

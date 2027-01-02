@@ -6,7 +6,7 @@ export class Pace {
   /** seconds between two pictures of the screen */ beat = 1 / 60; private L: number[] = []; private last = -1; private debt = 0; private sure = false;
   /** 0 to 1: how much of the full sharpness is used right now */ fine: number; private n = 0; private late = 0; private t = 0; private lid = 1; private lidT = 0; private stuck = 0; private was = 0;
   /** what the display shows: pictures per second, longest wait and the parts of the work, over the last seconds */ private R: number[] = []; private W: Record<string, number> = {}; private slowBy: Record<string, number> = {}; private wn = 0; private part = ''; private t0 = 0; private f: Record<string, number> = {};
-  constructor(private low: number, private store: (v?: number) => number) { this.fine = Math.max(low, Math.min(1, store() || low + (1 - low) * .35)); }
+  constructor(private low: number, private store: (v?: number) => number) { /* without the automatic every pixel is drawn from the first picture on */ this.fine = settings.auto ? Math.max(low, Math.min(1, store() || low + (1 - low) * .35)) : 1; }
   /** Is it time for the next picture? Called at every beat of the screen: with a limit some of them are left out */
   turn(now: number) {
     const raw = this.tick < 0 ? 1 : (now - this.tick) / 1000; this.tick = now; if (raw > 0 && raw <= .25) { const L = this.L; L.push(raw); if (L.length > 90) L.shift(); if (L.length >= 30 && ++this.beats % 30 === 0) { const S = [...L].sort((a, b) => a - b), m = S.slice(S.length >> 3, S.length >> 1).reduce((a, b) => a + b, 0) / ((S.length >> 1) - (S.length >> 3)); let b = BEATS[0]; for (const x of BEATS) if (Math.abs(x - m) < Math.abs(b - m)) b = x; if (!this.sure || b < this.beat) { this.beat = b; this.sure = true; } } }

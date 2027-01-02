@@ -75,13 +75,15 @@ export const suitGlow = uniform(1);
 export const helmet = uniform(0);
 const LO = 1.50, HI = 1.90;
 /** every piece of armour: colour, roughness, metal, how much it glows, 1 = part of the helmet */
-export const PLATES: Record<string, number[]> = { armor: [.080, .096, .125, .40, .88, 0, 0], armor2: [.38, .42, .48, .34, .88, 0, 0], glow: [.1, .5, .7, .4, 0, 2.0, 0], helm: [.080, .096, .125, .38, .88, 0, 1], helm2: [.38, .42, .48, .34, .88, 0, 1], helmglow: [.1, .5, .7, .4, 0, 2.2, 1], visor: [.006, .02, .05, .08, .55, 0, 1] };
+export const PLATES: Record<string, number[]> = { armor: [.040, .048, .064, .44, .82, 0, 0], armor2: [.40, .425, .46, .36, .45, 0, 0], armor3: [.46, .120, .020, .42, .40, 0, 0], glow: [.1, .5, .7, .4, 0, 2.0, 0], helm: [.040, .048, .064, .40, .82, 0, 1], helm2: [.40, .425, .46, .34, .45, 0, 1], helm3: [.46, .120, .020, .42, .40, 0, 1], helmglow: [.1, .5, .7, .4, 0, 2.2, 1], visor: [.006, .02, .05, .08, .55, 0, 1] };
+/** seams, hatches, slats and scratches of the plates (tools/build_panels.py): red and green = leaning, blue = how open */ const none = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); none.needsUpdate = true; export const panels = texture(none);
 /** armour of our own design in dark plasma steel. Of the helmet only as much exists as the liquid metal has already formed */
 function plates() {
   const P = varying(attribute('plate', 'vec4'), 'vPlate') as any, K = varying(attribute('kind', 'vec3'), 'vKind') as any, cap = K.z, glow = K.y;
   const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry, wear = mx_noise_float(p.mul(vec3(26, 26, 9))).mul(.5).add(mx_noise_float(p.mul(90)).mul(.25));
-  m.metalnessNode = K.x; m.roughnessNode = P.w.add(wear.mul(.16)); const edge = p.y.sub(mix(float(LO), float(HI), helmet)).add(mx_noise_float(p.mul(16).add(time.mul(.8))).mul(.05)), liquid = smoothstep(-.07, -.005, edge).mul(cap);
-  m.colorNode = Fn(() => { Discard(spread().greaterThan(-.06)); Discard(edge.greaterThan(0).and(cap.greaterThan(.5))); return mix(P.xyz.mul(wear.mul(.30).add(1)), vec3(.05, .25, .75), liquid); })();
+  const uv = attribute('uv', 'vec2'), line = panels.sample(uv).toVar(), plain = glow.greaterThan(.01).or(P.w.lessThan(.1)).select(0, 1), open = mix(float(1), line.b, plain), /* paint that came off at the rims of the panels shows bare metal */ chip = smoothstep(.50, .60, mx_noise_float(p.mul(58)).mul(.5).add(mx_noise_float(p.mul(210)).mul(.3)).add(smoothstep(.97, .90, line.b).mul(smoothstep(.45, .70, line.b)).mul(.16))).mul(plain).mul(smoothstep(.12, .3, P.x)).toVar();
+  m.normalNode = (normalMap as any)(vec3(line.r, line.g, 1), T.vec2(plain)); m.metalnessNode = mix(K.x, float(.9), chip); m.roughnessNode = P.w.add(wear.mul(.16)).add(float(1).sub(open).mul(.35)); const edge = p.y.sub(mix(float(LO), float(HI), helmet)).add(mx_noise_float(p.mul(16).add(time.mul(.8))).mul(.05)), liquid = smoothstep(-.07, -.005, edge).mul(cap);
+  m.colorNode = Fn(() => { Discard(spread().greaterThan(-.06)); Discard(edge.greaterThan(0).and(cap.greaterThan(.5))); return mix(mix(P.xyz.mul(wear.mul(.26).add(1)), vec3(.20, .205, .215), chip).mul(open.mul(open)), vec3(.05, .25, .75), liquid); })();
   const pulse = sin(time.mul(1.6).sub(p.y.mul(5))).mul(.12).add(.88); m.emissiveNode = mix(vec3(.10, .75, 1.6).mul(liquid).mul(1.2), vec3(.22, .95, 1.6).mul(glow).mul(suitGlow).mul(pulse).mul(stir.mul(.8).add(1)), glow.greaterThan(.01).select(1, 0)); return m;
 }
 /** the buddy's own heart, seen through the ring in the chest */

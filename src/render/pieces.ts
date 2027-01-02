@@ -1,0 +1,11 @@
+import * as THREE from 'three/webgpu';
+/** A big shape in one piece is drawn in full even when only its far corner is in the picture. This cuts its list of triangles into squares of the map; the points stay shared, so it costs no memory. What lies behind him, and what is too small in the distance, is left out. */
+const all: { o: THREE.Object3D; x: number; z: number; /** metres to its edge from which nobody misses it */ gone: number; r: number }[] = [];
+export function pieces(me: THREE.Mesh, size: number, gone = 1e9): THREE.Mesh[] {
+  const g = me.geometry, p = g.attributes.position, I = g.index!, cells = new Map<string, number[]>(), out: THREE.Mesh[] = []; for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), k = Math.floor((p.getX(a) + p.getX(b) + p.getX(c)) / 3 / size) + ',' + Math.floor((p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3 / size); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(a, b, c); }
+  const box = new THREE.Box3(), v = new THREE.Vector3(); for (const l of cells.values()) { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(l); box.makeEmpty(); for (const i of l) box.expandByPoint(v.fromBufferAttribute(p as THREE.BufferAttribute, i)); q.boundingBox = box.clone(); q.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(q, me.material); m.castShadow = me.castShadow; m.receiveShadow = me.receiveShadow; m.layers.mask = me.layers.mask; m.position.copy(me.position); m.quaternion.copy(me.quaternion); m.scale.copy(me.scale); m.updateMatrix(); me.parent?.add(m); out.push(m); if (gone < 1e9) leave(m, gone); }
+  me.parent?.remove(me); return out;
+}
+/** leaves a thing out when he is farther away than `gone` */
+export function leave(o: THREE.Mesh, gone: number) { o.updateWorldMatrix(true, false); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); all.push({ o, x: s.center.x, z: s.center.z, r: s.radius, gone }); }
+let t = 0; export function thin(x: number, z: number, far: number) { if (t++ % 12) return; for (const a of all) a.o.visible = Math.hypot(a.x - x, a.z - z) - a.r < a.gone * far; }

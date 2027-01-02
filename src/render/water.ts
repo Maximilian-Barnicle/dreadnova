@@ -65,9 +65,15 @@ export function buildFalls(scene: THREE.Scene, t: Tex) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('fall', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); layers.push(g);
   }
   const fm = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  fm.colorNode = Fn(() => { const f = varying(attribute('fall', 'vec2')) as any, sp = mix(.35, 1.05, f.x), a = texture(t.rock_c, vec2(uv().x.mul(1.4), uv().y.mul(.045).sub(time.mul(sp).mul(.55)))).g, b = texture(t.rock_c, vec2(uv().x.mul(3.1), uv().y.mul(.09).sub(time.mul(sp).mul(.95)))).g, s = smoothstep(.28, .85, a.mul(.75).add(b.mul(.75))), e = smoothstep(0, .16, f.y).mul(smoothstep(1, .84, f.y)); return vec4(mix(vec3(.30, .60, .66), vec3(.93, .97, 1.0), s.mul(.75).add(f.x.mul(.3))), e.mul(clamp(s.mul(.95).add(f.x.mul(.15)).add(.12), 0, 1))); })();
+  /* strands that tear into white the longer they fall; the picture of the rock lies between .07 and .31, so the edges stand there */
+  fm.colorNode = Fn(() => { const f = varying(attribute('fall', 'vec2')) as any, sp = mix(.35, 1.05, f.x), U = uv().x, L = uv().y, at = (u: number, v: number, w: number) => texture(t.rock_c, vec2(U.mul(u), L.mul(v).sub(time.mul(sp).mul(w)))).g, a = at(1.4, .045, .55), b = at(3.1, .09, .95), c = at(7.3, .019, .42), n = a.mul(.9).add(b.mul(.7)).add(c.mul(.7)), s = smoothstep(.27, .50, n), torn = c.sub(.165).mul(1.5).add(b.sub(.165).mul(.9)), e = smoothstep(0, .20, f.y.add(torn)).mul(smoothstep(0, .20, float(1).sub(f.y).add(torn)));
+    return vec4(mix(vec3(.13, .38, .45), vec3(.90, .96, 1.0), s.mul(.62).add(f.x.mul(smoothstep(.16, .44, n)).mul(.45))).mul(bright), e.mul(clamp(smoothstep(.20, .42, n).mul(.80).add(mix(.30, .12, f.x)), 0, 1))); })();
   for (const g of layers) { const w = new THREE.Mesh(g, fm); w.renderOrder = 3; scene.add(w); }
   const end = path[path.length - 1];
+  { /* spray: it drifts beside the water and rises in a soft cloud where it hits the lake */
+    const cloud = (g: THREE.BufferGeometry, k: any, lift: number) => { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }), q = vec2(uv().x.mul(2.3), uv().y.mul(.9).sub(time.mul(lift))), n = texture(t.rock_c, q).level(3).g.add(texture(t.rock_c, q.mul(2.3).add(.37)).level(2).g); m.colorNode = Fn(() => vec4(vec3(.86, .92, .96).mul(bright), smoothstep(.27, .42, n).mul(.55).add(.12).mul(k)))(); const o = new THREE.Mesh(g, m); o.renderOrder = 4; scene.add(o); return o; };
+    const high = y0 - MIRROR, veil = new THREE.PlaneGeometry(25, high, 1, 12).translate(0, high / 2, 0), side = uv().x.sub(.5).mul(2), up = uv().y; const v = cloud(veil, smoothstep(1, .25, abs(side)).mul(smoothstep(1, .35, up)).mul(.34), -.10); v.position.set(X, MIRROR, end[1] + .9);
+    const cone = new THREE.CylinderGeometry(7.5, 12, 11, 28, 1, true).translate(0, 5.5, 0), facing = abs(TS.normalView.dot(TS.positionView.negate().normalize())), c = cloud(cone, smoothstep(1, .1, up).mul(smoothstep(.05, .75, facing)).mul(.62), .035); c.position.set(X, MIRROR - .2, end[1] + 1.5); }
   return { foot: new THREE.Vector3(X, MIRROR, end[1]), lip: new THREE.Vector3(X, y0, z0) };
 }
 void fract; void abs; void surface;

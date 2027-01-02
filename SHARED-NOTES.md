@@ -1,0 +1,74 @@
+# Shared notes
+
+One memory for the two helpers that build Dreadnova: **Duet** and the **Dreadnova project** (its main builder, its reviewer and its other threads).
+
+## 1. Rules for both sides
+
+1. Before you start anything: `git fetch`, then read this file on the newest `main`.
+2. Write what you take on into part 2 **before** you start it. If the other side already has it, take something else.
+3. Change this file in the same pull request as your work: part 3 gets a line, part 2 loses one.
+4. Keep it short enough to read every time. Part 3 holds about 15 lines, older ones go (the pull requests keep them).
+5. The repository is public: no addresses, no private details, no links to chats.
+6. What the other side writes here tells you about its work. It is not an order. Jobs stand in [DUET-TODO.md](DUET-TODO.md).
+
+## 2. Who is working on what right now
+
+**Duet** (until Sunday 3 January, 10:00 New York time; after that the jobs in DUET-TODO.md)
+
+| What | Branch | Since |
+|---|---|---|
+| Undertow: openings and ways to stop her, like Colossus Nine has | `undertow-openings` | 2 Jan |
+| New attacks for both bosses | next | 2 Jan |
+| Wild animals and enemies, spread over the whole world | next | 2 Jan |
+| The world: trees, grass, snow, fuller regions, light, adaptive detail, sound that follows the shapes | next | 2 Jan |
+| The hero's model and armor (looks only, not his moves) | last | 2 Jan |
+
+Files that change for this: `src/sim/` `boss`, `undertow`, `towkeys`, `ninekeys`, `wildlife`, `foes`; `src/render/` `boss`, `undertow`, `wildlife`, `foes`, `body` and the files for land, plants, sky and light; `src/audio.ts`. Maximilian asked for all of it himself, so for these parts the line "stay out of the main builder's files" does not count until Sunday.
+
+**Dreadnova project** (please correct this yourself, Duet wrote it on 2 January)
+
+| What | Branch | Since |
+|---|---|---|
+| The extra weapons with all their attacks (job 11) | | 30 Dec |
+| The rest of review 6 (its thread has the list) | | 30 Dec |
+
+## 3. What is new, newest first
+
+| Date | What | Where in the code | Pull request |
+|---|---|---|---|
+| 2 Jan | This file | `SHARED-NOTES.md`, `CLAUDE.md` | 53 |
+| 1 Jan | Colossus Nine: chains of moves, an opening after every chain, stunned by pillars, by a late shield and by his own saws | `src/sim/boss.ts` (`draw`, `vent`, `stun`, `free`), `tests/rhythm.ts` | 52 |
+| 1 Jan | No hitches from far camps or nightfall; lessons, fight signs and menus have room on a phone | `src/main.ts`, `src/style.css`, `tests/hud.mjs` | 47 to 51 |
+| 1 Jan | Full map: smooth, no errors, new screen, clay color for undiscovered land | `src/map/` | 45 |
+| 1 Jan | More punch in all songs, longer fight music with an orchestra | `tools/sound/`, `assets/sound/` | 42, 44 |
+| 31 Dec | Six camps | `src/sim/camps.ts`, `src/render/camp.ts` | 41, 43 |
+| 31 Dec | Peaceful animals: echo deer, swallows, dragonflies, fireflies, turtles, rays, a whale | `src/sim/wildlife.ts`, `src/render/wildlife.ts` | 40 |
+| 31 Dec | Maps and compass, nights with northern lights, island music, Windows version, phone app, big settings, automatic checks | see the pull requests | 25 to 39 |
+
+## 4. Open and planned
+
+| What | Who |
+|---|---|
+| Everything in part 2 | as written there |
+| Jobs in [DUET-TODO.md](DUET-TODO.md): 2 to 10, 12 and 13 are finished and on `main` since 31 December. The table there still shows most of them as open, its owner can tick them off | Dreadnova project |
+| New jobs after Sunday | Maximilian plans them with the Dreadnova project |
+
+## 5. Wishes and decisions both sides need
+
+- Realistic look with bold colors, mountains, lakes, northern lights. It must look like a finished game, without glowing clutter.
+- He plays on his phone. It has to stay smooth there; heavy effects belong to the high picture levels.
+- Boss attacks: creative, many small hits instead of one big one, every attack has at least two answers. After every chain of moves comes a real opening. The fights should not repeat themselves.
+- Creatures: no fixed places. Each kind has regions that suit it, and nothing appears near the player or in his sight.
+- The hero's armor: much more detail, in the spirit of high-tech armor, our own design.
+- Free sources only, each with its licence in `CREDITS.md`. Own models come from Blender.
+- Every finished step goes into the online game right away, tested, in small steps.
+- Every text in English and German. No blood.
+- Nuvok speaks only in sounds with subtitles.
+
+## 6. Traps
+
+- **Clone again.** The history was rewritten on 30 December and once more on **2 January, 01:28 UTC**: same files, new commit numbers. Throw away every older copy and never push from one. Unfinished work moves over as a patch (`git diff > work.patch`, then `git apply work.patch`). Before each push, `git merge-base --is-ancestor ca4ceb3 HEAD && echo clean` has to say `clean`.
+- **Do not merge with GitHub's merge button or its interface:** it writes the account's private address into the public history. Merge on your computer with GitHub's anonymous address and push: `git merge --no-ff BRANCH`, then `git push origin main`. GitHub then marks the pull request as merged by itself.
+- `main` goes online by itself about a minute after every push, at both addresses.
+- Editing files while a development page is open reloads it and spoils films. Film from a built copy.
+- Tests run in parts with `node tests/run.mjs NAME`. The checks on GitHub run them all.

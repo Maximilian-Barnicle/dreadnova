@@ -10,20 +10,20 @@ import type { Tex } from './ground';
 import { skyColor } from './sky';
 import { SUN } from './sun';
 import { ring } from './water';
-import { slim } from './slim';
+import { slim } from './slim'; import { Floaters } from './floaters';
 const { Discard, exp, sign, cos, viewportSharedTexture, screenUV, positionViewDirection, mx_noise_float, hash, select, modelWorldMatrix, cameraProjectionMatrix } = TS as any;
 const W = MIRROR, V = () => new THREE.Vector3(), rnd = () => Math.random() * 2 - 1, UA = 6.4, FA = 7.4;
 const spin = (q: any, v: any) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
 /** Undertow. Above the lake she is a lens of dark water: the sky bends and darkens in her, the rain runs off her, and her edge is light. Under the surface, where her reflection should be, you see her as she is. */
 export class UndertowView {
-  root = new THREE.Group(); private mirror = new THREE.Group(); private pts = uniformArray(Array.from({ length: JOINTS }, () => new THREE.Vector4())) as any; private rots = uniformArray(Array.from({ length: JOINTS }, () => new THREE.Vector4(0, 0, 0, 1))) as any;
+  private floaters: Floaters; root = new THREE.Group(); private mirror = new THREE.Group(); private pts = uniformArray(Array.from({ length: JOINTS }, () => new THREE.Vector4())) as any; private rots = uniformArray(Array.from({ length: JOINTS }, () => new THREE.Vector4(0, 0, 0, 1))) as any;
   /** place and size of the bulge in her throat; chest full of air; comb and fans: 0 folded, 1 raised; lids open; pupils wide; where the eyes look, seen from the head */ private gulp = uniform(new THREE.Vector2(-9, 0)); private breath = uniform(0); private flare = uniform(.3); private lid = uniform(1); private wide = uniform(0); private gaze = uniform(new THREE.Vector3(0, 0, -1)); private blink = 3; /** hands and chin: how wet they are, and where they were */ private wet: Record<string, { k: number; p: THREE.Vector3; r: number }> = {}; private solid = uniform(0); private seen = uniform(0); /** a blow is coming: her edge flares up */ private tell = uniform(0); private life = uniform(1); private flash = uniform(0); private wake = uniform(0); /** how much the ripples bend her picture */ private rough = uniform(.085); private melt = uniform(0); calm = uniform(0); private parts: { n: string; a: THREE.Object3D; b: THREE.Object3D }[] = []; private pearls: { a: THREE.Mesh; b: THREE.Mesh; k: any }[] = []; private skins: THREE.Mesh[] = [];
   private blades: THREE.InstancedMesh; private walls: { m: THREE.Mesh; h: THREE.Vector3[]; k: any }[] = []; private rain: THREE.Mesh; private rainK = uniform(0); private dry = uniformArray(Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0))) as any; private rings: THREE.Mesh[] = []; private marks: { m: THREE.Mesh; k: any; /** gold = a chance: now the shield, or a stone that holds her teeth */ gold: any }[] = [];
   private jets: { m: THREE.Mesh; k: any }[] = []; private sky: THREE.Mesh; private skyK = uniform(0); private tear = uniform(0); private heart: THREE.Mesh; private gold: THREE.Mesh; private goldK = uniform(0); private light: Lamp; private since = 9; private last = V(); private broke = false; private Q = new THREE.Quaternion(); private P = V(); private S = V(); private M = new THREE.Matrix4(); private D = V(); private wash = 0; private gush = 0;
   private ghost: THREE.Group; private dark: { src: THREE.SkinnedMesh; m: THREE.SkinnedMesh; log: Float32Array[]; mats: Float32Array }[] = []; private copyK = uniform(0); private copyHit = uniform(0);
   /** fingers: how far closed, how much they drum */ private curl = { R: new THREE.Vector2(), L: new THREE.Vector2() };
-  constructor(scene: THREE.Scene, gltf: THREE.Object3D, t: Tex, private fine: boolean, hero: THREE.Object3D) {
+  constructor(scene: THREE.Scene, gltf: THREE.Object3D, t: Tex, private fine: boolean, hero: THREE.Object3D) { this.floaters = new Floaters(scene, fine);
     const col = varying(attribute('color', 'vec4'), 'vTowCol') as any;
     /** one look for all parts; neck: bent along her spine, head: with fans, hand: with fingers; under: the picture in the water */
     const make = (what: '' | 'neck' | 'head' | 'hand', under: boolean) => { const neck = what === 'neck', fingers = uniform(new THREE.Vector2()).onObjectUpdate((_: any, self: any) => { const c = _.object?.userData.hand; if (c) self.value.copy(c); }) as any;
@@ -99,11 +99,11 @@ export class UndertowView {
   }
   async thin() { for (const g of new Set(this.skins.map(m => m.geometry))) await slim(new THREE.Mesh(g), .26, .05); }
   /** shows everything for a moment, so nothing has to be compiled in the middle of a fight */
-  warm(on: boolean) { for (const m of [this.blades, this.rain, this.sky, this.heart, this.gold, this.ghost, ...this.walls.map(w => w.m), ...this.rings, ...this.marks.map(w => w.m), ...this.jets.map(w => w.m)]) m.visible = on; this.blades.count = on ? 1 : 0; this.root.visible = this.mirror.visible = true; }
+  warm(on: boolean) { this.floaters.warm(on); for (const m of [this.blades, this.rain, this.sky, this.heart, this.gold, this.ghost, ...this.walls.map(w => w.m), ...this.rings, ...this.marks.map(w => w.m), ...this.jets.map(w => w.m)]) m.visible = on; this.blades.count = on ? 1 : 0; this.root.visible = this.mirror.visible = true; }
   private put(n: string, p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number }) { for (const x of this.parts) if (x.n === n) for (const o of [x.a, x.b]) { o.position.set(p.x, p.y, p.z); o.quaternion.set(q.x, q.y, q.z, q.w); } }
   /** wet stones, mist and drops where water breaks */
   splash(fx: Fx, p: { x: number; y: number; z: number }, r: number, big: boolean, now: number) { fx.crown(p, r, (big ? 9 : 5) + r * .8, (big ? 150 : 46) * (this.fine ? 1 : .45), big ? .075 : .05); fx.plume(p, r * (big ? 2.1 : 1.3)); if (big) for (let i = 0; i < (this.fine ? 5 : 2); i++) { const a = Math.random() * 6.283; fx.plume({ x: p.x + Math.cos(a) * r * .6, y: p.y, z: p.z + Math.sin(a) * r * .6 }, r * (.9 + Math.random() * .6), .85); } ring(p.x, p.z, now, big ? 3 : 1.4); }
-  update(dt: number, b: Undertow, fx: Fx, cam: THREE.PerspectiveCamera, now: number, k: number) {
+  update(dt: number, b: Undertow, fx: Fx, cam: THREE.PerspectiveCamera, now: number, k: number) { this.floaters.update(dt, b, Math.max(W, STONES[0].y));
     const far = Math.hypot(cam.position.x - TEMPLE.x, cam.position.z - TEMPLE.z), show = b.state !== 'gone' && far < 420 && (b.state !== 'sleep' || far < 180); this.root.visible = show && b.state !== 'sleep' && (b.state !== 'wake' || b.t > .45); this.mirror.visible = show && (!b.dozing || cam.position.y > W); if (!show && b.state === 'gone') { this.hide(); return; }
     this.solid.value = b.solid; this.seen.value = Math.max(b.seen, b.phase * .08); this.tell.value += (Math.min(1, b.tell) - this.tell.value) * Math.min(1, 12 * dt); this.life.value = b.hp / b.max; this.flash.value = Math.max(0, b.hurtT * 8); this.wake.value += ((b.state === 'sleep' ? .5 + .15 * Math.sin(now) : 1) - this.wake.value) * Math.min(1, 2.4 * dt); this.melt.value = b.state === 'dead' ? Math.min(1, Math.max(0, (b.t - 10.5) / 3)) : 0; const cast = b.solid > .6; for (const m of this.skins) m.castShadow = cast;
     for (let i = 0; i < JOINTS; i++) { const p = b.spine[i], q = b.frames[i], o = this.rots.array[i], l = this.rots.array[Math.max(0, i - 1)]; this.pts.array[i].set(p.x, p.y, p.z, 0); o.set(q.x, q.y, q.z, q.w); if (i && o.dot(l) < 0) o.negate(); }

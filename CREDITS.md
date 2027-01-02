@@ -37,6 +37,8 @@ Libraries: three.js (MIT), Rapier (Apache-2.0).
 | Colossus Nine, Undertow, Number Four, the other seven of the Eight, the lost human, in English and German | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone Inc., every character is a mix of its preset voices, then changed with own effects. Read from the npm packages @3sln/donki-lle-voice-multi, -multi-2 and -multi-3 (0.1.1), a copy in the sherpa-onnx form | Model: BigScience Open RAIL-M (free, also for published games, as long as it is said that the voices are machine made). Code: MIT |
 | Running the model | sherpa-onnx | Apache-2.0 |
 | Nuvok's sounds | calculated by `tools/voice/build_nuvok.py`, no recording and no AI voice | made for this game |
+| The voices of the animals and enemies | calculated by `tools/sound/build_creatures.py`, no recording | made for this game |
+| Ferns, bushes, flowers, mushrooms, logs, stones, ice, shells, bones, dead trees | modelled in Blender by `tools/blender/build_wild.py`, nothing taken over | made for this game |
 | Checking every line (not part of the game) | Whisper base by OpenAI | MIT |
 
 The lines stand in `src/lines.json`. `tools/voice/build_voices.py` speaks them again after a change.

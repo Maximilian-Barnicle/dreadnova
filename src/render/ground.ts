@@ -6,7 +6,7 @@ import { swell, waterMaterial } from './water';
 import * as TSL from 'three/tsl'; const TS = TSL as any;
 import { blocks, TEMPLE } from '../sim/level';
 import { RANGE, Trample, tracks } from './trample'; import { net, wet as under, shine } from './deep';
-import { CAST } from './shadows';
+import { CAST } from './shadows'; import { pieces } from './pieces'; import { sunDir, shine as sunlight } from './sun';
 
 export type Tex = Record<string, THREE.Texture>;
 import type { Relief } from './relief';
@@ -71,6 +71,7 @@ function groundMaterial(t: Tex, detail: number, depth: boolean, trample: Trample
     if (detail) { const gn = texture(t.grass_n, xz.mul(.31)).xyz.mul(2).sub(1), pn = texture(t.pebble_n, xz.mul(.34)).xyz.mul(2).sub(1); bend.addAssign(vec3(gn.x, 0, gn.y.negate()).mul(g.mul(.6)).add(vec3(pn.x, 0, pn.y.negate())  .mul(max(wet, earth).mul(.8)))); }
     bend.assign(mix(bend, bend.mul(.45).add(vec3(.8, 0, .6).mul(TS.cos(rp).mul(-.34).mul(rk))), bed));
     const snow = vec3(.80, .86, .95).mul(wob.mul(.16).add(1)).toVar(), sb = bend.mul(.16).toVar();
+    /* the wind has drawn long low ridges into the snow, blue in their lee, and single crystals flash in the sun */ const sparkle = float(0).toVar(); TS.If(s.greaterThan(.02).and(away.lessThan(260)), () => { const near = smoothstep(260, 40, away), bow = texture(t.grass_c, xz.mul(.0041)).level(4).rg.sub(.3).mul(34), a = xz.x.mul(.86).add(xz.y.mul(.51)).add(bow.x), b = xz.y.mul(.86).sub(xz.x.mul(.51)).add(bow.y), ridge = (o: any, u: any) => texture(t.rock_c, vec2(b.add(u).mul(.031), a.add(o).mul(.066))).level(away.mul(.02).min(3).add(2.2)).g.add(texture(t.grass_c, vec2(b.add(u).mul(.085), a.add(o).mul(.17))).level(away.mul(.04).min(4).add(2)).g.mul(.35)), h0 = ridge(0, 0), dx = ridge(.45, 0).sub(h0), dz = ridge(0, .9).sub(h0).mul(.5); sb.addAssign(vec3(dx.mul(.86).sub(dz.mul(.51)), 0, dx.mul(.51).add(dz.mul(.86))).mul(-2.3).mul(near)); snow.mulAssign(mix(vec3(1), mix(vec3(.88, .94, 1.0), vec3(1.04, 1.03, 1.0), smoothstep(.16, .40, h0)), near)); if (detail) { const q = floor(xz.mul(46)), r = fract(sin(dot(q, vec2(12.9898, 78.233))).mul(43758.5453)), v = cameraPosition.sub(positionWorld).normalize(), w = fract(r.mul(7.31).add(v.x.mul(5.3)).add(v.y.mul(3.1)).add(v.z.mul(4.7))); sparkle.assign(smoothstep(.975, 1, w).mul(smoothstep(.55, .9, r)).mul(smoothstep(15, 3, away))); } });
     if (trample) {
       const uv = xz.div(RANGE), e = 1.3 / 384, near = smoothstep(RANGE * .48, RANGE * .40, length(xz.sub(cameraPosition.xz)));
       const h = texture(trample.tex, uv), hx = texture(trample.tex, uv.add(vec2(e, 0))), hz = texture(trample.tex, uv.add(vec2(0, e))), H = (q: any) => q.g.mul(.7).sub(q.r);
@@ -91,7 +92,7 @@ function groundMaterial(t: Tex, detail: number, depth: boolean, trample: Trample
     c.assign(mix(c, snow, s)); bend.assign(mix(bend, sb, s));
     bentN.assign(normalize(n.add(bend))); rough.assign(mix(mix(float(.86), float(.95), g), float(.62), s).sub(land.w.mul(.45)).sub(inY.mul(.06)).sub(wetY.mul(inY).mul(.62)));
     // lava: a skin of dark crust that breaks open where it flows
-    const run = time.mul(.012), crust = texture(t.rock_c, xz.mul(.021).add(vec2(run, run.mul(-.7)))).g.add(texture(t.rock_c, xz.mul(.0063).sub(run.mul(.4))).g), melt = smoothstep(.20, .66, map.z.add(crust.sub(.62).mul(.95))).toVar(); hot.assign(mix(vec3(1.1, .06, .005), vec3(4.2, 1.02, .10), smoothstep(.45, 1, melt)).mul(melt).mul(smoothstep(.02, .22, map.z)));
+    const run = time.mul(.012), crust = texture(t.rock_c, xz.mul(.021).add(vec2(run, run.mul(-.7)))).g.add(texture(t.rock_c, xz.mul(.0063).sub(run.mul(.4))).g), melt = smoothstep(.20, .66, map.z.add(crust.sub(.62).mul(.95))).toVar(); hot.assign(mix(vec3(1.1, .06, .005), vec3(4.2, 1.02, .10), smoothstep(.45, 1, melt)).mul(melt).mul(smoothstep(.02, .22, map.z)).add((sunlight as any).mul(sparkle).mul(s).mul(smoothstep(0, .25, (sunDir as any).y)).mul(1.6)));
     // valleys see less of the sky than ridges
     return c.mul(mask.w).mul(mix(float(1), smoothstep(.20, .95, plan.z).mul(.62).add(.50), wide));
   });
@@ -225,6 +226,6 @@ export function buildBlocks(scene: THREE.Scene, t: Tex) {
   // the drowned temple still holds a little power: thin lines of blue light run through carved bands, like the lines on the suit
   m.emissiveNode = Fn(() => { const l = varying(attribute('course', 'vec3')) as any, old = max((varying(attribute('wood', 'float')) as any).negate(), 0), y = l.y.add(400).mod(6.3), band = smoothstep(.62, .60, abs(y.sub(3.1))), q = vec2(l.x.mul(1.35), y.sub(3.1).mul(1.35)), cx = fract(q.x).sub(.5), id = floor(q.x), h = fract(sin(id.mul(91.7).add(floor(l.y.add(400).div(6.3)).mul(17.3))).mul(4371.3)), ln = (d: any) => smoothstep(.115, .07, abs(d)), sign = max(max(ln(cx.sub(h.sub(.5).mul(.5))).mul(step(abs(q.y), .5)), ln(q.y.sub(h.mul(.7).sub(.35))).mul(step(cx, .3))), ln(length(vec2(cx, q.y.add(h.sub(.5).mul(.5)))).sub(.2)).mul(step(.45, h))), edge = ln(abs(y.sub(3.1)).sub(.58).mul(1.4)), beat = sin(TS.time.mul(.8).sub(l.y.mul(.35)).add(id.mul(.6))).mul(.35).add(.65), worn = smoothstep(.13, .24, texture(t.rock_c, vec2(l.x, l.y).mul(.043)).g); const tq = positionWorld.xz.sub(vec2(TEMPLE.x, TEMPLE.z)), tr = length(tq), ta = atan(tq.y, tq.x), arc = (R: number, k: number, o: number) => ln(tr.sub(R).mul(1.5)).mul(step(.0, sin(ta.mul(k).add(o)).add(.55))), eye = max(max(max(arc(3.42, 3, .4), arc(1.72, 5, 1)), ln(tr.sub(.62).mul(1.5))), ln(fract(ta.div(6.2832).mul(24)).sub(.5).mul(tr).mul(.4)).mul(step(2.75, tr)).mul(step(tr, 3.05))).mul(step(.5, (TS.normalWorldGeometry as any).y)).mul(step(tr, 6)).mul(old).mul(smoothstep(.10, .20, texture(t.rock_c, positionWorld.xz.mul(.13)).g));
     return vec3(.05, .62, 1.25).mul(eye.mul(sin(TS.time.mul(.8).sub(tr)).mul(.35).add(.75)).mul(1.5)).add(vec3(.05, .62, 1.25).mul(max(sign, edge.mul(.7)).mul(band).mul(old).mul(worn).mul(beat).mul(step(l.z, .5))).mul(1.7)); })();
-  const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; scene.add(me); return me;
+  const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; scene.add(me); return pieces(me, 110, 620);
 }
 void positionLocal; void uniform; void noise;

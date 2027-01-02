@@ -56,7 +56,7 @@ export function landAt(x: number, z: number) {
 
 /** a line of points x, z, y: distance to it and the height along it */
 type Line = [number, number, number][];
-function along(L: Line, x: number, z: number) {
+export function along(L: Line, x: number, z: number) {
   let best = 1e9, by = 0;
   for (let i = 0; i < L.length - 1; i++) {
     const [ax, az, ay] = L[i], [bx, bz, bY] = L[i + 1], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - ax - dx * t, z - az - dz * t);

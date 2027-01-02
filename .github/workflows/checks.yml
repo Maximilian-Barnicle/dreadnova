@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['moves', 'boss:attacks', 'boss:duel', 'tow:attacks', 'tow:duel', 'regions', 'wilds:live', 'wilds:walk', 'wilds:fight']
+        part: ['moves', 'boss:attacks', 'boss:duel', 'tow:attacks', 'tow:duel', 'regions', 'wilds:live', 'wilds:walk', 'wilds:fight', 'echo']
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

@@ -17,8 +17,29 @@ const ROPE_K = move([
 const YANK_K = move([
   [0, {}], [.55, { h: 5.0, lean: -.6, hx: -.2, ...both(2.4, 7.2, -4.2) }, 'out'], [.95, { h: 6.5, lean: .24, hx: .3, ...both(8.4, 8.2, -1.4) }, 'in'], [3.3, { h: 6.1, lean: .05, hx: .1, ...both(8.0, 8.8, -3.0) }], [3.75, { h: 6.9, lean: .3, hx: .3, ...both(9.0, 10.8, -.4) }, 'out'], [3.98, { h: 4.9, lean: -.62, hx: -.2, ...both(1.3, 4.6, -5.8) }, 'in'], [4.9, { h: 5.0, lean: -.58 }], [5.6, REST],
 ]);
+/** drives both fists into the floor and turns the works with his whole body, until he tears them out again */
+const WORKS_K = move([
+  [0, {}], [.7, { h: 6.9, lean: .30, hx: .2, ...both(5.6, 12.4, -1.2) }, 'out'], [1.05, { h: 4.3, lean: -.74, hx: -.1, ...both(3.5, 1.5, -5.0) }, 'in'], [10.4, { h: 4.4, lean: -.70 }], [10.9, { h: 6.9, lean: .22, hx: .3, ...both(7.4, 9.0, -1.6) }, 'out'], [11.6, REST],
+]);
+/** the lanes of the war factory: how far beside his middle, and which way they run first (1 = away from him) */ export const LANES = [[-14.4, -1], [-7.2, 1], [0, -1], [7.2, 1], [14.4, -1]] as const, LANE_W = 6.8, PRESS = { w: 5.8, l: 4.8, T: 2.7, at: [13, 27] as const };
+/** the works that stand in the arena: place, the way the lanes run, how far everything has come out of the ground, and where every press hangs (0 = up, 1 = down) */
+export interface Works { x: number; z: number; d: { x: number; z: number }; up: number; on: number; /** how far each lane has run, for the picture */ run: number[]; way: number[]; flip: number; press: number[]; jam: boolean }
 
 export const MORE: Attack[] = [
+  // WAR FACTORY: belts and presses come out of the floor while his fists are stuck in it. Two kinds of lanes: away from him, or right to his open heart.
+  { id: 'factory', rank: 1, phase: 1, min: 6, max: 40, cool: 34, dur: 11.6, run(b, t, first) {
+    const B = b.body, me = b.me, T0 = 1.05, END = 10.2; if (first) { say(b, 'charge', 1.3); b.works = null; } if (t < .8) b.face(3); B.play(WORKS_K, t); b.brace(2.9, .9); b.gaze = .6; swift(b, t, .8, 1.1, 26); swift(b, t, 10.4, 10.9, 14); b.want.open = span(t, 1.3, 1.7) * (1 - span(t, 10.6, 11)); const turning = span(t, 1.6, 2.1) * (1 - span(t, END - .3, END + .2)); B.tremble = .35 * turning; { const q = Math.sin(t * 5.2) * turning; B.more('twist', .05 * q); B.shove('R', 0, .25 * q, 0); B.shove('L', 0, -.25 * q, 0); }
+    if (once(b, 'in', t, T0)) { const d = b.fwd; b.works = { x: b.p.x, z: b.p.z, d: { x: d.x, z: d.z }, up: 0, on: 0, run: [0, 0, 0, 0, 0], way: LANES.map(l => l[1] as number), flip: 0, press: new Array(10).fill(0), jam: false }; b.ring(b.local(v3(0, 0, -4.8)), 15, 30, 16); b.jolt(4); b.w.emit({ t: 'crush', p: b.local(v3(0, 0, -4.8)), r: 4 }); }
+    const w = b.works; if (!w) return; w.up = span(t, T0 + .05, 1.9) * (1 - span(t, END, 11)); w.on = turning; if (once(b, 'go', t, 1.7)) say(b, 'magnet', .8);
+    /* in the middle all lanes turn round: a warning light, then the other way */ const TURN = 6.0; w.flip = span(t, TURN - .9, TURN - .3) * (1 - span(t, TURN + .1, TURN + .5)); if (once(b, 'turn', t, TURN)) { w.way = w.way.map(v => -v); b.w.emit({ t: 'thud', p: { ...b.p }, v: 1.5 }); say(b, 'charge', .7); } const ease = Math.min(1, Math.abs(t - TURN) / .35), V = (5.0 + .5 * b.rank) * turning * ease; for (let i = 0; i < 5; i++) w.run[i] += w.way[i] * V * DT;
+    const r = { x: -w.d.z, z: w.d.x }, X = me.p.x - w.x, Z = me.p.z - w.z, u = X * r.x + Z * r.z, deep = X * w.d.x + Z * w.d.z, y0 = ARENA.y, feet = me.p.y - surface(me.p.x, me.p.z); let lane = -1; for (let i = 0; i < 5; i++) if (Math.abs(u - LANES[i][0]) < LANE_W / 2 + .2) lane = i; const inside = Math.hypot(me.p.x - ARENA.x, me.p.z - ARENA.z) < ARENA.r - 1;
+    /* the belt takes along whoever stands on it */ if (lane >= 0 && V > 0 && feet < .5 && !me.dead && deep > 4.6 && inside) { const k = w.way[lane] < 0 ? clamp((deep - 5.2) / 2, 0, 1) : 1; me.shove(w.d.x * w.way[lane] * V * k * DT, w.d.z * w.way[lane] * V * k * DT); }
+    /* every press has its own beat; a field of light under it comes first */ for (let i = 0; i < 5; i++) for (let k = 0; k < 2; k++) { const n = i * 2 + k, P = PRESS.T - .12 * b.rank, off = (i * .41 + k * .5) % 1 * P, c = t - 2.3 - off, lap = Math.floor(c / P), f = c - lap * P, x = w.x + r.x * LANES[i][0] + w.d.x * PRESS.at[k], z = w.z + r.z * LANES[i][0] + w.d.z * PRESS.at[k], end = c < 0 || t - f + 1.3 > END; if (end) { w.press[n] = Math.max(0, w.press[n] - DT * 2); continue; }
+      if (once(b, `w${n}.${lap}`, f, 0)) b.marks.push({ x, z, y: y0, r: 0, t: 0, T: .95, dmg: 0, kind: 'rush', w: PRESS.w, l: PRESS.l, yaw: Math.atan2(-w.d.x, -w.d.z) });
+      w.press[n] = f < .95 ? -.10 * span(f, .5, .85) : f < 1.03 ? (f - .95) / .08 : f < 1.3 ? 1 : 1 - span(f, 1.3, 2.1);
+      if (once(b, `s${n}.${lap}`, f, 1.02)) { const near = Math.hypot(me.p.x - x, me.p.z - z); if (Math.abs(u - LANES[i][0]) < PRESS.w / 2 + .15 && Math.abs(deep - PRESS.at[k]) < PRESS.l / 2 + .15 && me.p.y - y0 < 5.5) b.hurt(26, v3(x, y0, z), 'fist'); if (near < 22) { b.w.emit({ t: 'crush', p: v3(x, y0, z), r: 2.6 }); b.w.quake(v3(x, y0, z), 9, 5); } } }
+    if (once(b, 'out', t, END)) say(b, 'rumble', 1);
+  } },
   // BOMB CARPET: rows of bombs roll from him over the whole arena and back again. Every row has a gap, and the gap wanders.
   { id: 'carpet', rank: 1, phase: 0, min: 0, max: 70, cool: 18, dur: 7.8, run(b, t, first) {
     const B = b.body, OUT = 7, ROWS = 12, STEP = .40, GAP = b.rank > 2 ? 3.1 : 3.8, T0 = 1.0; if (first) { say(b, 'salvo'); b.mem.g = 0; } if (t < .9) b.face(2.4); B.play(STORM, t < 6.2 ? t : t + .7); b.brace(2.5, .5); b.gaze = .5; B.tremble = .25 * span(t, 1, 1.2) * (1 - span(t, 5.6, 6));

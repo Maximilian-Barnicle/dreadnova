@@ -25,17 +25,19 @@ export const RULES: Rule[] = [
 const rng = (s: number) => () => { s = (s * 48271 + 11) % 2147483647; return s / 2147483647; }, cells = new Map<number, Small[]>();
 /** which way the ground looks. Taken from the plan of the land, because asking the finished ground would build far squares on the spot */ const up = (x: number, z: number) => { const e = 1, a = height(x - e, z) - height(x + e, z), b = height(x, z - e) - height(x, z + e), l = Math.hypot(a, 2 * e, b); return [a / l, 2 * e / l, b / l] as const; };
 const look = (x: number, z: number): Ctx => { const l = landAt(x, z), { sand, meadow, forest, rock, snow: snowy, rust, ash } = l, h = height(x, z), W = waterAt(x, z), ny = up(x, z)[1], L = { sand, meadow, forest, rock, snow: snowy, rust, ash, lava: l.lava }, sn = snowAt(x, z, h, ny, L); let wood = 0; const i = Math.floor((x - X0) / PATCH), j = Math.floor((z - Z0) / PATCH); if (forest > .1 && i >= 0 && j >= 0 && i < 256 && j < 256) for (const t of patch(i, j).trees) if (Math.hypot(t.x - x, t.z - z) < 8) wood++; return { h, up: h - W, sand, meadow, forest, rock, snowy, rust, ash, steep: steep(x, z), snow: sn, wood, grass: grassAt(x, z, h, ny, L), p: noise(x * .017 + 9, z * .017), q: noise(x * .031, z * .031 + 70) }; };
-/** everything small in one square */
-export function cell(i: number, j: number): Small[] {
-  const key = i * 2048 + j, old = cells.get(key); if (old) return old; const out: Small[] = [], x0 = X0 + i * CELL_S, z0 = Z0 + j * CELL_S, R = rng(((key * 7919) % 2147483000) + 17); for (let q = 0; q < 3; q++) R(); if (cells.size > 2600) for (const k of cells.keys()) { cells.delete(k); if (cells.size < 2200) break; } cells.set(key, out);
-  if (height(x0 + 8, z0 + 8) < waterAt(x0 + 8, z0 + 8) - 7 || inCity(x0 + 8, z0 + 8, 10)) return out;
+/** everything small in one square, at once */ export function cell(i: number, j: number): Small[] { const g = sow(i, j); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/** the same in slices, one for each middle, so that no picture has to wait for it */
+export function* sow(i: number, j: number): Generator<void, Small[]> {
+  const key = i * 2048 + j, old = cells.get(key); if (old) return old; const out: Small[] = [], x0 = X0 + i * CELL_S, z0 = Z0 + j * CELL_S, R = rng(((key * 7919) % 2147483000) + 17); for (let q = 0; q < 3; q++) R(); if (cells.size > 2600) for (const k of cells.keys()) { cells.delete(k); if (cells.size < 2200) break; }
+  if (height(x0 + 8, z0 + 8) < waterAt(x0 + 8, z0 + 8) - 7 || inCity(x0 + 8, z0 + 8, 10)) { cells.set(key, out); return out; }
   for (let n = 0; n < 7; n++) {
+    if (n) yield;
     const cx = x0 + R() * CELL_S, cz = z0 + R() * CELL_S, pick = R(), many = R(), turn = R() * 6.28, c = look(cx, cz); if (c.steep > .95) continue; let all = 0; const w = RULES.map(r => { const v = Math.max(0, r[1](c)); all += v; return v; }); if (all < .04 || R() > Math.min(1, all * 1.3)) continue; let q = pick * all, k = 0; while (k < w.length - 1 && (q -= w[k]) > 0) k++;
     const [id, fits, [lo, hi], apart, [s0, s1], lean] = RULES[k], count = lo + Math.floor(many * (hi - lo + .99)); for (let a = 0; a < count; a++) {
       const d = a ? apart * Math.sqrt((a + R() * .8) / count) : 0, t = turn + a * 2.4 + R() * .6, x = cx + Math.cos(t) * d, z = cz + Math.sin(t) * d, r = R() * 6.28, big = R(), own = R(); if (!free(x, z, .4)) continue; const o = a ? look(x, z) : c; if (fits(o) < .03 || o.steep > 1.05) continue; const N = up(x, z), float = id === 'lilies' ? waterAt(x, z) - .012 : o.h - .03;
-      if (RIVER && x > -500 && x < 0 && z < -400 && z > -1100 && id !== 'pebbles' && along(RIVER, x, z).d < 7) continue; out.push({ k: id, x, z, y: float, s: s0 + (s1 - s0) * (a ? big * .85 : .5 + big * .5), r, nx: N[0] * lean, nz: N[2] * lean, c: own, snow: o.snow });
+      if (RIVER && x > -500 && x < 0 && z < -400 && z > -1100 && id !== 'pebbles' && along(RIVER, x, z).d < 7) continue; out.push({ k: id, x, z, y: float, s: 1.35 * (s0 + (s1 - s0) * (a ? big * .85 : .5 + big * .5)), r, nx: N[0] * lean, nz: N[2] * lean, c: own, snow: o.snow });
     }
-  } return out;
+  } cells.set(key, out); return out;
 }
 /** logs, stumps and dead trees of a larger square, as the undergrowth wants them */
 export function fallen(i: number, j: number): Small[] { return i < 0 || j < 0 || i > 255 || j > 255 ? [] : patch(i, j).wood.map(w => ({ k: w.k, x: w.x, y: w.y, z: w.z, s: w.s, r: w.r, nx: w.nx, nz: w.nz, c: (w.r * 7.7) % 1, snow: w.k === 'snowtree' ? 1 : snowAt(w.x, w.z) })); }

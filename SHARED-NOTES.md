@@ -17,8 +17,7 @@ One memory for the two helpers that build Dreadnova: **Duet** and the **Dreadnov
 
 | What | Branch | Since |
 |---|---|---|
-| Undertow: openings and ways to stop her, like Colossus Nine has | `undertow-openings` | 2 Jan |
-| New attacks for both bosses | next | 2 Jan |
+| New attacks for both bosses | `new-blows` | 2 Jan |
 | Wild animals and enemies, spread over the whole world | next | 2 Jan |
 | The world: trees, grass, snow, fuller regions, light, adaptive detail, sound that follows the shapes | next | 2 Jan |
 | The hero's model and armor (looks only, not his moves) | last | 2 Jan |
@@ -36,6 +35,7 @@ Files that change for this: `src/sim/` `boss`, `undertow`, `towkeys`, `ninekeys`
 
 | Date | What | Where in the code | Pull request |
 |---|---|---|---|
+| 2 Jan | Undertow: chains of moves, she drinks after every chain, her bite gets stuck in the outer stones or is stopped by a late shield, two short moves | `src/sim/undertow.ts` (`CHAINS`, `stagger`, `still`), `src/sim/towkeys.ts`, `tests/rhythmtow.ts`; shared with Nine: `Kit.chains`, `Kit.long`, `reach` in `src/sim/boss.ts` | 54 |
 | 2 Jan | This file | `SHARED-NOTES.md`, `CLAUDE.md` | 53 |
 | 1 Jan | Colossus Nine: chains of moves, an opening after every chain, stunned by pillars, by a late shield and by his own saws | `src/sim/boss.ts` (`draw`, `vent`, `stun`, `free`), `tests/rhythm.ts` | 52 |
 | 1 Jan | No hitches from far camps or nightfall; lessons, fight signs and menus have room on a phone | `src/main.ts`, `src/style.css`, `tests/hud.mjs` | 47 to 51 |

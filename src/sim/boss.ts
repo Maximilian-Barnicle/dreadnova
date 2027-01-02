@@ -25,8 +25,9 @@ export type PartName = typeof PARTS[number];
 const BOX: Partial<Record<PartName, [number, number, number, number, number, number]>> = { pelvis: [1.6, .8, 1.0, 0, 0, 0], torso: [2.9, 1.9, 1.05, 0, 1.75, .15], head: [.75, .6, 1.0, 0, .5, -.3], core: [.85, .85, .45, 0, 0, 0], armR: [1.1, 1.6, 1.05, .2, -.7, 0], armL: [1.1, 1.6, 1.05, -.2, -.7, 0], foreR: [.9, 1.5, .95, .1, -1.4, 0], foreL: [.9, 1.5, .95, -.1, -1.4, 0], fistR: [.85, 1.2, .85, 0, -1.1, 0], fistL: [.85, 1.2, .85, 0, -1.1, 0], thighR: [.75, 1.45, .85, 0, -1.4, 0], thighL: [.75, 1.45, .85, 0, -1.4, 0], shinR: [.7, 1.4, .85, 0, -1.6, 0], shinL: [.7, 1.4, .85, 0, -1.6, 0], kneeR: [.8, .75, .8, 0, 0, -.2], kneeL: [.8, .75, .8, 0, 0, -.2], footR: [.9, .5, 1.6, 0, -.3, -.3], footL: [.9, .5, 1.6, 0, -.3, -.3] };
 
 /** what makes one guardian different from the others */
-export interface Kit { name: string; names: readonly string[]; box: Record<string, [number, number, number, number, number, number]>; arena: { x: number; y: number; z: number; r: number }; roar(): Attack; doom(): Attack; attacks(): Attack[] }
-const NINE: Kit = { name: 'COLOSSUS NINE', names: PARTS, box: BOX as Kit['box'], arena: ARENA, roar: () => ROAR, doom: () => DOOM, attacks: () => ATTACKS };
+export interface Kit { name: string; names: readonly string[]; box: Record<string, [number, number, number, number, number, number]>; arena: { x: number; y: number; z: number; r: number }; roar(): Attack; doom(): Attack; attacks(): Attack[]; /** the chains of moves, and the moves that take long */ chains(): Chain[]; long: Set<string> }
+/** p: from which phase on; each phase forgets the chains of the phase before the last one. solo: only in its own phase */ export interface Chain { p: number; solo?: boolean; a: string[] }
+const NINE: Kit = { name: 'COLOSSUS NINE', names: PARTS, box: BOX as Kit['box'], arena: ARENA, roar: () => ROAR, doom: () => DOOM, attacks: () => ATTACKS, chains: () => CHAINS, long: new Set(['storm', 'scrap', 'bloom', 'loom', 'nova']) };
 export class Colossus {
   static ATT: Attack[] = []; name: string; arena: Kit['arena']; foes: { p: V3; r: number; hp: number; hit: number }[] = []; state: 'sleep' | 'wake' | 'fight' | 'stagger' | /** run hot, stands there and steams */ 'hot' | 'dead' | 'gone' = 'sleep'; t = 0; rank = 1; phase = 0; hp = 1; max = 1; knee = { R: 1, L: 1 }; kneeMax = 1; best = 0;
   p = v3(ARENA.x, 0, ARENA.z - 8); yaw = Math.PI; /** how far the chest is open: over .5 the core can be hurt */ pose = { open: 0 }; want = { open: 0 }; beams: Beam[] = []; rings: Ring[] = []; marks: Mark[] = []; dome: { p: V3; R: number; warn: number } | null = null;
@@ -63,7 +64,7 @@ export class Colossus {
   hit(part: PartName, dmg: number, at: V3) {
     if (this.state === 'sleep') { this.wake(); return 0; } if (this.state === 'dead' || this.state === 'gone' || this.state === 'wake') return 0;
     let k = .14, level = 0; const kn = part === 'kneeR' ? 'R' : part === 'kneeL' ? 'L' : null;
-    if (part === 'core' && this.pose.open > .5) { k = this.free && this.kit === NINE ? 4 : 2.2; level = 2; } else if (part === 'head') { k = .75; level = 1; } else if (kn && this.knee[kn] > 0) { k = 1; level = 2; }
+    if (part === 'core' && this.pose.open > .5) { k = this.free ? 4 : 2.2; level = 2; } else if (part === 'head') { k = .75; level = 1; } else if (kn && this.knee[kn] > 0) { k = 1; level = 2; }
     else if (part === 'torso') { const l = rot({ ...this.parts.torso.q, x: -this.parts.torso.q.x, y: -this.parts.torso.q.y, z: -this.parts.torso.q.z }, sub(at, this.parts.torso.p)); if (l.z > .9 && l.y > 1.2 && l.y < 3.2 && Math.abs(l.x) < 1.2) { k = 1.1; level = 1; } }
     const d = dmg * k; this.parts[part].hit = level ? 1 : .35; if (level) this.hurtT = .12; this.hp -= d;
     this.body.flinch(at, nrm(sub(at, v3(this.me.p.x, this.me.p.y + 1.4, this.me.p.z))), clamp(dmg * (level ? 1 : .55) / 160, level ? .14 : .05, 1), part, this.parts.torso.p);
@@ -75,7 +76,7 @@ export class Colossus {
     if (ph === 3) this.die(); else if (ph > this.phase) { this.phase = ph; if (ph === 2) this.next = this.kit.doom(); this.w.emit({ t: 'bossphase', n: ph }); this.chain = []; this.bag = []; if (this.state === 'fight' && !this.final) this.begin(this.kit.roar()); else this.rose = this.state === 'hot' || this.state === 'stagger'; }
   }
   /** his own weapons thrown back at him: always count, wherever they land */
-  wound(d: number, at: V3) { if (this.state !== 'fight' && this.state !== 'stagger' && this.state !== 'hot') return; this.hp -= d; this.hurtT = .12; this.w.emit({ t: 'armor', p: { ...at }, level: 1 }); if (this.body) this.body.flinch(at, nrm(sub(this.parts.torso.p, at)), clamp(d / 260, .12, 1), 'torso', this.parts.torso.p); this.shake(d / (this.kit === NINE ? 900 : 1500)); this.phases(); }
+  wound(d: number, at: V3) { if (this.state !== 'fight' && this.state !== 'stagger' && this.state !== 'hot') return; this.hp -= d; this.hurtT = .12; this.w.emit({ t: 'armor', p: { ...at }, level: 1 }); if (this.body) this.body.flinch(at, nrm(sub(this.parts.torso.p, at)), clamp(d / 260, .12, 1), 'torso', this.parts.torso.p); this.shake(d / 900); this.phases(); }
   /** takes from the white bar; when it is empty he falls */
   shake(k: number) { if (this.state !== 'fight' || this.final || this.hp <= 0) return; this.poise -= k; if (this.poise <= 0) { this.poise = 1; this.w.emit({ t: 'bossfall' }); this.stagger(Math.random() < .5 ? 'R' : 'L'); } }
   /** seconds of silence between the moment he notices you and his first move, for the scene that shows him; 0 = none */ hush = 0;
@@ -86,11 +87,13 @@ export class Colossus {
   protected meet() { const me = this.me, q = me.dead > 0 ? me.home : me.p, x = q.x - this.p.x, z = q.z - this.p.z; return Math.atan2(-x, -z); }
   protected stagger(s: 'R' | 'L', why: 'bar' | 'wall' | 'parry' | 'knee' = 'bar') { this.state = 'stagger'; this.t = 0; this.mem = { s, quick: why === 'parry', back: why === 'wall' ? this.fwd : null }; this.clear(); this.still(); this.free = { t: 0, T: why === 'parry' ? 4.1 : 5.8, why }; }
   /** nothing of his is left in the air or on the ground: the time that begins now belongs to the player */
-  private still() { this.swarm.scatter(); for (const s of this.swarm.saws) if (s.live && !s.home) { s.live = false; this.w.emit({ t: 'pop', p: v3(s.x, s.y + 1, s.z), big: true }); } this.rings = []; this.chain = []; }
+  /** near enough for kicks to go into the open core */ reach(o: V3) { return Math.hypot(this.p.x - o.x, this.p.z - o.z) < 6.2; }
+  protected still() { this.swarm.scatter(); for (const s of this.swarm.saws) if (s.live && !s.home) { s.live = false; this.w.emit({ t: 'pop', p: v3(s.x, s.y + 1, s.z), big: true }); } this.rings = []; this.chain = []; }
   /** his own strength stops him: he ran into a pillar, or his blow met the shield at the last moment */
   stun(why: 'wall' | 'parry', s: Side = Math.random() < .5 ? 'R' : 'L') { if (this.state !== 'fight' || this.final || this.hp <= 0) return; this.w.emit({ t: 'bossfall', why }); this.stagger(s, why); }
+  /** what one hears when he lets off steam */ protected breath = 'hot';
   /** the chain is over: he has run hot, opens the doors of his chest and lets off steam */
-  protected vent() { this.state = 'hot'; this.t = 0; this.clear(); this.still(); this.free = { t: 0, T: 6.3 - .3 * (this.rank - 1), why: 'hot' }; this.w.emit({ t: 'bossfall', why: 'hot' }); this.w.emit({ t: 'bosscue', id: 'hot', s: 1, p: { ...this.parts.core.p } }); }
+  protected vent() { this.state = 'hot'; this.t = 0; this.clear(); this.still(); this.free = { t: 0, T: 6.3 - .3 * (this.rank - 1), why: 'hot' }; this.w.emit({ t: 'bossfall', why: 'hot' }); this.w.emit({ t: 'bosscue', id: this.breath, s: 1, p: { ...this.parts.core.p } }); }
   protected clear() { this.atk = null; this.beams = []; this.marks = this.marks.filter(m => m.kind === 'rocket'); this.dome = null; this.skid = false; const B = this.body; B.pins = {}; B.plant = {}; B.frozen = false; B.tremble = 0; }
   protected endFinal() { this.final = null; this.suns = []; this.ghosts = []; }
   protected die() { this.free = null; this.endFinal(); this.swarm.scatter(); this.hp = 0; this.state = 'dead'; this.t = 0; this.clear(); this.marks = []; this.rings = []; this.best = Math.max(this.best, this.rank); this.w.emit({ t: 'bossdead', rank: this.rank }); }
@@ -101,7 +104,7 @@ export class Colossus {
   strike(d: number, from: V3, why: string): '' | 'block' | 'parry' | 'hurt' {
     const now = this.w.time; if (d < 30) { this.recent = this.recent.filter(q => now - q[0] < .4); let s = 0; for (const q of this.recent) s += q[1]; if (s + d > 40) return ''; }
     if (this.me.hurt(d, from)) { if (d < 30) this.recent.push([now, d]); this.stats[why] = (this.stats[why] ?? 0) + 1; this.w.emit({ t: 'hurt', d, why }); return 'hurt'; }
-    if (this.me.last === 'parry') { this.swarm.turn(6.5); if (this.kit === NINE && (why === 'fist' || why === 'rush' || why === 'foot')) this.stun('parry'); else this.shake(d < 10 ? .05 : this.kit === NINE ? .25 : .16); } return this.me.last;
+    if (this.me.last === 'parry') { this.swarm.turn(6.5); if (why === 'fist' || why === 'rush' || why === 'foot' || why === 'bite') this.stun('parry'); else this.shake(d < 10 ? .05 : .25); } return this.me.last;
   }
   protected hazards() {
     const me = this.me, a = v3(me.p.x, me.p.y + .22, me.p.z), b = v3(me.p.x, me.p.y + Math.max(.3, me.h - .22), me.p.z), up = me.p.y - surface(me.p.x, me.p.z);
@@ -119,8 +122,8 @@ export class Colossus {
   list() { return this.kit.attacks().filter(a => a.rank <= this.rank && a.phase <= this.phase); }
 
   /** the next chain. Like a pack of cards: none comes twice before all have been there, and it never begins with the move he ended on. A fight begins with a short one, so that the first opening comes soon */
-  protected draw() { const A = this.list().map(a => a.id), fit = (c: string[]) => c.every(n => A.includes(n)); if (!this.bag.length) { this.bag = CHAINS.filter(c => c.p <= this.phase && c.p >= this.phase - 1 && fit(c.a) && (!c.solo || this.phase === c.p)).map(c => [...c.a]); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } }
-    const i = this.bag.findIndex(c => c[0] !== this.last && !(LONG.has(c[0]) && (!this.lead || c[0] === this.lead))), c = this.bag.splice(Math.max(0, i), 1)[0]; this.lead = c[0]; return c; } private lead = '';
+  protected draw() { const A = this.list().map(a => a.id), fit = (c: string[]) => c.every(n => A.includes(n)); if (!this.bag.length) { this.bag = this.kit.chains().filter(c => c.p <= this.phase && c.p >= this.phase - 1 && fit(c.a) && (!c.solo || this.phase === c.p)).map(c => [...c.a]); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } }
+    const i = this.bag.findIndex(c => c[0] !== this.last && !(this.kit.long.has(c[0]) && (!this.lead || c[0] === this.lead))), c = this.bag.splice(Math.max(0, i), 1)[0]; this.lead = c[0]; return c; } protected lead = '';
 
   // ---- movement
   /** a foot came down */
@@ -311,9 +314,8 @@ export const ATTACKS: Attack[] = [
   DOOM,
 ];
 Colossus.ATT = ATTACKS;
-/** the moves that take long: no two chains in a row begin with the same one */ const LONG = new Set(['storm', 'scrap', 'bloom', 'loom', 'nova']);
-/** His chains. p: from which phase on; each phase forgets the chains of the phase before the last one. Every chain has one idea, and the second move always wants something else from the player than the first. */
-const CHAINS: { p: number; solo?: boolean; a: string[] }[] = [
+/** His chains. Every chain has one idea, and the second move always wants something else from the player than the first. */
+const CHAINS: Chain[] = [
   { p: 0, a: ['stomp', 'slam'] }, { p: 0, a: ['storm', 'stomp'] }, { p: 0, a: ['rush', 'stomp'] }, { p: 0, a: ['scrap', 'slam'] }, { p: 0, a: ['slam', 'rush'] }, { p: 0, solo: true, a: ['storm'] },
   { p: 1, a: ['saws', 'rush'] }, { p: 1, a: ['bloom', 'slam'] }, { p: 1, a: ['loom', 'rush'] }, { p: 1, a: ['stomp', 'rush', 'slam'] }, { p: 1, a: ['saws', 'stomp', 'slam'] }, { p: 1, a: ['nova', 'rush'] },
   { p: 2, a: ['bloom', 'rush', 'stomp'] }, { p: 2, a: ['saws', 'loom'] }, { p: 2, a: ['storm', 'rush', 'slam'] }, { p: 2, a: ['slam', 'rush', 'slam'] }, { p: 2, a: ['scrap', 'saws'] }, { p: 2, a: ['stomp', 'nova'] },

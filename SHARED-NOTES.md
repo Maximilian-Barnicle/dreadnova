@@ -34,7 +34,7 @@ Files that change for this: `src/sim/` `boss`, `undertow`, `wildlife`, `foes`, `
 
 | Date | What | Where in the code | Pull request |
 |---|---|---|---|
-| 2 Jan | Twelve new kinds of animals and enemies, and the stalker at last. Six are peaceful, seven fight. No fixed places: each kind has regions, and nobody appears within 48 m or in his sight. A new kind needs a line in `KINDS`, a body, bones and, if it fights, a class | `src/sim/regions.ts`, `wilds.ts` (who and when), `beasts.ts`, `hunters.ts`; `src/render/creatures.ts`, `rigs.ts`; `tests/wilds.ts` | NUMBER |
+| 2 Jan | Twelve new kinds of animals and enemies, and the stalker at last. Six are peaceful, seven fight. No fixed places: each kind has regions, and nobody appears within 48 m or in his sight. A new kind needs a line in `KINDS`, a body, bones and, if it fights, a class | `src/sim/regions.ts`, `wilds.ts` (who and when), `beasts.ts`, `hunters.ts`; `src/render/creatures.ts`, `rigs.ts`; `tests/wilds.ts` | 58 |
 | 2 Jan | The game no longer stops at a warning when a device gives no sound; a film script for the new moves | `src/audio.ts` (`aside`), `tests/film-blows.js` | 56 |
 | 2 Jan | Five new moves. Colossus Nine: bomb carpet, jump rope, magnet heart (kick into it and he falls). Undertow: drumming hands, pearl ring | `src/sim/ninemore.ts`, `src/sim/undertow.ts` (`drums`, `noose`), `src/sim/coil.ts` (`slap`: a hand hits a place in the world) | 55 |
 | 2 Jan | Undertow: chains of moves, she drinks after every chain, her bite gets stuck in the outer stones or is stopped by a late shield, two short moves | `src/sim/undertow.ts` (`CHAINS`, `stagger`, `still`), `src/sim/towkeys.ts`, `tests/rhythmtow.ts`; shared with Nine: `Kit.chains`, `Kit.long`, `reach` in `src/sim/boss.ts` | 54 |

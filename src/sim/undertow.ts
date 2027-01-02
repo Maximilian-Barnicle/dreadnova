@@ -56,7 +56,7 @@ export class Undertow extends Colossus {
   wound(d: number, at: V3) { if (this.state === 'fight' || this.state === 'stagger' || this.state === 'hot') this.long.flinch(at, nrm(sub(this.parts.n2.p, at)), clamp(d / 260, .12, 1), 'neck'); super.wound(d, at); }
   /** a charged shot into her head while the ring is gold splits the falling lake */
   private gild(part: string, dmg: number) { const s = this.sky; if (s && s.gold && !s.way && part === 'head' && dmg > 90) { s.way = 'clash'; } }
-  protected stagger(s: 'R' | 'L', why: 'bar' | 'wall' | 'parry' | 'knee' = 'bar') { this.state = 'stagger'; this.t = 0; this.mem = { s, quick: why === 'parry' }; this.clear(); this.still(); this.free = { t: 0, T: why === 'parry' ? 4.1 : 6.5, why }; }
+  protected stagger(s: 'R' | 'L', why: 'bar' | 'wall' | 'parry' | 'knee' | 'kick' = 'bar') { this.state = 'stagger'; this.t = 0; this.mem = { s, quick: why === 'parry' }; this.clear(); this.still(); this.free = { t: 0, T: why === 'parry' ? 4.1 : 6.5, why }; }
   protected still() { super.still(); this.walls = []; this.blades = []; }
   protected breath = 'drink';
   /** her head lies on the stones or at the water: that is where one can kick her */ reach(o: V3) { const h = this.parts.head.p; return Math.hypot(h.x - o.x, h.z - o.z) < 5 && Math.abs(h.y - o.y) < 4.5; }

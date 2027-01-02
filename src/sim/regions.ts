@@ -1,5 +1,5 @@
 import { V3, v3 } from './world';
-import { surface, waterAt, landAt, steep, snowAt, trodden, ARENA, YARD, SEA } from './terrain';
+import { surface, waterAt, landAt, steep, snowAt, trodden, ready, ARENA, YARD, SEA } from './terrain';
 import { checkpoints, TEMPLE } from './level';
 import { inCity } from './city';
 
@@ -19,7 +19,7 @@ export const KINDS: Kind[] = [
   { id: 'strider', where: ['shore'], group: [1, 4], mood: 'shy', size: 2.2, steep: [0, .3], water: [.05, .7], share: 3, most: 1 },
   { id: 'tortoise', where: ['forest', 'meadow'], group: [1, 2], mood: 'calm', size: 2.0, steep: [0, .25], share: 1, most: 1 },
   { id: 'boar', where: ['forest'], group: [1, 3], mood: 'proud', size: 1.2, steep: [0, .4], share: 2, most: 1 },
-  { id: 'stalker', where: ['forest', 'cliffs', 'rust'], group: [1, 3], mood: 'hostile', size: 1.6, steep: [0, .5], share: 1, most: 1 },
+  { id: 'stalker', where: ['forest', 'cliffs', 'rust'], group: [1, 2], mood: 'hostile', size: 1.6, steep: [0, .5], share: 1, most: 1 },
   { id: 'hound', where: ['ash', 'rust'], group: [3, 5], mood: 'hostile', size: 1.1, steep: [0, .5], share: 2, most: 1 },
   { id: 'maw', where: ['snow'], group: [1, 1], mood: 'hostile', size: 2.6, steep: [0, .4], share: 1, most: 1 },
   { id: 'burrower', where: ['dunes', 'beach'], group: [1, 2], mood: 'hostile', size: 1.5, steep: [0, .25], share: 1, most: 1 },
@@ -54,8 +54,9 @@ export function unseen(eye: Eye, k: Kind, x: number, z: number) {
 }
 export interface Find { kind: Kind; at: V3[] }
 /** One try: somewhere around him, who would live there, and is there room for all of them? Null most of the time; it is called a few times a second. */
-export function find(eye: Eye, dark: number, here: (id: string) => number, only: (k: Kind) => boolean = () => true, R = Math.random): Find | null {
-  const a = R() * 6.283, d = 60 + R() * 150, x = eye.p.x + Math.cos(a) * d, z = eye.p.z + Math.sin(a) * d; if (!free(x, z)) return null; const of = [...regionsAt(x, z)]; if (!of.length) return null;
+const next = { x: 0, z: 0, n: 0 }; export function find(eye: Eye, dark: number, here: (id: string) => number, only: (k: Kind) => boolean = () => true, R = Math.random): Find | null {
+  /* a place whose land is still being worked out is asked for again until it is there */ let x = next.x, z = next.z; if (next.n <= 0 || H(x - eye.p.x, z - eye.p.z) > 215 || H(x - eye.p.x, z - eye.p.z) < 55) { const a = R() * 6.283, d = 60 + R() * 150; x = next.x = eye.p.x + Math.cos(a) * d; z = next.z = eye.p.z + Math.sin(a) * d; next.n = 240; } next.n--;
+  for (let t = 1; t > 0; t -= .2) if (!ready(eye.p.x + (x - eye.p.x) * t, eye.p.z + (z - eye.p.z) * t)) return null; next.n = 0; if (!free(x, z)) return null; const of = [...regionsAt(x, z)]; if (!of.length) return null;
   const may = KINDS.filter(k => only(k) && k.where.some(r => of.includes(r)) && here(k.id) < k.most && !(k.when === 'day' && dark > .5) && !(k.when === 'night' && dark < .5) && suits(k, x, z)); let s = may.reduce((n, k) => n + k.share, 0) * R(); const k = may.find(k => (s -= k.share) < 0); if (!k || !unseen(eye, k, x, z)) return null;
   const n = k.group[0] + Math.floor(R() * (k.group[1] - k.group[0] + 1)), at: V3[] = [], room = 1.6 + k.size * 1.6;
   for (let i = 0; i < n; i++) for (let t = 0; t < 14; t++) { const b = R() * 6.283, r = i ? 1 + Math.sqrt(R()) * (4 + n * room * .6) : 0, X = x + Math.cos(b) * r, Z = z + Math.sin(b) * r; if (!suits(k, X, Z) || !free(X, Z) || !unseen(eye, k, X, Z) || at.some(p => H(p.x - X, p.z - Z) < room)) continue; const g = surface(X, Z), w = waterAt(X, Z); at.push(v3(X, k.water && k.water[0] > 3 ? g + (w - g) * (.25 + .5 * R()) : g, Z)); break; }

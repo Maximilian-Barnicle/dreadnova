@@ -2,7 +2,8 @@
 y = up, front = -z, metres. Parts: neck (straight, bent later in the game), head, jaw, arm, fore, hand (right side), heart.
 Vertex colour: r = pale bone, g = inner light, b = hollows, a = thin fin. usage: build_undertow.py out.glb [preview.png] [voxel scale]"""
 import sys, os, json, math, numpy as np
-from skimage.measure import marching_cubes
+try: from skimage.measure import marching_cubes
+except ImportError: from nets import marching_cubes
 from scipy.ndimage import gaussian_filter, map_coordinates
 out = sys.argv[1]; prev = sys.argv[2] if len(sys.argv) > 2 else None; Q = float(sys.argv[3]) if len(sys.argv) > 3 else 1.
 rng = np.random.default_rng(5); NV = [gaussian_filter(rng.standard_normal((48, 48, 48)), 1.0, mode='wrap') for _ in range(2)]; NV = [n / np.abs(n).max() for n in NV]
@@ -25,7 +26,7 @@ def curve(pts, n=8):
     for u in t:
         i = min(int(u), len(P) - 2); f = u - i; a, b, c, d = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]; o.append(b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))))
     return o
-PARTS = {}; SHEETS = {}
+PARTS = {}; SHEETS = {}; REACH = {}      # REACH: how far a part looks for its own hollows, 1 = .12, .3 and .7 metres
 def sheet(k, A, B): SHEETS[k] = (np.array(A, float), np.array(B, float))      # skin between two spines, added as real triangles afterwards
 def part(name, lo, hi, vox, tris):
     def d(f): PARTS[name] = (f, lo, hi, vox * Q, tris); return f
@@ -134,7 +135,7 @@ def build(name):
     SHEETS.clear(); f, lo, hi, v, tris = PARTS[name]; ax = [np.arange(lo[i], hi[i] + v, v, dtype=np.float32) for i in range(3)]; D = np.empty([len(a) for a in ax], np.float32)
     for i in range(0, len(ax[0]), 24): g = np.meshgrid(ax[0][i:i + 24], ax[1], ax[2], indexing='ij'); D[i:i + 24] = f(g)[0]
     V, F, _, _ = marching_cubes(D, 0); V = V * v + np.array(lo); h = v * .7; S = lambda q: f([c.astype(np.float32) for c in q.T]); G = np.stack([S(V + e)[0] - S(V - e)[0] for e in np.eye(3) * h], 1); G /= np.linalg.norm(G, axis=1, keepdims=True) + 1e-9
-    _, b, l, t = S(V); ao = np.clip(sum((S(V + G * k)[0] / k) for k in (.12, .3, .7)) / 3, 0, 1); F = F[:, ::-1] if ((np.cross(V[F[:200, 1]] - V[F[:200, 0]], V[F[:200, 2]] - V[F[:200, 0]]) * G[F[:200, 0]]).sum(1).mean() < 0) else F
+    _, b, l, t = S(V); ao = np.clip(sum((S(V + G * k)[0] / k) for k in np.array((.12, .3, .7)) * REACH.get(name, 1.)) / 3, 0, 1); F = F[:, ::-1] if ((np.cross(V[F[:200, 1]] - V[F[:200, 0]], V[F[:200, 2]] - V[F[:200, 0]]) * G[F[:200, 0]]).sum(1).mean() < 0) else F
     return name, V.astype(np.float32), F.astype(np.uint32), G.astype(np.float32), np.stack([b, l, 1 - ao, t], 1).clip(0, 1).astype(np.float32), tris, skins(name)
 def run():
     global blob

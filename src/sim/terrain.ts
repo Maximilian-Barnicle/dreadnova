@@ -108,6 +108,12 @@ export function tile(i: number, j: number) {
 }
 export const hasTile = (i: number, j: number) => tiles.has(key(i, j));
 /** height of the rendered and simulated surface, matching the grid triangles closely enough for placement */
+/** Is the land here worked out already? If not, a slice of it is worked out now, and after a few calls it is: whoever looks at far places asks this first, so that it never costs more than a fraction of a millisecond at a time */
+let half: { k: number; g: Float32Array; row: number } | null = null;
+export function ready(x: number, z: number) {
+  const i = Math.floor((x - X0) / TILE), j = Math.floor((z - Z0) / TILE), k = key(i, j) as number, n = TC + 1; if (tiles.has(k)) return true; if (half?.k !== k) half = { k, g: new Float32Array(n * n), row: 0 }; const h = half!, x0 = X0 + i * TILE, z0 = Z0 + j * TILE, to = Math.min(n, h.row + Math.max(1, n >> 4));
+  for (let b = h.row; b < to; b++) for (let a = 0; a < n; a++) h.g[b * n + a] = height(x0 + a * CELL, z0 + b * CELL); h.row = to; if (to < n) return false; if (tiles.size > 700) tiles.delete(tiles.keys().next().value!); tiles.set(k, h.g); half = null; return true;
+}
 export function surface(x: number, z: number) {
   const fx = (x - X0) / TILE, fz = (z - Z0) / TILE, i = Math.floor(fx), j = Math.floor(fz), g = tile(i, j), n = TC + 1, p = (fx - i) * TC, q = (fz - j) * TC, a = Math.min(TC - 1, p | 0), b = Math.min(TC - 1, q | 0), u = p - a, v = q - b, o = b * n + a;
   return g[o] * (1 - u) * (1 - v) + g[o + 1] * u * (1 - v) + g[o + n] * (1 - u) * v + g[o + n + 1] * u * v;

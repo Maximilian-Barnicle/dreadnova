@@ -9,7 +9,7 @@ const [, , from, to, only] = process.argv, io = () => new NodeIO().registerExten
 const LIST = {
   hero: { clips: true, less: [.42, .004], pic: [1024, 512], pos: 14, whole: 'MI_Superhero_Male' },
   nova: { pos: 13 }, boulder_01: { pic: [1024, 512], pos: 14 }, coast_rocks_05: { pic: [1024, 512], pos: 14 }, flora: { pos: 14 }, relief: { pos: 14 },
-  pod: { less: [.4, .004], pos: 14 }, colossus: { less: [.6, .003], pos: 14 }, undertow: { pos: 14 }, stalker: { less: [.5, .004], pos: 14 }, yard: { pic: [1024, 512], pos: 14 }, camp: { less: [.42, .010], pos: 14 }, wildlife: { less: [.34, .012], pos: 14 },
+  pod: { less: [.4, .004], pos: 14 }, colossus: { less: [.6, .003], pos: 14 }, undertow: { pos: 14 }, stalker: { less: [.5, .004], pos: 14 }, yard: { pic: [1024, 512], pos: 14 }, camp: { less: [.42, .010], pos: 14 }, wildlife: { less: [.34, .012], pos: 14 }, creatures: { less: [.42, .010], pos: 14 },
 };
 const src = `${from}/../../src/render`, code = fs.readdirSync(src).filter(f => f.endsWith('.ts')).map(f => fs.readFileSync(`${src}/${f}`, 'utf8')).join('\n'), tris = d => d.getRoot().listMeshes().reduce((a, m) => a + m.listPrimitives().reduce((b, p) => b + (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3, 0), 0), verts = d => d.getRoot().listMeshes().reduce((a, m) => a + m.listPrimitives().reduce((b, p) => b + p.getAttribute('POSITION').getCount(), 0), 0);
 for (const [name, o] of Object.entries(LIST)) { if (only && !only.split(',').includes(name)) continue; for (const small of [false, true]) {

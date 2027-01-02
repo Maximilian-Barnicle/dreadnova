@@ -34,7 +34,7 @@ export const BITE_T = move([[0, {}], ...[0, 1, 2].flatMap(i => later(.2 + i * 2.
 /** a single bite, and she is stuck for a moment */
 export const SNAP_T = move([[0, {}], ...later(.2, [...DIVE, ...RISE, ...STRIKE, ...STUCK])]);
 /** two swings, one right after the other */
-export const SWEEP_T = move([[0, {}], [.3, { h: -.2, z: .3, lean: -.05, ...both(7.8, 4.2, -3, 'claw'), ...grip(0), jaw: 0 }], ...later(.95, MOW, true), ...later(1.85, MOW), [2.6, { ...REST, h: -.3 }], [3.2, REST]]);
+export const SWEEP_T = move([[0, {}], [.3, { h: -.2, z: .3, lean: -.05, ...both(7.8, 4.2, -3, 'claw'), ...grip(0), jaw: 0 }], ...later(.95, MOW, true), ...later(2.25, MOW), [3.1, { ...REST, h: -.3 }], [3.9, REST]]);
 /** The lake has run dry in her: she bows, both hands flat on the water, and drinks. A second before it is over her head comes up again */
 const drinks: Record<number, ReturnType<typeof move>> = {};
 export const DRINK_T = (T: number) => drinks[T] ??= move([

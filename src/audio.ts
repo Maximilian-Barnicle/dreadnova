@@ -135,7 +135,7 @@ export class Sound {
   /** the volcano. The light is there at once, the sound comes "late" seconds after it, dull and from its direction */
   erupt(p: P3, power: number, late: number) { void this.get('erupt').then(() => { const dx = p.x - this.ear.x, dz = p.z - this.ear.z, d = Math.hypot(dx, dz) || 1; this.play('erupt', { to: 'nature', at: late, pan: (dx * this.ear.rx + dz * this.ear.rz) / d * .6, g: Math.min(1.5, 2300 / (d + 500)) * (.55 + .45 * power), r: 1.08 - power * .14, lp: 900 + 9e5 / (d + 120), wet: .35, duck: 1.5 }); }); }
   /** the wild ones */
-  foe(id: string, s: number, p: P3) { this.play('f_' + id, { p, g: s, bus: 'boss', wet: .22, big: id === 'spot' || id === 'howl', duck: id === 'spot' || id === 'howl' ? 3 : id === 'land' ? 1 : 0 }); }
+/** the wild ones (sound/creatures.pk); those without a sound of their own for it stay silent */ foe(who: string, id: string, s: number, p: P3) { const n = (who === 'stalker' ? 'f' : who) + '_' + id, big = id === 'spot' || id === 'howl' || id === 'burst' || id === 'slam'; if (this.raw.has(n)) this.play(n, { p, g: s, bus: id === 'call' ? 'world' : 'boss', wet: id === 'call' ? .3 : .2, big, duck: big ? 3 : id === 'land' || id === 'crash' ? 1 : 0 }); }
   sfx(n: string, p?: P3 | null, g = 1, r = 1, i?: number) { const own = !p; this.play(n, { p, g, r, i, big: !own, bus: own ? 'weapon' : 'boss', wet: n === 'mpop' ? .12 : .22, duck: n === 'parry' ? 6 : n === 'fall' || n === 'sunout' ? 5 : 0 }); }
   /** the first seconds on the beach: his heart, his breath, water and sand, everything first dull as if through water */
   dawn(id: string, p?: P3) {

@@ -71,6 +71,6 @@ Files that change for this: `src/sim/` `boss`, `undertow`, `towkeys`, `ninekeys`
 
 - **Clone again.** The history was rewritten on 30 December and once more on **2 January, 01:28 UTC**: same files, new commit numbers. Throw away every older copy and never push from one. Unfinished work moves over as a patch (`git diff > work.patch`, then `git apply work.patch`). Before each push, `git merge-base --is-ancestor ca4ceb3 HEAD && echo clean` has to say `clean`.
 - **Do not merge with GitHub's merge button or its interface:** it writes the account's private address into the public history. Merge on your computer with GitHub's anonymous address and push: `git merge --no-ff BRANCH`, then `git push origin main`. GitHub then marks the pull request as merged by itself.
-- `main` goes online by itself about a minute after every push, at both addresses.
+- `main` goes online by itself about a minute after every push at the long address. The short one, dreadnova-game.github.io, looks only every 6 to 8 hours. So start it by hand after every merge: `gh api -X POST repos/dreadnova-game/dreadnova-game.github.io/actions/workflows/online.yml/dispatches -f ref=main`.
 - Editing files while a development page is open reloads it and spoils films. Film from a built copy.
 - Tests run in parts with `node tests/run.mjs NAME`. The checks on GitHub run them all.

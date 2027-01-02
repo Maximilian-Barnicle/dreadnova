@@ -49,6 +49,7 @@ const herm = (a: V3, m: V3, b: V3, n: V3, u: number) => { const q = u * u, c = q
 
 export class Coil {
   goal = vec(STAND); now = vec(STAND); private vel = new Float64Array(N); /** 5 is her calm pace, a strike takes 20 and more; `pace` follows it softly */ rate = 5; private pace = 5;
+  /** a hand that is to hit a place in the world, for this step only; k: how much it is on its way there */ slap: Partial<Record<Side, { p: V3; k: number }>> = {};
   /** she shakes with effort, 0..1 */ tremble = 0; /** 0 fresh .. 1 badly hurt */ hurt = 0; /** 0 she stands in the lake, 1 she is deep below */ sink = 0; /** how much of her own life shows through a move: breathing, holding her head still in the air, looking around */ free = 1; /** a place in the world that her head must reach, and how strongly */ mark: { p: V3; k: number } | null = null; /** 1: her neck lies on the water */ float = 0; /** what she looks at */ eye = v3();
   yaw = 0; private spin = 0; P = list(); F: Q[] = Array.from({ length: JOINTS }, Q1); private V = list(); private G = list(); head = v3(); hq = Q1(); chest = Q1(); /** yaw, pitch and roll of the head, their speed, and where she looks right now */ private a: T3 = [0, 0, 0]; private av: T3 = [0, 0, 0]; private look = { yaw: 0, pitch: 0 }; private lookT = 0; private twist = 0;
   hold: Record<Side, Hold> = { R: newHold(), L: newHold() }; arm: Record<Side, Arm> = { R: newArm(), L: newArm() }; private hv: Record<Side, V3> = { R: v3(), L: v3() }; private aim: Record<Side, V3> = { R: v3(), L: v3() }; private elbow: Record<Side, V3> = { R: v3(), L: v3() }; private held: Record<Side, number> = { R: 1, L: 1 }; private grip: Record<Side, number> = { R: 0, L: 0 };
@@ -61,6 +62,7 @@ export class Coil {
   play(m: Move, t: number, flip = false) {
     const K = flip ? m.m : m.k, n = m.t.length; t += .5 / this.rate; let i = 0; while (i < n - 1 && t >= m.t[i + 1]) i++; if (i >= n - 1 || t <= m.t[0]) { this.goal.set(K[t <= m.t[0] ? 0 : n - 1]); return; }
     const u = WAY[m.way[i + 1]]((t - m.t[i]) / (m.t[i + 1] - m.t[i])), a = K[i], b = K[i + 1], g = this.goal; for (let j = 0; j < N; j++) g[j] = a[j] + (b[j] - a[j]) * u; for (const n of ['gR', 'gL'] as const) g[I[n]] = u > .5 ? b[I[n]] : a[I[n]]; arc(a, b, u, RX, 1, g, SHOULDER); arc(a, b, u, LX, -1, g, SHOULDER);
+    this.slap = {};
   }
   stand() { this.goal.set(REST); }
   /** adds to one part of the goal, or to a place: 'H', 'R', 'L' */
@@ -139,7 +141,7 @@ export class Coil {
   private arms(snap: boolean, n1: number, n2: number) {
     const A = this.now, tr = this.tremble, Y = yq(this.yaw + A[I.twist] * .85), deep = this.sink > .2;
     for (const s of SIDES) {
-      const k = s === 'R' ? 1 : -1, j = s === 'R' ? RX : LX, qj = s === 'R' ? RQ : LQ, h = this.hold[s], arm = this.arm[s], sh0 = add(this.P[CH], rot(this.F[CH], v3(k * 1.9, 0, -.4))), free = add(sh0, rot(Y, v3(A[j] - k * SHOULDER.x, A[j + 1] - SHOULDER.y, A[j + 2] - SHOULDER.z))); if (snap) { arm.W = { ...free }; this.hv[s] = v3(); this.aim[s] = { ...free }; h.on = false; h.t = 1; this.held[s] = 0; this.elbow[s] = v3(); }
+      const k = s === 'R' ? 1 : -1, j = s === 'R' ? RX : LX, qj = s === 'R' ? RQ : LQ, h = this.hold[s], arm = this.arm[s], sh0 = add(this.P[CH], rot(this.F[CH], v3(k * 1.9, 0, -.4))), key0 = add(sh0, rot(Y, v3(A[j] - k * SHOULDER.x, A[j + 1] - SHOULDER.y, A[j + 2] - SHOULDER.z))), hit = this.slap[s], free = hit ? add(key0, sub(hit.p, key0), hit.k) : key0; if (snap) { arm.W = { ...free }; this.hv[s] = v3(); this.aim[s] = { ...free }; h.on = false; h.t = 1; this.held[s] = 0; this.elbow[s] = v3(); }
       // holding on: the hand stays where it is until she has moved too far, then it reaches for the next place
       const on = this.goal[I[s === 'R' ? 'gR' : 'gL']] > .5 && !deep; h.down += DT; if (on) {
         const w = this.own(v3(this.goal[j], 0, this.goal[j + 2])), other = this.hold[s === 'R' ? 'L' : 'R'], sp = Math.hypot(this.go.x, this.go.z), go = (T: number) => { const lead = Math.min(.6, 3.4 / Math.max(.1, sp)), q = this.place(w.x + this.go.x * (T + lead), w.z + this.go.z * (T + lead)); h.from = { ...arm.W }; h.to = q.p; h.stone = q.stone; h.t = 0; h.T = T; const l = Math.hypot(q.p.x - arm.W.x, q.p.z - arm.W.z); h.lift = clamp(.9 + l * .34, .6, 4.2) * clamp((W + 6 - arm.W.y) / 4, .15, 1); };

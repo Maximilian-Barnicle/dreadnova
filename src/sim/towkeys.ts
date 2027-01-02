@@ -2,6 +2,7 @@
  *  Times are the times of the attacks in undertow.ts; tables for one arm are written for the right one and mirrored for the left. */
 import { move, other, Pose, Palm, Row, STAND } from './coil';
 
+/** when her hands fall, in the time of the move */ export const DRUM_AT = [1.15, 1.75, 2.65, 3.25, 4.15, 4.75, 5.65];
 const both = (x: number, y: number, z: number, p?: Palm): Pose => ({ R: [x, y, z], L: [-x, y, z], ...(p && { r: p, l: p }) }), grip = (g: number): Pose => ({ gR: g, gL: g }), fingers = (c: number): Pose => ({ cR: c, cL: c }), REST: Pose = STAND;
 /** the same rows later, and for the other side */ const later = (t0: number, rows: Row[], flip = false): Row[] => rows.map(([t, k, w]) => [t + t0, flip ? other(k) : k, w]);
 
@@ -35,6 +36,11 @@ export const BITE_T = move([[0, {}], ...[0, 1, 2].flatMap(i => later(.2 + i * 2.
 export const SNAP_T = move([[0, {}], ...later(.2, [...DIVE, ...RISE, ...STRIKE, ...STUCK])]);
 /** two swings, one right after the other */
 export const SWEEP_T = move([[0, {}], [.3, { h: -.2, z: .3, lean: -.05, ...both(7.8, 4.2, -3, 'claw'), ...grip(0), jaw: 0 }], ...later(.95, MOW, true), ...later(2.25, MOW), [3.1, { ...REST, h: -.3 }], [3.9, REST]]);
+/** two hands like drumsticks: one high over her shoulder while the other one lies on the stone. Short, short, long, and her head nods to it */
+const DRUM: Row[] = [[-.30, { h: .7, x: -.4, z: -.2, twist: -.30, roll: .10, lean: -.10, bend: .25, H: [-1.0, .4, .6], jaw: .1, flare: .4, R: [6.2, 11.6, -3.2], r: 'claw', cR: .1 }, 'out'], [0, { h: -.6, x: .4, z: -.9, twist: .22, roll: -.08, lean: -.40, bend: -.1, H: [.6, -1.6, -1.6], jaw: .45, R: [4.6, .9, -8.6], r: 'flat', cR: -.1 }, 'in'], [.16, { h: -.5, lean: -.36, jaw: .25 }]];
+export const DRUM_T = move([[0, {}], [.55, { h: .9, z: .3, lean: .05, ...both(6.6, 10.4, -3.0, 'claw'), ...grip(0), jaw: .2, flare: .6 }, 'out'], ...DRUM_AT.flatMap((T, i) => later(T, DRUM, i % 2 === 1)), [6.5, { h: -.3, lean: -.34, ...both(5.2, .9, -8.2, 'flat'), jaw: .1 }], [7.2, REST]]);
+/** sings with open hands, and with every ring she draws them together as if she pulled a net closed */
+export const NOOSE_T = move([[0, {}], [.6, { h: .4, lean: .1, H: [0, .8, .6], hx: .3, jaw: .5, flare: .9, ...both(9.4, 8.2, -2.0, 'push'), ...fingers(-.2), ...grip(0) }, 'out'], [6.6, { h: .2, lean: .02, jaw: .35 }], [7.4, REST]]);
 /** The lake has run dry in her: she bows, both hands flat on the water, and drinks. A second before it is over her head comes up again */
 const drinks: Record<number, ReturnType<typeof move>> = {};
 export const DRINK_T = (T: number) => drinks[T] ??= move([

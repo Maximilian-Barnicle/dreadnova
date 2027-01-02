@@ -98,7 +98,7 @@ export class Sound {
     if (o.duck) { const m = this.mus.gain, k = 10 ** (-o.duck / 20); m.cancelScheduledValues(t); m.setTargetAtTime(k, t, .012); m.setTargetAtTime(1, t + .12 + o.duck * .03, .22); }
   }
   /** The music steps back for a whole warning, not only for its first moment. This has a volume of its own, so that the next shot does not bring the music back too early. */
-  private aside() { const g = this.way.gain, t = this.now; g.cancelScheduledValues(t); g.setTargetAtTime(10 ** (-ROOM / 20), t, .03); g.setTargetAtTime(1, t + 1.3, .45); }
+  private aside() { /* a device that gives no sound */ if (!this.way) return; const g = this.way.gain, t = this.now; g.cancelScheduledValues(t); g.setTargetAtTime(10 ** (-ROOM / 20), t, .03); g.setTargetAtTime(1, t + 1.3, .45); }
   inHall = false;
   /** steady background: fades one loop to a volume */
   private bed(n: string, g: number, rate = 1, lp = 0, wet = 0, dry = false, wild = NATURE.has(n)) {

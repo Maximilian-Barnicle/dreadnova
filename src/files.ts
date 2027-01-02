@@ -24,7 +24,7 @@ export async function bytes(u: string): Promise<ArrayBuffer> { for (let n = 0; ;
 
 // ---- pictures and models; weak devices get smaller ones
 const TL = new THREE.TextureLoader(), GL = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), kept = new Map<string, Promise<THREE.Texture>>(), small = !quality.detail;
-/** pictures that also exist in half the size */ const HALF = ['boss_d', 'boss_n', 'facade', 'facade_n', 'nine_d', 'nine_n', 'fire', 'puff', 'splash', 'relief'];
+/** pictures that also exist in half the size */ const HALF = ['boss_d', 'boss_n', 'facade', 'facade_n', 'nine_d', 'nine_n', 'fire', 'puff', 'splash', 'relief', 'armor_n'];
 export const pic = (n: string) => `tex/${n}${small && HALF.includes(n) ? '_s' : ''}.webp`, shape = (n: string) => `models/${n}${small ? '_s' : ''}.dn`;
 /** half or a quarter of the size, if he wants that */ const shrink = (x: THREE.Texture) => { const i = x.image as HTMLImageElement, k = settings.tex; if (k >= 1 || i.width < 256) return x; const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * k)); c.height = Math.max(1, Math.round(i.height * k)); const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.globalCompositeOperation = 'copy'; g.drawImage(i, 0, 0, c.width, c.height); x.image = c as any; return x; };
 export function texture(n: string, srgb = false, repeat = true): Promise<THREE.Texture> {

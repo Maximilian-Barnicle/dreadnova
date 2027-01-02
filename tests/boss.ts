@@ -1,12 +1,14 @@
-import './map';
-import { World, DT, v3, G_SHOT } from '../src/sim/world';
+import './seed'; import './map';
+import { World, DT, v3, G_SHOT, G_WORLD } from '../src/sim/world';
 import { Player, idle, Intent } from '../src/sim/player';
 import { Guns, noTrigger } from '../src/sim/guns';
 import { Colossus, ATTACKS, PARTS } from '../src/sim/boss';
 import { surface, ARENA } from '../src/sim/terrain';
 const only = process.argv[2] ?? 'all', w = await World.create(), me = new Player(w), b = new Colossus(w, me), guns = new Guns(w, me); let bad = 0;
 const ok = (n: string, c: boolean, x: any = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n + '  ' + x); };
-const place = (d: number, a = 0) => { const x = b.p.x - Math.sin(b.yaw + a) * d, z = b.p.z - Math.cos(b.yaw + a) * d; me.teleport(x, surface(x, z) + .05, z); me.hp = 100; me.dead = 0; me.safe = 0; };
+/** in the open: a pillar between the two would stop a saw or a missile, which is what pillars are for, so the nearest place beside it counts */
+const clear = (x: number, z: number) => [-1, 0, 1].every(k => { const dx = x - b.p.x, dz = z - b.p.z, l = Math.hypot(dx, dz) || 1, y = surface(x, z) + 1.1, ox = b.p.x + dx / l * 4 - dz / l * k * 2.6, oz = b.p.z + dz / l * 4 + dx / l * k * 2.6, ex = x - ox, ez = z - oz, e = Math.hypot(ex, ez) || 1; return !w.ray(v3(ox, y, oz), v3(ex / e, 0, ez / e), e - .6, G_WORLD); });
+const place = (d: number, a = 0) => { let x = 0, z = 0; for (let n = 0; n < 25; n++) { const q = b.yaw + a + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * .12; x = b.p.x - Math.sin(q) * d; z = b.p.z - Math.cos(q) * d; if (clear(x, z)) break; } me.teleport(x, surface(x, z) + .05, z); me.hp = 100; me.dead = 0; me.safe = 0; };
 const fight = (rank: number, phase: number) => { b.reset(rank); b.state = 'fight'; b.phase = phase; (b as any).wait = 99; for (let i = 0; i < 40; i++) { b.pose.h = 6.35; w.events.length = 0; stepAll(idle()); } };
 function stepAll(i: Intent) { me.step(i); b.step(); w.step(); }
 const bad4 = () => { for (const n of PARTS) { const p = b.parts[n], q = p.q; if (![p.p.x, p.p.y, p.p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)) return n; } return ''; };
@@ -30,6 +32,7 @@ if (only !== 'duel') {
     carpet: i => { const c = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(k => k ? [Math.cos(k * .571) * 5, Math.sin(k * .571) * 5] : [0, 0]), bad = (x: number, z: number) => Math.max(0, ...b.marks.map(m => { const d = Math.hypot(x - m.x, z - m.z); return d < 3.9 ? (3.9 - d) * (m.T - m.t < .6 ? 3 : 1) + 1 : 0; })); let p = c[0], q = 1e9; for (const o of c) { const s = bad(me.p.x + o[0], me.p.z + o[1]) * 10 + Math.hypot(o[0], o[1]); if (s < q) { q = s; p = o; } } if (p[0] || p[1]) away(i, p[0], p[1]); },
     rope: i => { i.jumpHeld = true; const a0 = Math.atan2(me.p.z - b.p.z, me.p.x - b.p.x), l = Math.hypot(me.p.x - b.p.x, me.p.z - b.p.z), dir = b.mem.d * (b.at < 4.4 ? 1 : -1); for (const m of b.beams) { if (!m.hot) continue; const a = Math.atan2(m.b.z - m.a.z, m.b.x - m.a.x), e = ((a - a0) * dir % 6.283 + 6.283) % 6.283, low = m.a.y - ARENA.y < 1; if (l > 0 && low && e < .55 && me.grounded) i.jump = true; if (!low && e < .8) i.prone = true; } },
     yank: i => { away(i, me.p.x - b.p.x, me.p.z - b.p.z); if (b.marks.some(m => m.kind === 'fist' && m.T - m.t < .5)) i.roll = true; jump(i); },
+    factory: i => { jump(i); const W = b.works; if (W) for (const m of b.marks) { const x = me.p.x - m.x, z = me.p.z - m.z, d = x * W.d.x + z * W.d.z, u = -x * W.d.z + z * W.d.x; if (Math.abs(u) < 3.6 && Math.abs(d) < 4.4) { away(i, W.d.x * (d >= 0 ? 1 : -1), W.d.z * (d >= 0 ? 1 : -1)); if (m.T - m.t < .35) i.roll = true; } } },
     stomp: jump, slam: i => { const m = b.marks.find(m => m.kind === 'fist'); if (m) { const x = me.p.x - m.x, z = me.p.z - m.z; away(i, Math.hypot(x, z) < .5 ? 1 : x, z); } jump(i); },
     rush: i => { const l = b.toLocal(me.p); if (b.marks.some(m => m.kind === 'rush') && Math.abs(l.x) < 7) { const k = l.x >= 0 ? 1 : -1; away(i, Math.cos(b.yaw) * k, -Math.sin(b.yaw) * k); } jump(i); },
     nova: () => {}, doom: i => { if (b.final && b.final.t > 3) { const x = b.final.x - me.p.x, z = b.final.z - me.p.z; if (Math.hypot(x, z) > 1.5) { away(i, x, z); if (me.speed < 3 && me.grounded) i.jump = true; i.jumpHeld = true; } } }, cage: (i, t) => run(i),

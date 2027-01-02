@@ -1,0 +1,13 @@
+import './map';
+import { find, KINDS, regionsAt, suits, free, unseen, Region } from '../src/sim/regions';
+import { surface, waterAt, steep } from '../src/sim/terrain';
+/** Nobody in the wrong place, nobody in sight, and every kind is met somewhere.   node tests/run.mjs regions */
+let bad = 0; const ok = (n: string, c: boolean, x: any = '') => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n + '  ' + x); };
+let s = 12345; const R = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const share: Partial<Record<Region, number>> = {}, met: Record<string, number> = {}, where: Record<string, Record<string, number>> = {}; let n = 0, tries = 0, wrong = 0, close = 0, seen = 0, drown = 0, waits: number[] = []; const t0 = performance.now();
+for (let i = 0; i < 260; i++) { // he stands somewhere in the world, on land or in the water, and looks somewhere
+  const x = -6000 + R() * 9000, z = -4500 + R() * 8000, g = surface(x, z), eye = { p: { x, y: Math.max(g, waterAt(x, z) - (R() < .5 ? 3 : -.5)) + 1.7, z }, yaw: R() * 6.283, half: .75 }, dark = R() < .5 ? 0 : 1; for (const r of regionsAt(x, z)) share[r] = (share[r] ?? 0) + 1; let w = 0;
+  for (let k = 0; k < 120; k++) { tries++; const f = find(eye, dark, () => 0, undefined, R); if (!f) { w++; continue; } n++; met[f.kind.id] = (met[f.kind.id] ?? 0) + 1; for (const p of f.at) { const d = Math.hypot(p.x - x, p.z - z), deep = waterAt(p.x, p.z) - surface(p.x, p.z); if (!suits(f.kind, p.x, p.z) || !free(p.x, p.z)) wrong++; if (d < 48) close++; if (!unseen(eye, f.kind, p.x, p.z)) seen++; if (!f.kind.water && deep > -.2 || f.kind.water && deep < f.kind.water[0]) drown++; for (const r of regionsAt(p.x, p.z)) (where[f.kind.id] ??= {})[r] = (where[f.kind.id][r] ?? 0) + 1; } if (w >= 0) { waits.push(w); w = -1e9; } }
+}
+const ms = (performance.now() - t0) / tries; console.log('regions under his feet', JSON.stringify(share)); for (const k of KINDS) console.log('  ' + k.id.padEnd(10), String(met[k.id] ?? 0).padStart(5), JSON.stringify(where[k.id] ?? {}));
+ok('everybody is where the kind belongs', !wrong, `${n} groups, ${wrong} wrong`); ok('nobody closer than 48 m', !close, close); ok('nobody appears in sight', !seen, seen); ok('no land animal in the water, no fish on land', !drown, drown); ok('every kind is met', KINDS.every(k => met[k.id]), KINDS.filter(k => !met[k.id]).map(k => k.id).join()); waits.sort((a, b) => a - b); ok('a place is found quickly', waits[waits.length >> 1] < 40, waits[waits.length >> 1] + ' tries'); ok('a try costs little', ms < 1.5, ms.toFixed(3) + ' ms'); void steep; console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

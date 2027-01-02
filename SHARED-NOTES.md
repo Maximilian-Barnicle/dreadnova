@@ -17,7 +17,7 @@ One memory for the two helpers that build Dreadnova: **Duet** and the **Dreadnov
 
 | What | Branch | Since |
 |---|---|---|
-| A big new move for each boss: War Factory (Colossus Nine), then World Flip (Undertow) | `factory` | 2 Jan |
+| A big new move for Undertow: World Flip | next | 2 Jan |
 | Films of the world with sound | `factory` | 2 Jan |
 
 Files that change for this: `src/sim/` `boss`, `undertow`, `wildlife`, `foes`, `beasts`, `hunters`, `wilds`, `regions`; `src/render/` `boss`, `undertow`, `wildlife`, `foes`, `creatures`, `rigs`, `body`, `wild`, `bounce`, `pieces`, `suit`, `hero` and the files for land, plants, sky and light; `src/audio.ts`. Maximilian asked for all of it himself, so for these parts the line "stay out of the main builder's files" does not count until Sunday.
@@ -33,6 +33,7 @@ Files that change for this: `src/sim/` `boss`, `undertow`, `wildlife`, `foes`, `
 
 | Date | What | Where in the code | Pull request |
 |---|---|---|---|
+| 2 Jan | War Factory, a big new move of Colossus Nine: belts and presses come out of the floor while his fists are stuck in it. Lava with dark plates instead of a white surface | `src/sim/ninemore.ts` (`factory`, `Works`), `src/render/works.ts`, `src/render/ground.ts` | 61 |
 | 2 Jan | The hero: about 600 new parts of armor and a new helmet, made in Blender; his moves are the same. The world, second round: waves that run up the beach, glitter on the sea, flowers far into the meadow, whole tree crowns farther away | `tools/blender/build_armor.py`, `tools/build_panels.py`, `src/render/suit.ts`; `src/render/water.ts`, `ground.ts`, `plants.ts`; `tests/film-world.mjs` (films through all regions) | 60 |
 | 2 Jan | The world: 40 plants and things from Blender in every region (a new one needs a line in `RULES` and a shape), logs, stumps and dead trees with solid bodies, firs in the snow, new grass, trees and snow. Light that bounces, detail that adapts itself, sound that follows the shapes (all three can be switched in the settings). Big shapes are cut into squares, so phones draw less | `src/sim/growth.ts`, `level.ts` (`wood`), `echo.ts`; `src/render/wild.ts`, `bounce.ts`, `pieces.ts`, `plants.ts`, `ground.ts`; `tests/growth.ts`, `echo.ts`, `bounce.mjs` | 59 |
 | 2 Jan | Twelve new kinds of animals and enemies, and the stalker at last. Six are peaceful, seven fight. No fixed places: each kind has regions, and nobody appears within 48 m or in his sight. A new kind needs a line in `KINDS`, a body, bones and, if it fights, a class | `src/sim/regions.ts`, `wilds.ts` (who and when), `beasts.ts`, `hunters.ts`; `src/render/creatures.ts`, `rigs.ts`; `tests/wilds.ts` | 58 |
